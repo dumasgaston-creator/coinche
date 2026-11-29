@@ -179,6 +179,161 @@ export function HomeView(props: HomeViewProps) {
     contactMetaLabel = `${state.teams.length} binômes inscrits`;
   }
 
+  const activeTournamentTitle = useMemo(() => {
+    if (!hydrated) {
+      return props.tournamentTitle;
+    }
+    return state.tournament.title;
+  }, [hydrated, props.tournamentTitle, state.tournament.title]);
+
+  const tournamentNewsData = useMemo(() => {
+    if (!hydrated || state.teams.length === 0) {
+      return null;
+    }
+
+    const finalMatch =
+      state.matches.find((m) => m.phase === "final") ?? null;
+    let statusBadgeText = "EN DIRECT · TOURNOI";
+    let statusBadgeBg = "rgba(232, 166, 40, 0.16)";
+    let statusBadgeColor = "#a64622";
+
+    if (
+      finalMatch !== null &&
+      (finalMatch.status === "completed" || finalMatch.status === "forfeit") &&
+      finalMatch.winnerTeamId !== null
+    ) {
+      statusBadgeText = "TOURNOI TERMINÉ · RÉSULTATS";
+      statusBadgeBg = "rgba(45, 125, 78, 0.14)";
+      statusBadgeColor = "#2d7d4e";
+    } else if (state.tournament.status === "final") {
+      statusBadgeText = "EN DIRECT · GRANDE FINALE";
+    } else if (
+      state.tournament.status === "semifinals" ||
+      state.tournament.status === "quarterfinals" ||
+      state.tournament.status === "round_of_16"
+    ) {
+      statusBadgeText = "EN DIRECT · PHASE FINALE";
+    } else if (state.tournament.status === "pools") {
+      statusBadgeText = "EN DIRECT · POULES";
+    }
+
+    let headlineMatch: {
+      stageLabel: string;
+      teamALabel: string;
+      teamBLabel: string;
+      scoreA: number;
+      scoreB: number;
+      statusLabel: string;
+      winnerSide: "A" | "B" | null;
+    } | null = null;
+
+    if (finalMatch !== null) {
+      const teamA = findUnifiedTeam(state.teams, finalMatch.teamAId);
+      const teamB = findUnifiedTeam(state.teams, finalMatch.teamBId);
+      let teamALabel = "Finaliste 1";
+      let teamBLabel = "Finaliste 2";
+      if (teamA !== null) {
+        teamALabel = formatPlayersPrimaryName(
+          teamA.player1Name,
+          teamA.player2Name,
+        );
+      }
+      if (teamB !== null) {
+        teamBLabel = formatPlayersPrimaryName(
+          teamB.player1Name,
+          teamB.player2Name,
+        );
+      }
+      let statusLabel = `Table ${finalMatch.tableNumber ?? 1} · Objectif 1000 pts`;
+      let winnerSide: "A" | "B" | null = null;
+      if (
+        finalMatch.status === "completed" ||
+        finalMatch.status === "forfeit"
+      ) {
+        if (finalMatch.winnerTeamId === finalMatch.teamAId) {
+          winnerSide = "A";
+          statusLabel = `Champions : ${teamALabel}`;
+        } else if (finalMatch.winnerTeamId === finalMatch.teamBId) {
+          winnerSide = "B";
+          statusLabel = `Champions : ${teamBLabel}`;
+        }
+      }
+      headlineMatch = {
+        stageLabel: "GRANDE FINALE · 1000 PTS",
+        teamALabel,
+        teamBLabel,
+        scoreA: finalMatch.scoreTeamA,
+        scoreB: finalMatch.scoreTeamB,
+        statusLabel,
+        winnerSide,
+      };
+    }
+
+    const recentMatches: Array<{
+      id: string;
+      phaseLabel: string;
+      teamALabel: string;
+      teamBLabel: string;
+      scoreA: number;
+      scoreB: number;
+      winnerSide: "A" | "B" | null;
+    }> = [];
+
+    const koOrder: ReadonlyArray<UnifiedMatchRecord["phase"]> = [
+      "semifinals",
+      "quarterfinals",
+      "round_of_16",
+      "pool",
+    ];
+
+    for (const ph of koOrder) {
+      for (const m of state.matches) {
+        if (m.phase !== ph) {
+          continue;
+        }
+        if (m.status !== "completed" && m.status !== "forfeit" && m.status !== "in_progress") {
+          continue;
+        }
+        const tA = findUnifiedTeam(state.teams, m.teamAId);
+        const tB = findUnifiedTeam(state.teams, m.teamBId);
+        if (tA === null || tB === null) {
+          continue;
+        }
+        let winSide: "A" | "B" | null = null;
+        if (m.winnerTeamId === m.teamAId) {
+          winSide = "A";
+        } else if (m.winnerTeamId === m.teamBId) {
+          winSide = "B";
+        }
+        recentMatches.push({
+          id: m.id,
+          phaseLabel: formatQuickPhaseLabel(m),
+          teamALabel: formatPlayersPrimaryName(tA.player1Name, tA.player2Name),
+          teamBLabel: formatPlayersPrimaryName(tB.player1Name, tB.player2Name),
+          scoreA: m.scoreTeamA,
+          scoreB: m.scoreTeamB,
+          winnerSide: winSide,
+        });
+        if (recentMatches.length >= 4) {
+          break;
+        }
+      }
+      if (recentMatches.length >= 4) {
+        break;
+      }
+    }
+
+    return {
+      statusBadgeText,
+      statusBadgeBg,
+      statusBadgeColor,
+      teamsCount: state.teams.length,
+      poolsCount: state.pools.length,
+      headlineMatch,
+      recentMatches,
+    };
+  }, [hydrated, state]);
+
   return (
     <div className="container-home">
       {/* HERO ÉDITORIAL PHOTOGRAPHIQUE */}
@@ -355,6 +510,229 @@ export function HomeView(props: HomeViewProps) {
           </figure>
         </div>
       </section>
+
+      {/* DERNIÈRES ACTUALITÉS & TOURNOI EN DIRECT */}
+      {tournamentNewsData !== null && (
+        <section
+          className="card-ruled"
+          aria-labelledby="home-news-title"
+          style={{
+            padding: "16px 18px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "14px",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "10px",
+              flexWrap: "wrap",
+            }}
+          >
+            <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "5px",
+                    padding: "3px 9px",
+                    borderRadius: "999px",
+                    fontSize: "10.5px",
+                    fontWeight: 800,
+                    letterSpacing: "0.06em",
+                    textTransform: "uppercase",
+                    backgroundColor: tournamentNewsData.statusBadgeBg,
+                    color: tournamentNewsData.statusBadgeColor,
+                  }}
+                >
+                  <TrophyIcon size={12} />
+                  <span>{tournamentNewsData.statusBadgeText}</span>
+                </span>
+                <span
+                  className="tabular-nums"
+                  style={{
+                    fontSize: "11.5px",
+                    fontWeight: 600,
+                    color: "var(--ink-muted)",
+                  }}
+                >
+                  {tournamentNewsData.teamsCount} équipes ·{" "}
+                  {tournamentNewsData.poolsCount} poules
+                </span>
+              </div>
+
+              <h2
+                id="home-news-title"
+                className="font-display"
+                style={{
+                  margin: 0,
+                  fontSize: "clamp(20px, 3.6vw, 26px)",
+                  fontWeight: 800,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.01em",
+                  color: "var(--ink-primary)",
+                }}
+              >
+                Dernières actualités · « {activeTournamentTitle} »
+              </h2>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <Link
+                href="/classement?tab=tournament&sub=bracket"
+                className="btn btn-primary"
+                style={{ minHeight: "36px", padding: "6px 13px", fontSize: "12.5px" }}
+              >
+                <TrophyIcon size={14} />
+                <span>Arbre &amp; Tournoi</span>
+              </Link>
+              <Link
+                href="/classement?tab=tournament&sub=pools"
+                className="btn btn-secondary"
+                style={{ minHeight: "36px", padding: "6px 12px", fontSize: "12.5px" }}
+              >
+                <span>Voir les Poules</span>
+              </Link>
+            </div>
+          </div>
+
+          {tournamentNewsData.headlineMatch !== null && (
+            <div
+              style={{
+                padding: "12px 14px",
+                borderRadius: "10px",
+                border: "1.5px solid rgba(232, 166, 40, 0.45)",
+                background: "rgba(232, 166, 40, 0.08)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                flexWrap: "wrap",
+              }}
+            >
+              <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                <span
+                  style={{
+                    fontSize: "10.5px",
+                    fontWeight: 800,
+                    letterSpacing: "0.07em",
+                    textTransform: "uppercase",
+                    color: "#a64622",
+                  }}
+                >
+                  {tournamentNewsData.headlineMatch.stageLabel} ·{" "}
+                  {tournamentNewsData.headlineMatch.statusLabel}
+                </span>
+                <div
+                  className="font-display"
+                  style={{
+                    fontSize: "19px",
+                    fontWeight: 800,
+                    color: "var(--ink-primary)",
+                  }}
+                >
+                  <span>{tournamentNewsData.headlineMatch.teamALabel}</span>
+                  <span
+                    style={{
+                      margin: "0 8px",
+                      fontSize: "14px",
+                      color: "var(--ink-muted)",
+                    }}
+                  >
+                    VS
+                  </span>
+                  <span>{tournamentNewsData.headlineMatch.teamBLabel}</span>
+                </div>
+              </div>
+
+              <div
+                className="font-display tabular-nums"
+                style={{
+                  fontSize: "24px",
+                  fontWeight: 800,
+                  padding: "4px 12px",
+                  borderRadius: "8px",
+                  backgroundColor: "var(--bg-card)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
+                {tournamentNewsData.headlineMatch.scoreA} –{" "}
+                {tournamentNewsData.headlineMatch.scoreB}
+              </div>
+            </div>
+          )}
+
+          {tournamentNewsData.recentMatches.length > 0 && (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                gap: "8px",
+              }}
+            >
+              {tournamentNewsData.recentMatches.map((rm) => (
+                <Link
+                  key={rm.id}
+                  href="/classement?tab=tournament&sub=bracket"
+                  style={{
+                    padding: "9px 11px",
+                    borderRadius: "8px",
+                    border: "1px solid var(--border-subtle)",
+                    backgroundColor: "var(--bg-elevated)",
+                    textDecoration: "none",
+                    color: "inherit",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "4px",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: "10px",
+                      fontWeight: 800,
+                      letterSpacing: "0.06em",
+                      textTransform: "uppercase",
+                      color: "var(--ink-muted)",
+                    }}
+                  >
+                    {rm.phaseLabel}
+                  </span>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "8px",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                    }}
+                  >
+                    <span
+                      style={{
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {rm.teamALabel} vs {rm.teamBLabel}
+                    </span>
+                    <strong
+                      className="font-display tabular-nums"
+                      style={{ fontSize: "15px", flexShrink: 0 }}
+                    >
+                      {rm.scoreA}–{rm.scoreB}
+                    </strong>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* PLANCHE-CONTACT ÉPURÉE (3 PHOTOS CLÉS) */}
       <div className="home-contact-header">

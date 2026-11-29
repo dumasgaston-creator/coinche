@@ -242,9 +242,18 @@ export async function GET(): Promise<NextResponse> {
     }
 
     const typedState = row.state_json as UnifiedTournamentState;
-    if (typedState.teams.length === 0) {
+    const isLegacyExcelWithoutHuitiemes =
+      typedState.tournament.id === "tournoi-excel-2026" ||
+      typedState.tournament.title.toLowerCase().includes("coinchez") ||
+      (typedState.tournament.id === "tournoi-excel-huitiemes-2026" &&
+        typedState.matches.filter((m) => m.phase === "round_of_16").length === 0);
+
+    if (
+      isLegacyExcelWithoutHuitiemes ||
+      (typedState.teams.length === 0 && Number(row.revision) <= 1)
+    ) {
       const seeded = createDefaultUnifiedTournamentState();
-      const nextRev = Number(row.revision) + 1;
+      const nextRev = (Number(row.revision) || 0) + 1;
       await adminClient.from("tournament_live_snapshots").upsert(
         {
           id: SNAPSHOT_ID,
@@ -392,7 +401,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       let currentLastEvent: unknown = null;
 
       if (existingRow !== null) {
-        currentRevision = Number(existingRow.revision) || 1;
+        const parsedRev = Number(existingRow.revision);
+        if (Number.isFinite(parsedRev) && parsedRev >= 0) {
+          currentRevision = parsedRev;
+        }
         currentLastEvent = existingRow.last_event_json ?? null;
         if (isValidUnifiedTournamentState(existingRow.state_json)) {
           baseState = existingRow.state_json;
@@ -558,17 +570,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
       const nextRevision = currentRevision + 1;
 
-      if (existingRow === null) {
-        const { error: insertError } = await adminClient
+      if (body.action === "admin_replace_state" || existingRow === null) {
+        const { error: upsertError } = await adminClient
           .from("tournament_live_snapshots")
-          .insert({
-            id: SNAPSHOT_ID,
-            revision: nextRevision,
-            state_json: nextState,
-            last_event_json: nextEvent,
-            updated_at: new Date().toISOString(),
-          });
-        if (insertError === null) {
+          .upsert(
+            {
+              id: SNAPSHOT_ID,
+              revision: nextRevision,
+              state_json: nextState,
+              last_event_json: nextEvent,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "id" },
+          );
+        if (upsertError === null) {
           return NextResponse.json(
             {
               mode: "supabase",

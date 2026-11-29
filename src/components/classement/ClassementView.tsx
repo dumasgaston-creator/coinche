@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useClubAccount } from "@/lib/auth/use-club-account";
 import { normalizeComparisonKey } from "@/lib/security/sanitize";
@@ -214,6 +214,25 @@ export function ClassementView() {
   const [exportFeedback, setExportFeedback] =
     useState<ExportResultFeedback | null>(null);
 
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    const subParam = params.get("sub");
+    if (tabParam === "tournament") {
+      setMainCategory("tournament");
+    }
+    if (subParam === "bracket" || subParam === "knockout") {
+      setTournamentTab("knockout");
+    } else if (subParam === "pools") {
+      setTournamentTab("pools");
+    } else if (subParam === "podium") {
+      setTournamentTab("podium");
+    }
+  }, []);
+
   const verifiedKeySet = useMemo(() => {
     const s = new Set<string>();
     for (const p of verifiedPseudos) {
@@ -335,7 +354,7 @@ export function ClassementView() {
       ...item,
       rank: idx + 1,
     }));
-  }, [state, casualGames, playerDirectory, adjustments]);
+  }, [state, casualGames, playerDirectory, adjustments, archivedSnapshots]);
 
   const liveTeamLeaderboard = useMemo(() => {
     return computeEnseirbTeamLeaderboard(

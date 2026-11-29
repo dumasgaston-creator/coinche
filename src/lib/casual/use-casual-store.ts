@@ -84,54 +84,39 @@ export function useCasualGamesStore(): {
           if (payload === null) {
             return;
           }
-          if (
-            Array.isArray(payload.directory) &&
-            payload.directory.length > 0
-          ) {
+          if (Array.isArray(payload.directory)) {
             const localDir = readPlayerDirectory();
             const map = new Map<string, SchoolPlayerDirectoryEntry>();
             for (const item of localDir) {
               map.set(item.normalizedKey, item);
             }
-            let added = false;
             for (const remoteItem of payload.directory) {
-              if (!map.has(remoteItem.normalizedKey)) {
-                map.set(remoteItem.normalizedKey, remoteItem);
-                added = true;
-              }
+              map.set(remoteItem.normalizedKey, remoteItem);
             }
-            if (added) {
-              const merged = Array.from(map.values());
-              window.localStorage.setItem(
-                PLAYER_DIRECTORY_STORE_KEY,
-                JSON.stringify(merged),
-              );
-              setDirectory(merged);
-            }
+            const merged = Array.from(map.values());
+            window.localStorage.setItem(
+              PLAYER_DIRECTORY_STORE_KEY,
+              JSON.stringify(merged),
+            );
+            setDirectory(merged);
           }
-          if (Array.isArray(payload.games) && payload.games.length > 0) {
+          if (Array.isArray(payload.games)) {
             const localGames = readCasualGames();
             const mapG = new Map<string, CasualGameRecord>();
             for (const g of localGames) {
               mapG.set(g.id, g);
             }
-            let addedG = false;
             for (const rg of payload.games) {
-              if (!mapG.has(rg.id)) {
-                mapG.set(rg.id, rg);
-                addedG = true;
-              }
+              mapG.set(rg.id, rg);
             }
-            if (addedG) {
-              const mergedG = Array.from(mapG.values()).sort((a, b) =>
-                b.createdAt.localeCompare(a.createdAt),
-              );
-              window.localStorage.setItem(
-                CASUAL_STORE_KEY,
-                JSON.stringify(mergedG),
-              );
-              setGames(mergedG);
-            }
+            const mergedG = Array.from(mapG.values()).sort((a, b) =>
+              b.createdAt.localeCompare(a.createdAt),
+            );
+            window.localStorage.setItem(
+              CASUAL_STORE_KEY,
+              JSON.stringify(mergedG),
+            );
+            setGames(mergedG);
           }
           if (Array.isArray(payload.archivedTournaments)) {
             setArchivedTournaments(payload.archivedTournaments);

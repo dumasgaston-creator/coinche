@@ -217,8 +217,17 @@ export function LivePopupOverlay(props: LivePopupOverlayProps) {
       }, 45000);
     }
 
+    const handleKeyDown = (keyEvent: KeyboardEvent) => {
+      if (keyEvent.key === "Escape") {
+        keyEvent.preventDefault();
+        onCompleteRef.current();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
     return () => {
       timeline.kill();
+      window.removeEventListener("keydown", handleKeyDown);
       if (videoFallbackTimer !== null) {
         window.clearTimeout(videoFallbackTimer);
       }
@@ -300,6 +309,11 @@ export function LivePopupOverlay(props: LivePopupOverlayProps) {
     teamLabelText = "Vainqueurs";
   }
 
+  let skipButtonLabel = "Passer";
+  if (isVideoPopup) {
+    skipButtonLabel = "Passer l'intro";
+  }
+
   return (
     <div
       ref={backdropRef}
@@ -307,6 +321,11 @@ export function LivePopupOverlay(props: LivePopupOverlayProps) {
       role="status"
       aria-live="assertive"
       aria-atomic="true"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onCompleteRef.current();
+        }
+      }}
     >
       <div ref={cardRef} className={cardVariantClass}>
         <div className="live-popup-top-row">
@@ -315,11 +334,37 @@ export function LivePopupOverlay(props: LivePopupOverlayProps) {
             <span>{topBadgeText}</span>
           </div>
 
-          {queuedCount > 0 && (
-            <span className="live-popup-fifo-pill tabular-nums">
-              +{queuedCount} en attente
-            </span>
-          )}
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            {queuedCount > 0 && (
+              <span className="live-popup-fifo-pill tabular-nums">
+                +{queuedCount} en attente
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => onCompleteRef.current()}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "6px 14px",
+                borderRadius: "999px",
+                border: "1px solid rgba(247, 242, 232, 0.28)",
+                background: "rgba(22, 18, 16, 0.75)",
+                color: "#F7F2E8",
+                fontFamily: "var(--font-display), sans-serif",
+                fontSize: "0.9rem",
+                fontWeight: 700,
+                letterSpacing: "0.06em",
+                textTransform: "uppercase",
+                cursor: "pointer",
+              }}
+              title="Passer cette animation (Échap)"
+            >
+              <span>{skipButtonLabel}</span>
+              <XIcon size={15} />
+            </button>
+          </div>
         </div>
 
         <div className="live-popup-split">

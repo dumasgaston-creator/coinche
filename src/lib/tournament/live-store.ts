@@ -57,6 +57,7 @@ import type {
 let cachedState: UnifiedTournamentState | null = null;
 let lastSyncedRevision = 0;
 let remoteSyncMode: "supabase" | "local" = "local";
+let inFlightRemoteMutationCount = 0;
 const seenRemoteEventIds = new Set<string>();
 
 export function getRemoteSyncMeta(): {
@@ -107,6 +108,7 @@ export function hydrateUnifiedStateFromRemote(params: {
   revision: number;
   lastEvent?: unknown;
   mode?: "supabase" | "local";
+  fromMutationResponse?: boolean;
 }): boolean {
   if (params.mode !== undefined) {
     remoteSyncMode = params.mode;
@@ -115,6 +117,12 @@ export function hydrateUnifiedStateFromRemote(params: {
     dispatchRemotePopupIfNew(params.lastEvent);
   }
   if (params.state === null || !isValidStoredState(params.state)) {
+    return false;
+  }
+  if (
+    inFlightRemoteMutationCount > 0 &&
+    params.fromMutationResponse !== true
+  ) {
     return false;
   }
   if (params.revision > 0 && params.revision <= lastSyncedRevision) {
@@ -131,6 +139,7 @@ function pushRemoteSyncAction(body: Record<string, unknown>): void {
   if (typeof window === "undefined") {
     return;
   }
+  inFlightRemoteMutationCount += 1;
   void fetch("/api/tournament/state", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -162,6 +171,7 @@ function pushRemoteSyncAction(body: Record<string, unknown>): void {
             revision: data.revision,
             lastEvent: data.lastEvent,
             mode: "supabase",
+            fromMutationResponse: true,
           });
         }
       } else if (data.mode === "local_fallback") {
@@ -170,6 +180,12 @@ function pushRemoteSyncAction(body: Record<string, unknown>): void {
     })
     .catch(() => {
       // Repli silencieux sur le stockage local en cas de coupure reseau
+    })
+    .finally(() => {
+      inFlightRemoteMutationCount = Math.max(
+        0,
+        inFlightRemoteMutationCount - 1,
+      );
     });
 }
 
@@ -192,7 +208,7 @@ const LEGACY_TOURNAMENT_STORAGE_KEYS: readonly string[] = [
   "coincheirb-unified-tournament-v1",
   "coincheirb-unified-tournament-v2",
 ];
-const CLEAN_RESET_FLAG_KEY = "coincheirb-zero-reset-v3-done";
+const CLEAN_RESET_FLAG_KEY = "coincheirb-excel-huitiemes-v4-done";
 
 function purgeLegacyFictionalStorageOnce(): void {
   if (typeof window === "undefined") {
@@ -205,6 +221,7 @@ function purgeLegacyFictionalStorageOnce(): void {
     for (const oldKey of LEGACY_TOURNAMENT_STORAGE_KEYS) {
       window.localStorage.removeItem(oldKey);
     }
+    window.localStorage.removeItem(UNIFIED_STORE_STORAGE_KEY);
     window.localStorage.removeItem("coincheirb-casual-games-v1");
     window.localStorage.removeItem("coincheirb-my-team-id");
     window.localStorage.removeItem("coincheirb-active-match-id");

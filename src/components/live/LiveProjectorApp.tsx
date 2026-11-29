@@ -442,7 +442,12 @@ export function LiveProjectorApp() {
   );
 
   let snapshot = storeSnapshot;
-  if (connectionMode === "supabase" && supabaseSnapshot !== null) {
+  if (
+    storeState.teams.length === 0 &&
+    connectionMode === "supabase" &&
+    supabaseSnapshot !== null &&
+    (supabaseSnapshot.totalActiveTeams ?? 0) > 0
+  ) {
     snapshot = supabaseSnapshot;
   }
 
@@ -526,33 +531,47 @@ export function LiveProjectorApp() {
     poolStartedAtMs,
   ]);
 
-  // Bascule automatiquement vers la vue pertinente si la phase change (ex. passage en 8es -> Arbre)
+  const prevTournamentStatusRef = useRef<TournamentStatus>(
+    snapshot.tournamentStatus,
+  );
+
+  // Bascule automatiquement vers la vue pertinente uniquement quand la phase du tournoi change
   useEffect(() => {
-    if (!rotationConfig.slides.includes(activeSlideId)) {
+    if (prevTournamentStatusRef.current !== snapshot.tournamentStatus) {
+      prevTournamentStatusRef.current = snapshot.tournamentStatus;
       const firstRelevant = rotationConfig.slides[0];
       if (firstRelevant !== undefined) {
         setActiveSlideId(firstRelevant);
         setElapsedMs(0);
       }
     }
-  }, [rotationConfig.slides, activeSlideId]);
+  }, [snapshot.tournamentStatus, rotationConfig.slides]);
 
-  const stepSlide = useCallback(
-    (direction: -1 | 1) => {
-      const allowed = rotationConfig.slides;
-      setActiveSlideId((currentId) => {
-        const currentIdx = allowed.indexOf(currentId);
-        if (currentIdx === -1) {
-          return allowed[0] ?? "tables";
-        }
-        const nextIdx =
-          (currentIdx + direction + allowed.length) % allowed.length;
-        return allowed[nextIdx] ?? allowed[0] ?? "tables";
-      });
-      setElapsedMs(0);
-    },
-    [rotationConfig.slides],
-  );
+  const stepAutoRotationSlide = useCallback(() => {
+    const allowed = rotationConfig.slides;
+    setActiveSlideId((currentId) => {
+      const currentIdx = allowed.indexOf(currentId);
+      if (currentIdx === -1) {
+        return allowed[0] ?? "tables";
+      }
+      const nextIdx = (currentIdx + 1) % allowed.length;
+      return allowed[nextIdx] ?? allowed[0] ?? "tables";
+    });
+    setElapsedMs(0);
+  }, [rotationConfig.slides]);
+
+  const stepSlide = useCallback((direction: -1 | 1) => {
+    const allIds = LIVE_SLIDES.map((s) => s.id);
+    setActiveSlideId((currentId) => {
+      const currentIdx = allIds.indexOf(currentId);
+      if (currentIdx === -1) {
+        return allIds[0] ?? "tables";
+      }
+      const nextIdx = (currentIdx + direction + allIds.length) % allIds.length;
+      return allIds[nextIdx] ?? allIds[0] ?? "tables";
+    });
+    setElapsedMs(0);
+  }, []);
 
   useEffect(() => {
     if (isPaused || activePopup !== null) {
@@ -563,7 +582,7 @@ export function LiveProjectorApp() {
       setElapsedMs((prev) => {
         const next = prev + TICK_INTERVAL_MS;
         if (next >= SLIDE_DURATION_MS) {
-          stepSlide(1);
+          stepAutoRotationSlide();
           return 0;
         }
         return next;
@@ -573,7 +592,7 @@ export function LiveProjectorApp() {
     return () => {
       window.clearInterval(timerId);
     };
-  }, [isPaused, activePopup, stepSlide]);
+  }, [isPaused, activePopup, stepAutoRotationSlide]);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
