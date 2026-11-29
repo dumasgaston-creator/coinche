@@ -18,52 +18,55 @@ type CardOrderTab = "tout_atout" | "sans_atout" | "classique";
 
 interface CardValueEntry {
   rank: string;
+  shortRank: string;
+  suitSymbol: string;
+  suitColor: string;
   points: number;
   highlight: boolean;
 }
 
 const TOUT_ATOUT_CARDS: readonly CardValueEntry[] = [
-  { rank: "Valet", points: 14, highlight: true },
-  { rank: "9", points: 9, highlight: true },
-  { rank: "As", points: 6, highlight: false },
-  { rank: "10", points: 5, highlight: false },
-  { rank: "Roi", points: 3, highlight: false },
-  { rank: "Dame", points: 1, highlight: false },
-  { rank: "8", points: 0, highlight: false },
-  { rank: "7", points: 0, highlight: false },
+  { rank: "Valet", shortRank: "V", suitSymbol: "♠", suitColor: "#181310", points: 14, highlight: true },
+  { rank: "9", shortRank: "9", suitSymbol: "♥", suitColor: "#C8342B", points: 9, highlight: true },
+  { rank: "As", shortRank: "A", suitSymbol: "♦", suitColor: "#C8342B", points: 6, highlight: false },
+  { rank: "10", shortRank: "10", suitSymbol: "♣", suitColor: "#181310", points: 5, highlight: false },
+  { rank: "Roi", shortRank: "R", suitSymbol: "♥", suitColor: "#C8342B", points: 3, highlight: false },
+  { rank: "Dame", shortRank: "D", suitSymbol: "♠", suitColor: "#181310", points: 1, highlight: false },
+  { rank: "8", shortRank: "8", suitSymbol: "♦", suitColor: "#C8342B", points: 0, highlight: false },
+  { rank: "7", shortRank: "7", suitSymbol: "♣", suitColor: "#181310", points: 0, highlight: false },
 ];
 
 const SANS_ATOUT_CARDS: readonly CardValueEntry[] = [
-  { rank: "As", points: 19, highlight: true },
-  { rank: "10", points: 10, highlight: true },
-  { rank: "Roi", points: 4, highlight: false },
-  { rank: "Dame", points: 3, highlight: false },
-  { rank: "Valet", points: 2, highlight: false },
-  { rank: "9", points: 0, highlight: false },
-  { rank: "8", points: 0, highlight: false },
-  { rank: "7", points: 0, highlight: false },
+  { rank: "As", shortRank: "A", suitSymbol: "♠", suitColor: "#181310", points: 19, highlight: true },
+  { rank: "10", shortRank: "10", suitSymbol: "♥", suitColor: "#C8342B", points: 10, highlight: true },
+  { rank: "Roi", shortRank: "R", suitSymbol: "♦", suitColor: "#C8342B", points: 4, highlight: false },
+  { rank: "Dame", shortRank: "D", suitSymbol: "♣", suitColor: "#181310", points: 3, highlight: false },
+  { rank: "Valet", shortRank: "V", suitSymbol: "♥", suitColor: "#C8342B", points: 2, highlight: false },
+  { rank: "9", shortRank: "9", suitSymbol: "♠", suitColor: "#181310", points: 0, highlight: false },
+  { rank: "8", shortRank: "8", suitSymbol: "♦", suitColor: "#C8342B", points: 0, highlight: false },
+  { rank: "7", shortRank: "7", suitSymbol: "♣", suitColor: "#181310", points: 0, highlight: false },
 ];
 
 const CLASSIC_TRUMP_CARDS: readonly CardValueEntry[] = [
-  { rank: "Valet", points: 20, highlight: true },
-  { rank: "9", points: 14, highlight: true },
-  { rank: "As", points: 11, highlight: false },
-  { rank: "10", points: 10, highlight: false },
-  { rank: "Roi", points: 4, highlight: false },
-  { rank: "Dame", points: 3, highlight: false },
-  { rank: "8", points: 0, highlight: false },
-  { rank: "7", points: 0, highlight: false },
+  { rank: "Valet", shortRank: "V", suitSymbol: "♥", suitColor: "#C8342B", points: 20, highlight: true },
+  { rank: "9", shortRank: "9", suitSymbol: "♥", suitColor: "#C8342B", points: 14, highlight: true },
+  { rank: "As", shortRank: "A", suitSymbol: "♥", suitColor: "#C8342B", points: 11, highlight: false },
+  { rank: "10", shortRank: "10", suitSymbol: "♥", suitColor: "#C8342B", points: 10, highlight: false },
+  { rank: "Roi", shortRank: "R", suitSymbol: "♥", suitColor: "#C8342B", points: 4, highlight: false },
+  { rank: "Dame", shortRank: "D", suitSymbol: "♥", suitColor: "#C8342B", points: 3, highlight: false },
+  { rank: "8", shortRank: "8", suitSymbol: "♥", suitColor: "#C8342B", points: 0, highlight: false },
+  { rank: "7", shortRank: "7", suitSymbol: "♥", suitColor: "#C8342B", points: 0, highlight: false },
 ];
 
 const CLASSIC_PLAIN_CARDS: readonly CardValueEntry[] = [
-  { rank: "As", points: 11, highlight: true },
-  { rank: "10", points: 10, highlight: true },
-  { rank: "Roi", points: 4, highlight: false },
-  { rank: "Dame", points: 3, highlight: false },
-  { rank: "Valet", points: 2, highlight: false },
-  { rank: "9", points: 0, highlight: false },
-  { rank: "8", points: 0, highlight: false },
-  { rank: "7", points: 0, highlight: false },
+  { rank: "As", shortRank: "A", suitSymbol: "♠", suitColor: "#181310", points: 11, highlight: true },
+  { rank: "10", shortRank: "10", suitSymbol: "♠", suitColor: "#181310", points: 10, highlight: true },
+  { rank: "Roi", shortRank: "R", suitSymbol: "♠", suitColor: "#181310", points: 4, highlight: false },
+  { rank: "Dame", shortRank: "D", suitSymbol: "♠", suitColor: "#181310", points: 3, highlight: false },
+  { rank: "Valet", shortRank: "V", suitSymbol: "♠", suitColor: "#181310", points: 2, highlight: false },
+  { rank: "9", shortRank: "9", suitSymbol: "♠", suitColor: "#181310", points: 0, highlight: false },
+  { rank: "8", shortRank: "8", suitSymbol: "♠", suitColor: "#181310", points: 0, highlight: false },
+  { rank: "7", shortRank: "7", suitSymbol: "♠", suitColor: "#181310", points: 0, highlight: false },
 ];
 
 function getTabActiveAttr(
@@ -78,20 +81,82 @@ function getTabActiveAttr(
 
 function renderCardGrid(entries: readonly CardValueEntry[]) {
   return (
-    <div className="card-values-grid">
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+        gap: "10px",
+        marginTop: "12px",
+      }}
+    >
       {entries.map((card) => {
-        let highlightAttr = "false";
+        let borderCol = "#D8CEBE";
+        let badgeBg = "#161210";
+        let badgeColor = "#F7F2E8";
         if (card.highlight) {
-          highlightAttr = "true";
+          borderCol = "#E8A628";
+          badgeBg = "#E8A628";
+          badgeColor = "#161210";
         }
         return (
           <div
             key={card.rank}
-            className="card-value-cell"
-            data-highlight={highlightAttr}
+            style={{
+              backgroundColor: "#FFFDF8",
+              color: "#181310",
+              border: `2px solid ${borderCol}`,
+              borderRadius: "10px",
+              padding: "8px 6px",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "space-between",
+              minHeight: "104px",
+              boxShadow: "0 2px 6px rgba(22,18,16,0.08)",
+            }}
           >
-            <span className="card-rank">{card.rank}</span>
-            <span className="card-pts">{card.points} pt</span>
+            <div
+              style={{
+                width: "100%",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                fontSize: "12px",
+                fontWeight: 800,
+                color: card.suitColor,
+                lineHeight: 1,
+              }}
+            >
+              <span>{card.shortRank}</span>
+              <span>{card.suitSymbol}</span>
+            </div>
+
+            <div
+              style={{
+                fontSize: "24px",
+                lineHeight: 1,
+                color: card.suitColor,
+                fontFamily: "var(--font-display)",
+                fontWeight: 800,
+              }}
+            >
+              {card.rank}
+            </div>
+
+            <span
+              className="tabular-nums"
+              style={{
+                backgroundColor: badgeBg,
+                color: badgeColor,
+                borderRadius: "6px",
+                padding: "2px 8px",
+                fontSize: "13px",
+                fontWeight: 800,
+                fontFamily: "var(--font-display)",
+              }}
+            >
+              {card.points} pts
+            </span>
           </div>
         );
       })}
@@ -137,6 +202,107 @@ export function ReglesView() {
               Simulateur
             </a>
           </nav>
+
+          {/* Bandeau photo et planche visuelle des figures */}
+          <div
+            style={{
+              marginTop: "12px",
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))",
+              gap: "10px",
+            }}
+          >
+            <div
+              style={{
+                borderRadius: "10px",
+                overflow: "hidden",
+                border: "1px solid var(--border-subtle)",
+                height: "110px",
+                position: "relative",
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/media/soiree-table-cartes.jpg"
+                alt="Table de coinche au BAR de l'ENSEIRB"
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "cover",
+                }}
+              />
+            </div>
+
+            <div
+              style={{
+                borderRadius: "10px",
+                backgroundColor: "#161210",
+                color: "#F7F2E8",
+                padding: "10px 12px",
+                border: "1px solid #3A2F28",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "center",
+                gap: "4px",
+              }}
+            >
+              <span
+                style={{
+                  fontSize: "10.5px",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.08em",
+                  color: "#E8A628",
+                }}
+              >
+                Roi + Dame d&apos;Atout
+              </span>
+              <strong
+                className="font-display"
+                style={{ fontSize: "20px", textTransform: "uppercase" }}
+              >
+                Belote · 20 pts
+              </strong>
+              <span style={{ fontSize: "11.5px", color: "#D2C5B6" }}>
+                Baisse le contrat dès 100 pts (100 → 80 à faire)
+              </span>
+            </div>
+
+            <div
+              style={{
+                borderRadius: "10px",
+                backgroundColor: "#161210",
+                color: "#F7F2E8",
+                padding: "10px 12px",
+                border: "1px solid #3A2F28",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "center",
+                gap: "4px",
+              }}
+            >
+              <span
+                style={{
+                  fontSize: "10.5px",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.08em",
+                  color: "#E8A628",
+                }}
+              >
+                8 Plis sur 8
+              </span>
+              <strong
+                className="font-display"
+                style={{ fontSize: "20px", textTransform: "uppercase" }}
+              >
+                Capot 250 · Générale 500
+              </strong>
+              <span style={{ fontSize: "11.5px", color: "#D2C5B6" }}>
+                Coinche ×2 · Surcoinche ×4 · Chute = 160
+              </span>
+            </div>
+          </div>
         </header>
 
         {/* Valeurs des cartes */}

@@ -4,15 +4,26 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AdminCheckinImportPanel } from "@/components/admin/AdminCheckinImportPanel";
 import { AdminControlHeader } from "@/components/admin/AdminControlHeader";
+import { AdminModerationAndSoundsPanel } from "@/components/admin/AdminModerationAndSoundsPanel";
 import { AdminPoolBuilderPanel } from "@/components/admin/AdminPoolBuilderPanel";
 import { AdminPosterAndKnockoutPanel } from "@/components/admin/AdminPosterAndKnockoutPanel";
+import { AdminRankingAndAccountsPanel } from "@/components/admin/AdminRankingAndAccountsPanel";
 import { AdminRefereeAlertsPanel } from "@/components/admin/AdminRefereeAlertsPanel";
 import { AdminTablesLiveGrid } from "@/components/admin/AdminTablesLiveGrid";
+import {
+  authenticateWithFaceIdPasskey,
+  isWebAuthnFaceIdSupported,
+  registerFaceIdPasskey,
+} from "@/lib/auth/webauthn-client";
 import {
   normalizeComparisonKey,
   sanitizePlainName,
 } from "@/lib/security/sanitize";
 import type { RawImportedTeamRow } from "@/lib/tournament";
+import {
+  CASUAL_LOCAL_EVENT,
+} from "@/lib/casual/casual-store";
+import { createExcelTestTournamentWithHuitiemesState } from "@/lib/tournament/excel-test-tournament";
 import {
   adminAdvanceToKnockoutInStore,
   adminApplyManualPoolsInStore,
@@ -23,6 +34,7 @@ import {
   adminUndoLastDealInStore,
   adminUpdateTeamDetailsInStore,
   broadcastLiveAnnouncementFromStore,
+  findUnifiedTeam,
   formatPlayersPrimaryName,
   formatStoreTimeLabel,
   propagateKnockoutWinners,
@@ -79,10 +91,21 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
   const [loginError, setLoginError] = useState<string | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [adminTab, setAdminTab] = useState<
+    "tournament" | "tables" | "ranking" | "moderation"
+  >("tournament");
+  const [showInitialSetupPanels, setShowInitialSetupPanels] =
+    useState<boolean>(false);
+  const [faceIdSupported, setFaceIdSupported] = useState<boolean>(false);
+  const [faceIdBusy, setFaceIdBusy] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{
     message: string;
     tone: "ok" | "error";
   } | null>(null);
+
+  useEffect(() => {
+    setFaceIdSupported(isWebAuthnFaceIdSupported());
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -668,6 +691,32 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
               <span>{submitBtnLabel}</span>
             </button>
 
+            {faceIdSupported && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-full"
+                disabled={faceIdBusy}
+                onClick={() => {
+                  setLoginError(null);
+                  setFaceIdBusy(true);
+                  void authenticateWithFaceIdPasskey("admin").then((res) => {
+                    setFaceIdBusy(false);
+                    if (!res.ok) {
+                      setLoginError(res.message);
+                      return;
+                    }
+                    setIsServerAuthenticated(true);
+                  });
+                }}
+              >
+                <LockIcon size={16} />
+                <span>
+                  {faceIdBusy && "Vérification Face ID..."}
+                  {!faceIdBusy && "Déverrouiller avec Face ID / Touch ID"}
+                </span>
+              </button>
+            )}
+
             <Link href="/" className="btn btn-secondary btn-full">
               <span>Retourner à l&apos;accueil public</span>
             </Link>
@@ -684,51 +733,321 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
     (a) => a.status !== "resolved",
   ).length;
 
+  const hasPools = state.pools.length > 0;
+  const hasKnockout = summary.hasRealKnockoutBracket;
+  const finalMatch =
+    state.matches.find((m) => m.phase === "final") ?? null;
+  const isTournamentFinished =
+    finalMatch !== null &&
+    (finalMatch.status === "completed" || finalMatch.status === "forfeit") &&
+    finalMatch.winnerTeamId !== null;
+
+  let winnerPairLabel: string | null = null;
+  let finalistPairLabel: string | null = null;
+  if (finalMatch !== null && finalMatch.winnerTeamId !== null) {
+    const winTeam = findUnifiedTeam(state.teams, finalMatch.winnerTeamId);
+    let loseTeamId = finalMatch.teamAId;
+    if (finalMatch.winnerTeamId === finalMatch.teamAId) {
+      loseTeamId = finalMatch.teamBId;
+    }
+    const loseTeam = findUnifiedTeam(state.teams, loseTeamId);
+    if (winTeam !== null) {
+      winnerPairLabel = formatPlayersPrimaryName(
+        winTeam.player1Name,
+        winTeam.player2Name,
+      );
+    }
+    if (loseTeam !== null) {
+      finalistPairLabel = formatPlayersPrimaryName(
+        loseTeam.player1Name,
+        loseTeam.player2Name,
+      );
+    }
+  }
+
+  async function handleArchiveAndCloseTournament(customTitle: string) {
+    const cleanTitle =
+      sanitizePlainName(customTitle) || "Voulez-vous coincher avec moi ce soir ?";
+
+    const standings = state.teams.map((t, idx) => {
+      let wins = 0;
+      let losses = 0;
+      let pts = 0;
+      for (const m of state.matches) {
+        if (m.status !== "completed" && m.status !== "forfeit") {
+          continue;
+        }
+        if (m.teamAId === t.id) {
+          pts += m.scoreTeamA;
+          if (m.winnerTeamId === t.id) {
+            wins += 1;
+          } else {
+            losses += 1;
+          }
+        } else if (m.teamBId === t.id) {
+          pts += m.scoreTeamB;
+          if (m.winnerTeamId === t.id) {
+            wins += 1;
+          } else {
+            losses += 1;
+          }
+        }
+      }
+      return {
+        pairLabel: formatPlayersPrimaryName(t.player1Name, t.player2Name),
+        pointsScored: pts,
+        matchesWon: wins,
+        matchesLost: losses,
+        stageLabel: `${wins}V–${losses}D`,
+        rawOrder: idx,
+      };
+    });
+
+    standings.sort((a, b) => {
+      if (b.matchesWon !== a.matchesWon) {
+        return b.matchesWon - a.matchesWon;
+      }
+      return b.pointsScored - a.pointsScored;
+    });
+
+    const rankedStandings = standings.map((s, index) => ({
+      rank: index + 1,
+      pairLabel: s.pairLabel,
+      pointsScored: s.pointsScored,
+      matchesWon: s.matchesWon,
+      matchesLost: s.matchesLost,
+      stageLabel: s.stageLabel,
+    }));
+
+    const finalWinner =
+      winnerPairLabel ??
+      rankedStandings[0]?.pairLabel ??
+      "Vainqueurs Coinch'Eirb";
+    const finalRunnerUp =
+      finalistPairLabel ??
+      rankedStandings[1]?.pairLabel ??
+      "Finalistes Coinch'Eirb";
+
+    const snapshotCopy: typeof state = {
+      ...state,
+      tournament: {
+        ...state.tournament,
+        title: cleanTitle,
+        status: "completed",
+      },
+    };
+
+    try {
+      await fetch("/api/admin/manage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "archive_tournament",
+          archive: {
+            id: `arch-${Date.now()}`,
+            title: cleanTitle,
+            monthLabel: cleanTitle,
+            eventDateLabel: state.tournament.eventDateLabel,
+            posterUrl: state.tournament.posterUrl,
+            winnerPairLabel: finalWinner,
+            finalistPairLabel: finalRunnerUp,
+            totalTeams: state.teams.length,
+            totalDealsPlayed: state.matches.reduce(
+              (acc, m) => acc + m.dealsPlayed,
+              0,
+            ),
+            standings: rankedStandings,
+            snapshotState: snapshotCopy,
+          },
+        }),
+      });
+    } catch {
+      // Ignore
+    }
+
+    window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
+    handleResetTournament();
+    setFeedback({
+      message: `Tournoi « ${cleanTitle} » clôturé et stocké dans /classement → Tournois ! Le poste est prêt pour un nouveau tournoi.`,
+      tone: "ok",
+    });
+  }
+
+  function getBigAdminTabStyle(tabKey: typeof adminTab) {
+    let border = "1.5px solid var(--border-strong)";
+    let bg = "var(--bg-card)";
+    let color = "var(--ink-primary)";
+    if (adminTab === tabKey) {
+      border = "2px solid #161210";
+      bg = "#E8A628";
+      color = "#161210";
+    }
+    return {
+      minHeight: "62px",
+      padding: "12px 16px",
+      borderRadius: "12px",
+      border,
+      backgroundColor: bg,
+      color,
+      fontFamily: "var(--font-display)",
+      fontSize: "21px",
+      fontWeight: 800,
+      textTransform: "uppercase" as const,
+      letterSpacing: "0.02em",
+      textAlign: "left" as const,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "space-between",
+    };
+  }
+
   return (
     <div className="admin-shell">
-      <AdminControlHeader
-        tournament={state.tournament}
-        checkedInCount={checkedInCount}
-        totalTeamCount={state.teams.length}
-        openAlertsCount={openAlertsCount}
-        adminDisplayName={adminDisplayName}
-        syncMode={syncMode}
-        syncRevision={syncRevision}
-        isSubmitting={isSubmitting}
-        onAdminLogout={handleAdminLogout}
-        onUpdateTournamentTitle={(nextTitle: string) => {
-          updateUnifiedTournamentState((prev) => ({
-            ...prev,
-            tournament: {
-              ...prev.tournament,
-              title: sanitizePlainName(nextTitle),
-            },
-          }));
-          setFeedback({
-            message: `Titre de la soirée mis à jour : "${nextTitle}".`,
-            tone: "ok",
-          });
+      {/* EN-TETE COMPACT DU POSTE ADMIN */}
+      <header
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "12px",
+          flexWrap: "wrap",
+          padding: "14px 18px",
+          borderRadius: "12px",
+          backgroundColor: "#161210",
+          color: "#F7F2E8",
+          border: "1.5px solid #E8A628",
         }}
-        onTogglePlayerScoreEditing={handleTogglePlayerScoreEditing}
-        onGeneratePools={handleGeneratePools}
-        onAdvanceToKnockout={handleAdvanceToKnockout}
-        onSetTournamentPhase={(nextStatus: TournamentStatus) => {
-          updateUnifiedTournamentState((prev) => ({
-            ...prev,
-            tournament: { ...prev.tournament, status: nextStatus },
-          }));
+      >
+        <div>
+          <span
+            style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              letterSpacing: "0.08em",
+              textTransform: "uppercase",
+              color: "#E8A628",
+            }}
+          >
+            Bureau Coinch&apos;Eirb · Connecté ({adminDisplayName})
+          </span>
+          <h1
+            className="font-display"
+            style={{
+              margin: "2px 0 0",
+              fontSize: "28px",
+              fontWeight: 800,
+              textTransform: "uppercase",
+              lineHeight: 1,
+            }}
+          >
+            Poste de Pilotage Admin
+          </h1>
+        </div>
+
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn btn-sm btn-secondary"
+            onClick={() => {
+              const excelState = createExcelTestTournamentWithHuitiemesState();
+              updateUnifiedTournamentState(() => excelState);
+              setFeedback({
+                message:
+                  "Tournoi Excel (23 équipes, 6 poules A-F + Huitièmes) chargé en base !",
+                tone: "ok",
+              });
+            }}
+          >
+            <span>Recharger Tournoi Excel (8es)</span>
+          </button>
+
+          {faceIdSupported && (
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              disabled={faceIdBusy}
+              onClick={() => {
+                setFaceIdBusy(true);
+                void registerFaceIdPasskey("admin").then((res) => {
+                  setFaceIdBusy(false);
+                  let tone: "ok" | "error" = "error";
+                  if (res.ok) {
+                    tone = "ok";
+                  }
+                  setFeedback({ message: res.message, tone });
+                });
+              }}
+            >
+              <LockIcon size={13} />
+              <span>Activer Face ID Admin</span>
+            </button>
+          )}
+
+          <Link href="/live" className="btn btn-sm btn-primary">
+            <span>Projecteur /live</span>
+          </Link>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost-danger"
+            onClick={() => {
+              void handleAdminLogout();
+            }}
+          >
+            <span>Verrouiller</span>
+          </button>
+        </div>
+      </header>
+
+      {/* 4 GRANDS ONGLETS PRINCIPAUX TRES LISIBLES */}
+      <nav
+        aria-label="Onglets du poste administrateur"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+          gap: "10px",
         }}
-        onThresholdChange={(nextThreshold: number) => {
-          updateUnifiedTournamentState((prev) => ({
-            ...prev,
-            tournament: {
-              ...prev.tournament,
-              roundOf16Threshold: nextThreshold,
-            },
-          }));
-        }}
-        onResetTournament={handleResetTournament}
-      />
+      >
+        <button
+          type="button"
+          onClick={() => setAdminTab("tournament")}
+          style={getBigAdminTabStyle("tournament")}
+        >
+          <span>1. Tournoi &amp; Poules</span>
+          <span style={{ fontSize: "14px", opacity: 0.85 }}>
+            {state.teams.length} éq.
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAdminTab("tables")}
+          style={getBigAdminTabStyle("tables")}
+        >
+          <span>2. Tables &amp; Arbitrage</span>
+          <span style={{ fontSize: "14px", opacity: 0.85 }}>
+            {state.matches.length} matchs
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAdminTab("ranking")}
+          style={getBigAdminTabStyle("ranking")}
+        >
+          <span>3. Classement &amp; Comptes</span>
+          <span style={{ fontSize: "14px", opacity: 0.85 }}>IP / BDD</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAdminTab("moderation")}
+          style={getBigAdminTabStyle("moderation")}
+        >
+          <span>4. Modération &amp; Sons</span>
+          <span style={{ fontSize: "14px", opacity: 0.85 }}>Affiche</span>
+        </button>
+      </nav>
 
       {feedback !== null && (
         <div
@@ -747,11 +1066,198 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
         </div>
       )}
 
-      <div className="admin-cockpit-grid">
-        <div className="admin-col">
+      {/* ONGLET 1 : TOURNOI (AVEC SON BLOC DE REGLAGES), CHECK-IN & POULES */}
+      {adminTab === "tournament" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          <AdminControlHeader
+            tournament={state.tournament}
+            checkedInCount={checkedInCount}
+            totalTeamCount={state.teams.length}
+            openAlertsCount={openAlertsCount}
+            adminDisplayName={adminDisplayName}
+            hasPools={hasPools}
+            hasKnockout={hasKnockout}
+            isTournamentFinished={isTournamentFinished}
+            winnerPairLabel={winnerPairLabel}
+            syncMode={syncMode}
+            syncRevision={syncRevision}
+            isSubmitting={isSubmitting}
+            onAdminLogout={handleAdminLogout}
+            onUpdateTournamentTitle={(nextTitle: string) => {
+              updateUnifiedTournamentState((prev) => ({
+                ...prev,
+                tournament: {
+                  ...prev.tournament,
+                  title: sanitizePlainName(nextTitle),
+                },
+              }));
+              setFeedback({
+                message: `Titre de la soirée mis à jour : "${sanitizePlainName(nextTitle)}".`,
+                tone: "ok",
+              });
+            }}
+            onTogglePlayerScoreEditing={handleTogglePlayerScoreEditing}
+            onGeneratePools={handleGeneratePools}
+            onAdvanceToKnockout={handleAdvanceToKnockout}
+            onSetTournamentPhase={(nextStatus: TournamentStatus) => {
+              updateUnifiedTournamentState((prev) => ({
+                ...prev,
+                tournament: { ...prev.tournament, status: nextStatus },
+              }));
+            }}
+            onThresholdChange={(nextThreshold: number) => {
+              updateUnifiedTournamentState((prev) => ({
+                ...prev,
+                tournament: {
+                  ...prev.tournament,
+                  roundOf16Threshold: nextThreshold,
+                },
+              }));
+            }}
+            onResetTournament={handleResetTournament}
+            onArchiveAndCloseTournament={(customTitle) => {
+              void handleArchiveAndCloseTournament(customTitle);
+            }}
+          />
+
+          {hasKnockout && (
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                onClick={() => setShowInitialSetupPanels((prev) => !prev)}
+              >
+                {showInitialSetupPanels &&
+                  "Masquer le check-in et les poules initiales"}
+                {!showInitialSetupPanels &&
+                  "Voir / modifier le check-in ou les poules initiales"}
+              </button>
+            </div>
+          )}
+
+          {(!hasKnockout || showInitialSetupPanels) && (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
+                gap: "16px",
+                alignItems: "start",
+              }}
+            >
+              <AdminCheckinImportPanel
+                teams={state.teams}
+                registrationsLocked={state.tournament.registrationsLocked}
+                onImportTeams={handleImportTeams}
+                onToggleTeamCheckin={handleToggleTeamCheckin}
+                onCheckInAllTeams={handleCheckInAllTeams}
+                onAddManualTeam={handleAddManualTeam}
+                onUpdateTeamDetails={handleUpdateTeamDetails}
+                onRemoveTeam={handleRemoveTeam}
+              />
+
+              <AdminPoolBuilderPanel
+                teams={state.teams}
+                pools={state.pools}
+                hasScoredPoolMatches={state.matches.some(
+                  (m) =>
+                    m.phase === "pool" &&
+                    (m.scoreTeamA > 0 || m.scoreTeamB > 0),
+                )}
+                onApplyManualPools={(poolTeamIds, summaryLabel) => {
+                  try {
+                    const updated = adminApplyManualPoolsInStore(poolTeamIds);
+                    setFeedback({
+                      message: `Poules appliquées (${summaryLabel}) · ${updated.matches.length} matchs créés !`,
+                      tone: "ok",
+                    });
+                  } catch (err) {
+                    let msg = "Impossible d'appliquer ces poules.";
+                    if (err instanceof Error) {
+                      msg = err.message;
+                    }
+                    setFeedback({ message: msg, tone: "error" });
+                  }
+                }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ONGLET 2 : TABLES EN DIRECT & ALERTES ARBITRE / ABANDON */}
+      {adminTab === "tables" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          {/* PASTILLE TOURNOI FINI EN HAUT DE TABLES & ARBITRAGE */}
+          {isTournamentFinished && (
+            <div
+              className="card-ruled"
+              style={{
+                border: "2px solid #2D7D4E",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                flexWrap: "wrap",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                <span className="badge badge-pass">TOURNOI TERMINÉ</span>
+                <strong style={{ fontSize: "16px" }}>
+                  Vainqueurs de la Finale : {winnerPairLabel ?? "Binôme Champion"}
+                </strong>
+                {finalMatch !== null && (
+                  <span className="badge badge-amber">
+                    Score Finale : {finalMatch.scoreTeamA} –{" "}
+                    {finalMatch.scoreTeamB}
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => setAdminTab("tournament")}
+              >
+                <span>Aller clôturer &amp; stocker ce tournoi →</span>
+              </button>
+            </div>
+          )}
+
           <AdminRefereeAlertsPanel
             alerts={state.alerts}
             onHandleAlert={handleRefereeAlert}
+          />
+
+          <AdminTablesLiveGrid
+            matches={state.matches}
+            teams={state.teams}
+            liveFeed={state.liveFeed}
+            onForceUpdateMatch={handleForceUpdateMatch}
+            onUndoLastDeal={(matchId: string) => {
+              adminUndoLastDealInStore(matchId);
+              setFeedback({
+                message: "Dernière donne annulée et score recalculé.",
+                tone: "ok",
+              });
+            }}
+            onPushLiveAnnouncement={handlePushLiveAnnouncement}
+          />
+        </div>
+      )}
+
+      {/* ONGLET 3 : CLASSEMENT GENERAL, COMPTES, PARTIES & IP */}
+      {adminTab === "ranking" && (
+        <AdminRankingAndAccountsPanel
+          tournamentState={state}
+          onFeedback={(message, tone) => setFeedback({ message, tone })}
+        />
+      )}
+
+      {/* ONGLET 4 : MODERATION MEMES, SONS & AFFICHE */}
+      {adminTab === "moderation" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          <AdminModerationAndSoundsPanel
+            onFeedback={(message, tone) => setFeedback({ message, tone })}
           />
 
           <AdminPosterAndKnockoutPanel
@@ -786,60 +1292,7 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
             }}
           />
         </div>
-
-        <div className="admin-col">
-          <AdminPoolBuilderPanel
-            teams={state.teams}
-            pools={state.pools}
-            hasScoredPoolMatches={state.matches.some(
-              (m) => m.phase === "pool" && (m.scoreTeamA > 0 || m.scoreTeamB > 0),
-            )}
-            onApplyManualPools={(poolTeamIds, summaryLabel) => {
-              try {
-                const updated = adminApplyManualPoolsInStore(poolTeamIds);
-                setFeedback({
-                  message: `Poules appliquées (${summaryLabel}) · ${updated.matches.length} matchs créés et synchronisés sur /ma-table, /classement et /live !`,
-                  tone: "ok",
-                });
-              } catch (err) {
-                let msg = "Impossible d'appliquer ces poules.";
-                if (err instanceof Error) {
-                  msg = err.message;
-                }
-                setFeedback({ message: msg, tone: "error" });
-              }
-            }}
-          />
-
-          <AdminTablesLiveGrid
-            matches={state.matches}
-            teams={state.teams}
-            liveFeed={state.liveFeed}
-            onForceUpdateMatch={handleForceUpdateMatch}
-            onUndoLastDeal={(matchId: string) => {
-              adminUndoLastDealInStore(matchId);
-              setFeedback({
-                message: "Dernière donne annulée et score recalculé.",
-                tone: "ok",
-              });
-            }}
-            onPushLiveAnnouncement={handlePushLiveAnnouncement}
-          />
-        </div>
-
-        <div className="admin-col">
-          <AdminCheckinImportPanel
-            teams={state.teams}
-            registrationsLocked={state.tournament.registrationsLocked}
-            onImportTeams={handleImportTeams}
-            onToggleTeamCheckin={handleToggleTeamCheckin}
-            onCheckInAllTeams={handleCheckInAllTeams}
-            onAddManualTeam={handleAddManualTeam}
-            onUpdateTeamDetails={handleUpdateTeamDetails}
-            onRemoveTeam={handleRemoveTeam}
-          />
-        </div>
-      </div>
+      )}
     </div>
   );
 }

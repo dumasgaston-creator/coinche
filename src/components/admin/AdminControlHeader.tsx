@@ -1,19 +1,16 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
 import {
   ArrowRightIcon,
   CheckIcon,
   ClockIcon,
   EditIcon,
   LockIcon,
-  ProjectorScreenIcon,
   TrophyIcon,
 } from "@/components/icons/Icons";
 import { formatTournamentStatusLabel } from "@/components/admin/admin-demo-data";
 import type { AdminTournamentMeta } from "@/components/admin/admin-types";
-import { describeQualificationFormula } from "@/lib/tournament";
 import type { TournamentStatus } from "@/types/database";
 
 interface AdminControlHeaderProps {
@@ -22,6 +19,10 @@ interface AdminControlHeaderProps {
   totalTeamCount: number;
   openAlertsCount: number;
   adminDisplayName: string;
+  hasPools?: boolean;
+  hasKnockout?: boolean;
+  isTournamentFinished?: boolean;
+  winnerPairLabel?: string | null;
   syncMode?: "supabase" | "local";
   syncRevision?: number;
   isSubmitting: boolean;
@@ -33,6 +34,7 @@ interface AdminControlHeaderProps {
   onSetTournamentPhase: (status: TournamentStatus) => void;
   onThresholdChange: (nextThreshold: number) => void;
   onResetTournament: () => void;
+  onArchiveAndCloseTournament?: (customTitle: string) => void;
 }
 
 const TOURNAMENT_PHASE_STEPS: Array<{
@@ -50,18 +52,21 @@ const TOURNAMENT_PHASE_STEPS: Array<{
 export function AdminControlHeader(props: AdminControlHeaderProps) {
   const [editingTitle, setEditingTitle] = useState<boolean>(false);
   const [titleDraft, setTitleDraft] = useState<string>(props.tournament.title);
+  const [archiveTitleDraft, setArchiveTitleDraft] = useState<string>(
+    props.tournament.title,
+  );
   const [confirmCleanReset, setConfirmCleanReset] = useState<boolean>(false);
 
-  const liveFormula = describeQualificationFormula(
-    props.checkedInCount,
-    props.tournament.roundOf16Threshold,
-  );
+  const hasPools = props.hasPools === true;
+  const hasKnockout = props.hasKnockout === true;
+  const isFinished = props.isTournamentFinished === true;
 
   function handleSaveTitle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleaned = titleDraft.trim();
     if (cleaned.length >= 3) {
       props.onUpdateTournamentTitle(cleaned);
+      setArchiveTitleDraft(cleaned);
     }
     setEditingTitle(false);
   }
@@ -69,102 +74,120 @@ export function AdminControlHeader(props: AdminControlHeaderProps) {
   let lockSwitchButtonText = "Verrouiller la saisie joueurs";
   let lockSwitchButtonClass = "btn btn-sm btn-ghost-danger";
   let lockStatusTitle = "Saisie joueurs autorisée";
-  let lockStatusDesc =
-    "Les tables peuvent saisir leurs donnes et annonces sur mobile.";
 
   if (!props.tournament.playerScoreEditingEnabled) {
     lockSwitchButtonText = "Réautoriser la saisie joueurs";
     lockSwitchButtonClass = "btn btn-sm btn-pass";
     lockStatusTitle = "Saisie joueurs verrouillée";
-    lockStatusDesc =
-      "Seul ce poste administrateur peut modifier les scores des tables.";
   }
 
   return (
-    <>
-      <section
-        className="admin-auth-bar"
-        aria-label="Session Administrateur active"
-      >
-        <div className="admin-auth-status">
-          <span className="admin-status-dot" data-authenticated="true" />
-          <span className="badge badge-pass">
-            Session chiffrée · {props.adminDisplayName}
-          </span>
-          {props.syncMode === "supabase" && (
-            <span className="badge badge-amber tabular-nums">
-              Synchro Temps Réel · Rév. #{props.syncRevision ?? 0}
-            </span>
-          )}
-          {props.syncMode !== "supabase" && (
-            <span className="badge badge-neutral">
-              Stockage local sécurisé
-            </span>
-          )}
-        </div>
-
-        <div className="admin-auth-form">
-          <Link href="/live" className="btn btn-sm btn-secondary">
-            <ProjectorScreenIcon size={14} />
-            <span>Ouvrir /live</span>
-          </Link>
-
-          <button
-            type="button"
-            className="btn btn-sm btn-secondary"
-            onClick={() => setConfirmCleanReset(true)}
-          >
-            <span>Remettre tournoi à zéro (0 pt)</span>
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost-danger"
-            onClick={props.onAdminLogout}
-          >
-            <LockIcon size={14} />
-            <span>Verrouiller Admin</span>
-          </button>
-        </div>
-      </section>
-
-      {confirmCleanReset && (
-        <div className="banner banner-fail" role="alert">
+    <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+      {/* BLOC DE CLOTURE & ARCHIVAGE DES QUE L'ARBRE OU LA FINALE EST LA */}
+      {hasKnockout && props.onArchiveAndCloseTournament !== undefined && (
+        <section
+          className="card-ruled"
+          style={{
+            border: "2px solid #E8A628",
+            backgroundColor: "var(--bg-card)",
+          }}
+        >
           <div
             style={{
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: "12px",
-              width: "100%",
+              gap: "14px",
               flexWrap: "wrap",
             }}
           >
-            <span>
-              Confirmer la remise à zéro complète du tournoi (0 équipe, 0 match,
-              phase Check-in avant 18h30) ?
-            </span>
-            <div style={{ display: "inline-flex", gap: "8px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={props.tournament.posterUrl}
+                alt="Affiche du tournoi"
+                width={64}
+                height={64}
+                style={{
+                  borderRadius: "10px",
+                  objectFit: "cover",
+                  border: "1.5px solid #E8A628",
+                  flexShrink: 0,
+                }}
+              />
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  {isFinished && (
+                    <span className="badge badge-pass">
+                      <CheckIcon size={12} />
+                      <span>TOURNOI TERMINÉ</span>
+                    </span>
+                  )}
+                  {!isFinished && (
+                    <span className="badge badge-amber">
+                      <span>PHASE FINALE EN COURS</span>
+                    </span>
+                  )}
+                  {props.winnerPairLabel !== null &&
+                    props.winnerPairLabel !== undefined && (
+                      <span className="badge badge-amber">
+                        Vainqueur : {props.winnerPairLabel}
+                      </span>
+                    )}
+                </div>
+
+                <h2
+                  className="section-title"
+                  style={{ marginTop: "6px", fontSize: "24px" }}
+                >
+                  Clôturer &amp; Stocker ce tournoi dans l&apos;historique
+                </h2>
+                <p
+                  style={{
+                    margin: "4px 0 0",
+                    fontSize: "13px",
+                    color: "var(--ink-secondary)",
+                  }}
+                >
+                  Archive toutes les poules, l&apos;arbre final (8es → Finale) et
+                  l&apos;affiche dans <code>/classement → Tournois</code>, puis
+                  prépare une feuille vierge pour ton prochain tournoi.
+                </p>
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                gap: "8px",
+                flexWrap: "wrap",
+                alignItems: "center",
+              }}
+            >
+              <input
+                type="text"
+                className="field-input"
+                style={{ minWidth: "240px", minHeight: "42px", fontWeight: 700 }}
+                value={archiveTitleDraft}
+                onChange={(e) => setArchiveTitleDraft(e.target.value)}
+                placeholder="Nom du tournoi à archiver"
+              />
               <button
                 type="button"
-                className="btn btn-sm btn-secondary"
-                onClick={() => setConfirmCleanReset(false)}
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-fail"
+                className="btn btn-primary"
+                style={{ minHeight: "42px", fontWeight: 800 }}
                 onClick={() => {
-                  setConfirmCleanReset(false);
-                  props.onResetTournament();
+                  if (props.onArchiveAndCloseTournament !== undefined) {
+                    props.onArchiveAndCloseTournament(archiveTitleDraft);
+                  }
                 }}
               >
-                Confirmer remise à zéro
+                <TrophyIcon size={17} />
+                <span>Clôturer, Stocker &amp; Nouveau Tournoi</span>
               </button>
             </div>
           </div>
-        </div>
+        </section>
       )}
 
       <header className="admin-command-bar">
@@ -172,7 +195,10 @@ export function AdminControlHeader(props: AdminControlHeaderProps) {
           <div className="admin-title-block">
             <span className="eyebrow">
               <TrophyIcon size={14} />
-              <span>Poste de pilotage Coinch&apos;Eirb · Sécurité renforcée</span>
+              <span>
+                État : {formatTournamentStatusLabel(props.tournament.status)} ·{" "}
+                {props.checkedInCount} équipes
+              </span>
             </span>
 
             {!editingTitle && (
@@ -182,9 +208,10 @@ export function AdminControlHeader(props: AdminControlHeaderProps) {
                   alignItems: "center",
                   gap: "10px",
                   flexWrap: "wrap",
+                  marginTop: "4px",
                 }}
               >
-                <h1 className="admin-main-title">{props.tournament.title}</h1>
+                <h2 className="admin-main-title">{props.tournament.title}</h2>
                 <button
                   type="button"
                   className="btn btn-sm btn-secondary"
@@ -194,7 +221,7 @@ export function AdminControlHeader(props: AdminControlHeaderProps) {
                   }}
                 >
                   <EditIcon size={13} />
-                  <span>Renommer soirée</span>
+                  <span>Renommer</span>
                 </button>
               </div>
             )}
@@ -230,39 +257,6 @@ export function AdminControlHeader(props: AdminControlHeaderProps) {
                 </button>
               </form>
             )}
-
-            <p className="admin-subtitle">
-              État actif :{" "}
-              <strong>
-                {formatTournamentStatusLabel(props.tournament.status)}
-              </strong>{" "}
-              ·{" "}
-              <span className="tabular-nums">
-                {props.checkedInCount}/{props.totalTeamCount}
-              </span>{" "}
-              équipes pointées au check-in · Départ{" "}
-              <span className="tabular-nums">
-                {props.tournament.startsAtLabel}
-              </span>{" "}
-              · Seuil Huitièmes :{" "}
-              <span className="tabular-nums">
-                {props.tournament.roundOf16Threshold}
-              </span>{" "}
-              équipes
-            </p>
-            {liveFormula !== null && (
-              <p
-                className="admin-subtitle"
-                style={{
-                  marginTop: "4px",
-                  color: "var(--accent-amber)",
-                  fontWeight: 700,
-                }}
-              >
-                Format auto ({props.checkedInCount} éq.) :{" "}
-                {liveFormula.shortLabel}
-              </p>
-            )}
           </div>
 
           <div
@@ -288,81 +282,109 @@ export function AdminControlHeader(props: AdminControlHeaderProps) {
           </div>
         </div>
 
-        <div className="admin-command-actions">
-          <div
-            className="admin-lock-toggle-card"
-            data-locked={String(!props.tournament.playerScoreEditingEnabled)}
-          >
-            <div className="admin-lock-info">
-              <span className="admin-lock-title">{lockStatusTitle}</span>
-              <span className="admin-lock-desc">{lockStatusDesc}</span>
-            </div>
+        <div
+          className="admin-command-actions"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "10px",
+            flexWrap: "wrap",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <span style={{ fontSize: "13px", fontWeight: 700 }}>
+              {lockStatusTitle}
+            </span>
             <button
               type="button"
               className={lockSwitchButtonClass}
               onClick={props.onTogglePlayerScoreEditing}
               disabled={props.isSubmitting}
             >
-              <LockIcon size={15} />
+              <LockIcon size={14} />
               <span>{lockSwitchButtonText}</span>
             </button>
           </div>
 
-          <div className="admin-primary-triggers">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={props.onGeneratePools}
-              disabled={props.isSubmitting || props.checkedInCount < 4}
-            >
-              <ClockIcon size={17} />
-              <span>
-                Valider check-in &amp; Générer les poules ({props.checkedInCount}{" "}
-                éq.)
-              </span>
-            </button>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            {/* Etape 1 : Visible uniquement tant que les poules ne sont pas generees */}
+            {!hasPools && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={props.onGeneratePools}
+                disabled={props.isSubmitting || props.checkedInCount < 4}
+              >
+                <ClockIcon size={17} />
+                <span>
+                  1. Valider check-in &amp; Générer les poules (
+                  {props.checkedInCount} éq.)
+                </span>
+              </button>
+            )}
+
+            {/* Etape 2 : Visible uniquement pendant les poules, avant l'arbre final */}
+            {hasPools && !hasKnockout && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={props.onAdvanceToKnockout}
+                disabled={props.isSubmitting}
+              >
+                <ArrowRightIcon size={17} />
+                <span>2. Clôturer les poules &amp; Générer l&apos;Arbre (8es)</span>
+              </button>
+            )}
 
             <button
               type="button"
-              className="btn btn-terracotta"
-              onClick={props.onAdvanceToKnockout}
-              disabled={props.isSubmitting}
+              className="btn btn-sm btn-secondary"
+              onClick={() => setConfirmCleanReset(true)}
             >
-              <ArrowRightIcon size={17} />
-              <span>Clôturer poules &amp; Générer l&apos;Arbre (8es)</span>
+              <span>Nouveau tournoi vierge (0 éq.)</span>
             </button>
-
-            <label
-              className="badge badge-neutral"
-              style={{ minHeight: "38px", padding: "0 10px", gap: "8px" }}
-            >
-              <span>Seuil 8es :</span>
-              <input
-                type="number"
-                min={4}
-                max={32}
-                value={props.tournament.roundOf16Threshold}
-                onChange={(e) => {
-                  const val = Number.parseInt(e.target.value, 10);
-                  if (!Number.isNaN(val) && val >= 4 && val <= 32) {
-                    props.onThresholdChange(val);
-                  }
-                }}
-                style={{
-                  width: "50px",
-                  backgroundColor: "var(--bg-surface)",
-                  color: "var(--ink-primary)",
-                  border: "1px solid var(--border-strong)",
-                  borderRadius: "4px",
-                  padding: "2px 4px",
-                  textAlign: "center",
-                  fontWeight: 700,
-                }}
-              />
-            </label>
           </div>
         </div>
       </header>
-    </>
+
+      {confirmCleanReset && (
+        <div className="banner banner-fail" role="alert">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "12px",
+              width: "100%",
+              flexWrap: "wrap",
+            }}
+          >
+            <span>
+              Repartir sur un tournoi vierge sans archiver (0 équipe, 0 match) ?
+            </span>
+            <div style={{ display: "inline-flex", gap: "8px" }}>
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                onClick={() => setConfirmCleanReset(false)}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-fail"
+                onClick={() => {
+                  setConfirmCleanReset(false);
+                  props.onResetTournament();
+                }}
+              >
+                Confirmer remise à zéro
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

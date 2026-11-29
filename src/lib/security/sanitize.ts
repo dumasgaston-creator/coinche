@@ -39,6 +39,7 @@ export function sanitizePlainName(raw: string): string {
   return raw
     .replace(/[\u0000-\u001F\u007F<>]/g, "")
     .replace(/[\u2014\u2013]/g, "-")
+    .replace(/\bcoinchez\b/gi, "coincher")
     .replace(/\s+/g, " ")
     .trim();
 }

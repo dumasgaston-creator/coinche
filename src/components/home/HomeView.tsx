@@ -21,7 +21,6 @@ import {
   ClubSuitIcon,
   DiamondSuitIcon,
   HeartSuitIcon,
-  ProjectorScreenIcon,
   SpadeSuitIcon,
   TableCardsIcon,
   TrophyIcon,
@@ -256,7 +255,7 @@ export function HomeView(props: HomeViewProps) {
                   id="quick-team-input"
                   type="text"
                   className="home-firstname-input"
-                  placeholder="Ex. Angèle, Chahe, Lucas..."
+                  placeholder="Marque ton prénom ici"
                   value={firstNameQuery}
                   onChange={(event) => {
                     setFirstNameQuery(event.target.value);
@@ -339,11 +338,7 @@ export function HomeView(props: HomeViewProps) {
               </Link>
               <Link href="/classement" className="home-nav-ghost">
                 <TrophyIcon size={15} />
-                <span>Poules &amp; Arbre</span>
-              </Link>
-              <Link href="/live" className="home-nav-ghost">
-                <ProjectorScreenIcon size={15} />
-                <span>Projecteur /live</span>
+                <span>Classement</span>
               </Link>
             </nav>
           </div>
@@ -361,14 +356,9 @@ export function HomeView(props: HomeViewProps) {
         </div>
       </section>
 
-      {/* LIEN CLIQUABLE & QR CODE POUR REJOINDRE LE SITE */}
-      <div style={{ marginTop: "14px", marginBottom: "14px" }}>
-        <ShareWebsiteBanner />
-      </div>
-
-      {/* PLANCHE-CONTACT PHOTOS RÉELLES & VAINQUEURS (100 % NON ROGNÉES) */}
+      {/* PLANCHE-CONTACT ÉPURÉE (3 PHOTOS CLÉS) */}
       <div className="home-contact-header">
-        <h2 className="home-contact-title">Au BAR · Pellicule du club</h2>
+        <h2 className="home-contact-title">Au BAR</h2>
         <span className="home-contact-meta">{contactMetaLabel}</span>
       </div>
 
@@ -412,33 +402,12 @@ export function HomeView(props: HomeViewProps) {
             <span>5 donnes · Sans pitié</span>
           </figcaption>
         </figure>
-
-        <figure className="home-photo-tile">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/assets/media/soiree-duo.jpg"
-            alt="Duo en soirée Coinch'Eirb"
-            className="home-photo-img"
-          />
-          <figcaption className="home-photo-cap">
-            <span className="home-photo-num">N°04</span>
-            <span>Esprit binôme</span>
-          </figcaption>
-        </figure>
-
-        <figure className="home-photo-tile">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/assets/media/meme-voulez-vous-coincher.jpg"
-            alt="Voulez-vous coincher avec moi ce soir"
-            className="home-photo-img"
-          />
-          <figcaption className="home-photo-cap">
-            <span className="home-photo-num">N°05</span>
-            <span>Voulez-vous coincher ?</span>
-          </figcaption>
-        </figure>
       </section>
+
+      {/* PARTAGE DISCRET EN BAS DE PAGE */}
+      <div style={{ marginTop: "16px", marginBottom: "8px" }}>
+        <ShareWebsiteBanner compact />
+      </div>
     </div>
   );
 }

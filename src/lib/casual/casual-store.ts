@@ -623,6 +623,7 @@ export function computeCombinedAnnualLeaderboard(
   casualGames: readonly CasualGameRecord[],
   tournamentState: UnifiedTournamentState,
   directoryEntries?: readonly SchoolPlayerDirectoryEntry[],
+  archivedSnapshots?: readonly UnifiedTournamentState[],
 ): PlayerAnnualStandingLive[] {
   const map = new Map<string, InternalPlayerAcc>();
   const dir = directoryEntries ?? readPlayerDirectory();
@@ -676,16 +677,73 @@ export function computeCombinedAnnualLeaderboard(
     return created;
   };
 
-  // Pre-enregistre les joueurs ajoutes dans l'annuaire et les equipes inscrites au check-in
   for (const entry of dir) {
     ensurePlayer(entry.name);
   }
-  for (const team of tournamentState.teams) {
-    if (team.player1Name.trim().length > 0) {
-      ensurePlayer(team.player1Name);
+
+  // Rassemble tous les tournois a comptabiliser (archives + tournoi actif)
+  const allTournaments: UnifiedTournamentState[] = [];
+  if (archivedSnapshots !== undefined) {
+    for (const snap of archivedSnapshots) {
+      if (snap && Array.isArray(snap.teams) && snap.teams.length > 0) {
+        allTournaments.push(snap);
+      }
     }
-    if (team.player2Name.trim().length > 0) {
-      ensurePlayer(team.player2Name);
+  }
+  if (tournamentState.teams.length > 0) {
+    allTournaments.push(tournamentState);
+  }
+
+  // Detection automatique des homonymes au sein d'un meme tournoi
+  // (ex. Maxence / Thomas vs Maxence / Ghezzouz, ou Mathis / Timeo vs Mathis / Showshow)
+  function getDisambiguatedTeamPlayers(
+    tState: UnifiedTournamentState,
+    teamId: string,
+  ): [string, string] | null {
+    const team = findUnifiedTeam(tState.teams, teamId);
+    if (team === null) {
+      return null;
+    }
+    const p1Clean = sanitizePlainName(team.player1Name);
+    const p2Clean = sanitizePlainName(team.player2Name);
+    const p1Key = normalizeComparisonKey(p1Clean);
+    const p2Key = normalizeComparisonKey(p2Clean);
+
+    let p1Count = 0;
+    let p2Count = 0;
+    for (const other of tState.teams) {
+      const o1 = normalizeComparisonKey(other.player1Name);
+      const o2 = normalizeComparisonKey(other.player2Name);
+      if (o1 === p1Key || o2 === p1Key) {
+        p1Count += 1;
+      }
+      if (o1 === p2Key || o2 === p2Key) {
+        p2Count += 1;
+      }
+    }
+
+    let finalP1 = p1Clean;
+    if (p1Count > 1 && p2Clean.length > 0) {
+      finalP1 = `${p1Clean} (${p2Clean})`;
+    }
+    let finalP2 = p2Clean;
+    if (p2Count > 1 && p1Clean.length > 0) {
+      finalP2 = `${p2Clean} (${p1Clean})`;
+    }
+    return [finalP1, finalP2];
+  }
+
+  for (const tState of allTournaments) {
+    for (const team of tState.teams) {
+      const pair = getDisambiguatedTeamPlayers(tState, team.id);
+      if (pair !== null) {
+        if (pair[0].length > 0) {
+          ensurePlayer(pair[0]);
+        }
+        if (pair[1].length > 0) {
+          ensurePlayer(pair[1]);
+        }
+      }
     }
   }
 
@@ -751,24 +809,21 @@ export function computeCombinedAnnualLeaderboard(
           acc.generalesCount += params.generales;
           acc.coinchesCount += params.coinches;
           if (params.isTournament) {
-            let winBonus = 80;
+            // En tournoi : chaque match gagne vaut exactement 100 pts (sans distorsion par le score),
+            // + 150 pts de trophee pour le vainqueur de la Finale afin que le gagnant du tournoi soit toujours 1er.
+            let matchWinPts = 100;
             if (params.isFinal) {
-              winBonus = 260;
-            } else if (params.isKnockout) {
-              winBonus = 140;
+              matchWinPts = 250;
             }
-            acc.annualPoints += winBonus + Math.round(diff / 8);
+            acc.annualPoints += matchWinPts;
           } else {
-            acc.annualPoints += 25 + Math.round(diff / 20);
+            // En partie libre au BAR : les points dependent de la victoire et de l'ecart de score
+            acc.annualPoints += 25 + Math.max(0, Math.round(diff / 15));
           }
         } else {
           acc.gamesLost += 1;
           acc.currentStreak = 0;
-          if (params.isTournament) {
-            acc.annualPoints += Math.round(diff / 14);
-          } else {
-            acc.annualPoints += -10 + Math.round(diff / 25);
-          }
+          // En tournoi : 0 point sur une defaite (aller en finale sans la gagner ne donne aucun bonus)
         }
 
         const partnerKey = normalizeComparisonKey(partnerName);
@@ -805,7 +860,7 @@ export function computeCombinedAnnualLeaderboard(
     }
   };
 
-  // 1. Parties libres terminees au BAR (du plus ancien au plus recent pour le calcul de serie)
+  // 1. Parties libres terminees au BAR
   const orderedCasual = [...casualGames].reverse();
   for (const game of orderedCasual) {
     if (game.status !== "completed" || game.winnerSide === null) {
@@ -838,56 +893,63 @@ export function computeCombinedAnnualLeaderboard(
     });
   }
 
-  // 2. Matchs de tournoi officiel Coinch'Eirb
-  for (const match of tournamentState.matches) {
-    if (
-      (match.status !== "completed" && match.status !== "forfeit") ||
-      match.winnerTeamId === null
-    ) {
-      continue;
-    }
-    const teamA = findUnifiedTeam(tournamentState.teams, match.teamAId);
-    const teamB = findUnifiedTeam(tournamentState.teams, match.teamBId);
-    if (teamA === null || teamB === null) {
-      continue;
-    }
-    let winnerSide: "team_a" | "team_b" = "team_a";
-    if (match.winnerTeamId === teamB.id) {
-      winnerSide = "team_b";
-    }
-    let capots = 0;
-    let generales = 0;
-    let coinches = 0;
-    for (const d of match.deals) {
-      if (d.specialAnnouncement === "capot" && d.announcementOutcome === "passed") {
-        capots += 1;
-      } else if (
-        d.specialAnnouncement === "generale" &&
-        d.announcementOutcome === "passed"
+  // 2. Matchs de tournois officiels Coinch'Eirb (archives + actif)
+  for (const tState of allTournaments) {
+    for (const match of tState.matches) {
+      if (
+        (match.status !== "completed" && match.status !== "forfeit") ||
+        match.winnerTeamId === null ||
+        match.teamAId === null ||
+        match.teamBId === null
       ) {
-        generales += 1;
-      } else if (
-        (d.specialAnnouncement === "coinche" ||
-          d.specialAnnouncement === "surcoinche") &&
-        d.announcementOutcome === "passed"
-      ) {
-        coinches += 1;
+        continue;
       }
-    }
+      const pairA = getDisambiguatedTeamPlayers(tState, match.teamAId);
+      const pairB = getDisambiguatedTeamPlayers(tState, match.teamBId);
+      if (pairA === null || pairB === null) {
+        continue;
+      }
+      let winnerSide: "team_a" | "team_b" = "team_a";
+      if (match.winnerTeamId === match.teamBId) {
+        winnerSide = "team_b";
+      }
+      let capots = 0;
+      let generales = 0;
+      let coinches = 0;
+      for (const d of match.deals) {
+        if (
+          d.specialAnnouncement === "capot" &&
+          d.announcementOutcome === "passed"
+        ) {
+          capots += 1;
+        } else if (
+          d.specialAnnouncement === "generale" &&
+          d.announcementOutcome === "passed"
+        ) {
+          generales += 1;
+        } else if (
+          (d.specialAnnouncement === "coinche" ||
+            d.specialAnnouncement === "surcoinche") &&
+          d.announcementOutcome === "passed"
+        ) {
+          coinches += 1;
+        }
+      }
 
-    recordOutcome({
-      sideA: [teamA.player1Name, teamA.player2Name],
-      sideB: [teamB.player1Name, teamB.player2Name],
-      scoreA: match.scoreTeamA,
-      scoreB: match.scoreTeamB,
-      winnerSide,
-      isTournament: true,
-      isKnockout: match.phase !== "pool",
-      isFinal: match.phase === "final",
-      capots,
-      generales,
-      coinches,
-    });
+      recordOutcome({
+        sideA: pairA,
+        sideB: pairB,
+        scoreA: match.scoreTeamA,
+        scoreB: match.scoreTeamB,
+        winnerSide,
+        isTournament: true,
+        isKnockout: match.phase !== "pool",
+        isFinal: match.phase === "final",
+        capots,
+        generales,
+        coinches,
+      });
+    }
   }
 
   const list: PlayerAnnualStandingLive[] = [];
@@ -950,11 +1012,14 @@ export function computeCombinedAnnualLeaderboard(
   }
 
   list.sort((a, b) => {
+    if (b.annualPoints !== a.annualPoints) {
+      return b.annualPoints - a.annualPoints;
+    }
     if (b.gamesWon !== a.gamesWon) {
       return b.gamesWon - a.gamesWon;
     }
-    if (b.annualPoints !== a.annualPoints) {
-      return b.annualPoints - a.annualPoints;
+    if (b.winRatePercent !== a.winRatePercent) {
+      return b.winRatePercent - a.winRatePercent;
     }
     if (b.netBalance !== a.netBalance) {
       return b.netBalance - a.netBalance;
@@ -1015,6 +1080,7 @@ export function computeEnseirbTeamLeaderboard(
   casualGames: readonly CasualGameRecord[],
   tournamentState: UnifiedTournamentState,
   directoryEntries?: readonly SchoolPlayerDirectoryEntry[],
+  archivedSnapshots?: readonly UnifiedTournamentState[],
 ): TeamAnnualStandingLive[] {
   const map = new Map<string, InternalTeamAcc>();
   const dir = directoryEntries ?? readPlayerDirectory();
@@ -1086,14 +1152,28 @@ export function computeEnseirbTeamLeaderboard(
     return created;
   };
 
-  // 1. Pre-enregistre tous les binomes inscrits au tournoi
-  for (const t of tournamentState.teams) {
-    const nick = formatOptionalTeamNickname(
-      t.teamName,
-      t.player1Name,
-      t.player2Name,
-    );
-    ensureTeam(t.player1Name, t.player2Name, nick, t.promotionLabel);
+  const allTournaments: UnifiedTournamentState[] = [];
+  if (archivedSnapshots !== undefined) {
+    for (const snap of archivedSnapshots) {
+      if (snap && Array.isArray(snap.teams) && snap.teams.length > 0) {
+        allTournaments.push(snap);
+      }
+    }
+  }
+  if (tournamentState.teams.length > 0) {
+    allTournaments.push(tournamentState);
+  }
+
+  // 1. Pre-enregistre tous les binomes inscrits aux tournois
+  for (const tState of allTournaments) {
+    for (const t of tState.teams) {
+      const nick = formatOptionalTeamNickname(
+        t.teamName,
+        t.player1Name,
+        t.player2Name,
+      );
+      ensureTeam(t.player1Name, t.player2Name, nick, t.promotionLabel);
+    }
   }
 
   const recordTeamMatch = (params: {
@@ -1151,26 +1231,19 @@ export function computeEnseirbTeamLeaderboard(
         }
         if (params.isTournament) {
           acc.tournamentMatchesWon += 1;
-          let bonus = 100;
+          let matchWinPts = 100;
           if (params.isFinal) {
-            bonus = 300;
+            matchWinPts = 250;
             acc.tournamentsFinalWon += 1;
-          } else if (params.isKnockout) {
-            bonus = 160;
           }
-          acc.teamPoints += bonus + Math.round(diff / 8);
+          acc.teamPoints += matchWinPts;
         } else {
           acc.casualMatchesWon += 1;
-          acc.teamPoints += 35 + Math.round(diff / 18);
+          acc.teamPoints += 25 + Math.max(0, Math.round(diff / 15));
         }
       } else {
         acc.matchesLost += 1;
         acc.currentWinStreak = 0;
-        if (params.isTournament) {
-          acc.teamPoints += Math.round(diff / 15);
-        } else {
-          acc.teamPoints += -10 + Math.round(diff / 25);
-        }
       }
     };
 
@@ -1250,91 +1323,96 @@ export function computeEnseirbTeamLeaderboard(
     });
   }
 
-  // 3. Matchs de tournoi officiel Coinch'Eirb
-  for (const match of tournamentState.matches) {
-    if (
-      (match.status !== "completed" && match.status !== "forfeit") ||
-      match.winnerTeamId === null
-    ) {
-      continue;
-    }
-    const teamA = findUnifiedTeam(tournamentState.teams, match.teamAId);
-    const teamB = findUnifiedTeam(tournamentState.teams, match.teamBId);
-    if (teamA === null || teamB === null) {
-      continue;
-    }
-
-    let winnerSide: "team_a" | "team_b" = "team_a";
-    if (match.winnerTeamId === teamB.id) {
-      winnerSide = "team_b";
-    }
-
-    let capotsA = 0;
-    let capotsB = 0;
-    let generalesA = 0;
-    let generalesB = 0;
-    let coinchesA = 0;
-    let coinchesB = 0;
-
-    for (const d of match.deals) {
-      const aWonDeal = d.pointsTeamA >= d.pointsTeamB;
-      if (d.specialAnnouncement === "capot" && d.announcementOutcome === "passed") {
-        if (aWonDeal) {
-          capotsA += 1;
-        } else {
-          capotsB += 1;
-        }
-      } else if (
-        d.specialAnnouncement === "generale" &&
-        d.announcementOutcome === "passed"
+  // 3. Matchs de tournois officiels Coinch'Eirb (archives + actif)
+  for (const tState of allTournaments) {
+    for (const match of tState.matches) {
+      if (
+        (match.status !== "completed" && match.status !== "forfeit") ||
+        match.winnerTeamId === null
       ) {
-        if (aWonDeal) {
-          generalesA += 1;
-        } else {
-          generalesB += 1;
-        }
-      } else if (
-        (d.specialAnnouncement === "coinche" ||
-          d.specialAnnouncement === "surcoinche") &&
-        d.announcementOutcome === "passed"
-      ) {
-        if (aWonDeal) {
-          coinchesA += 1;
-        } else {
-          coinchesB += 1;
+        continue;
+      }
+      const teamA = findUnifiedTeam(tState.teams, match.teamAId);
+      const teamB = findUnifiedTeam(tState.teams, match.teamBId);
+      if (teamA === null || teamB === null) {
+        continue;
+      }
+
+      let winnerSide: "team_a" | "team_b" = "team_a";
+      if (match.winnerTeamId === teamB.id) {
+        winnerSide = "team_b";
+      }
+
+      let capotsA = 0;
+      let capotsB = 0;
+      let generalesA = 0;
+      let generalesB = 0;
+      let coinchesA = 0;
+      let coinchesB = 0;
+
+      for (const d of match.deals) {
+        const aWonDeal = d.pointsTeamA >= d.pointsTeamB;
+        if (
+          d.specialAnnouncement === "capot" &&
+          d.announcementOutcome === "passed"
+        ) {
+          if (aWonDeal) {
+            capotsA += 1;
+          } else {
+            capotsB += 1;
+          }
+        } else if (
+          d.specialAnnouncement === "generale" &&
+          d.announcementOutcome === "passed"
+        ) {
+          if (aWonDeal) {
+            generalesA += 1;
+          } else {
+            generalesB += 1;
+          }
+        } else if (
+          (d.specialAnnouncement === "coinche" ||
+            d.specialAnnouncement === "surcoinche") &&
+          d.announcementOutcome === "passed"
+        ) {
+          if (aWonDeal) {
+            coinchesA += 1;
+          } else {
+            coinchesB += 1;
+          }
         }
       }
+
+      const nickA = formatOptionalTeamNickname(
+        teamA.teamName,
+        teamA.player1Name,
+        teamA.player2Name,
+      );
+      const nickB = formatOptionalTeamNickname(
+        teamB.teamName,
+        teamB.player1Name,
+        teamB.player2Name,
+      );
+
+      recordTeamMatch({
+        pairA: [teamA.player1Name, teamA.player2Name],
+        pairB: [teamB.player1Name, teamB.player2Name],
+        nickA,
+        nickB,
+        scoreA: match.scoreTeamA,
+        scoreB: match.scoreTeamB,
+        winnerSide,
+        isTournament: true,
+        isKnockout: match.phase !== "pool",
+        isFinal: match.phase === "final",
+        capotsA,
+        capotsB,
+        generalesA,
+        generalesB,
+        coinchesA,
+        coinchesB,
+      });
     }
-
-    const nickA = formatOptionalTeamNickname(
-      teamA.teamName,
-      teamA.player1Name,
-      teamA.player2Name,
-    );
-    const nickB = formatOptionalTeamNickname(
-      teamB.teamName,
-      teamB.player1Name,
-      teamB.player2Name,
-    );
-
-    recordTeamMatch({
-      pairA: [teamA.player1Name, teamA.player2Name],
-      pairB: [teamB.player1Name, teamB.player2Name],
-      nickA,
-      nickB,
-      scoreA: match.scoreTeamA,
-      scoreB: match.scoreTeamB,
-      winnerSide,
-      isTournament: true,
-      isKnockout: match.phase !== "pool",
-      isFinal: match.phase === "final",
-      capotsA,
-      capotsB,
-      generalesA,
-      generalesB,
-      coinchesA,
-      coinchesB,
-    });
   }
 
   const out: TeamAnnualStandingLive[] = [];
@@ -1373,11 +1451,11 @@ export function computeEnseirbTeamLeaderboard(
   }
 
   out.sort((a, b) => {
-    if (b.matchesWon !== a.matchesWon) {
-      return b.matchesWon - a.matchesWon;
-    }
     if (b.teamPoints !== a.teamPoints) {
       return b.teamPoints - a.teamPoints;
+    }
+    if (b.matchesWon !== a.matchesWon) {
+      return b.matchesWon - a.matchesWon;
     }
     if (b.winRatePercent !== a.winRatePercent) {
       return b.winRatePercent - a.winRatePercent;

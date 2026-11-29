@@ -101,11 +101,11 @@ export default function MentionsLegalesPage() {
               color: "var(--ink-secondary)",
             }}
           >
-            Le compte joueur annuel est strictement facultatif. Les cookies de
-            session sont configurés en <code>httpOnly</code>,{" "}
-            <code>secure</code> et <code>sameSite=lax</code>. La mesure
-            d&apos;audience locale est désactivée par défaut si vous cliquez sur
-            « Refuser » dans le bandeau de préférences cookies.
+            Le compte joueur annuel est strictement facultatif. Le site
+            n&apos;utilise aucun cookie publicitaire ni traceur tiers : seuls des
+            cookies techniques strictement nécessaires à la session (
+            <code>httpOnly</code>, <code>secure</code>,{" "}
+            <code>sameSite=lax</code>) sont déposés lors de la connexion.
           </p>
         </section>
 

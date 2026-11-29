@@ -1,22 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { InstallAppGuideCard } from "@/components/layout/InstallAppGuideModal";
 import { QrCodeSvg } from "@/components/live/QrCodeSvg";
-import { CheckIcon, SpadeSuitIcon, UsersIcon } from "@/components/icons/Icons";
+import { CheckIcon, UsersIcon } from "@/components/icons/Icons";
 import { useClubAccount } from "@/lib/auth/use-club-account";
 
 interface ShareWebsiteBannerProps {
   compact?: boolean;
 }
 
-const DEFAULT_PUBLIC_URL = "https://coincheirb.vercel.app";
+const DEFAULT_PUBLIC_URL = "https://coincheirb-tau.vercel.app";
 
 /**
- * Bandeau de partage & Lien cliquable universel :
- * - Affiche le lien direct cliquable pour que n'importe qui aille sur le site Coinch'Eirb
- * - Permet de copier le lien en 1 clic, de partager sur WhatsApp / Message,
- *   de generer un lien d'invitation partenaire (`/jouer?partenaire=TonPrenom`)
- *   et d'afficher le QR Code vectoriel scannable au BAR.
+ * Barre de partage minimaliste et editoriale :
+ * - Aucun lien brut souligne type 2010
+ * - Boutons epures : Copier le lien, Telegram, QR Code BAR, Installer l'App.
  */
 export function ShareWebsiteBanner(props: ShareWebsiteBannerProps) {
   const { account } = useClubAccount();
@@ -24,6 +23,7 @@ export function ShareWebsiteBanner(props: ShareWebsiteBannerProps) {
   const [copiedSite, setCopiedSite] = useState<boolean>(false);
   const [copiedInvite, setCopiedInvite] = useState<boolean>(false);
   const [showQr, setShowQr] = useState<boolean>(false);
+  const [showAppGuide, setShowAppGuide] = useState<boolean>(false);
 
   useEffect(() => {
     const configured = process.env.NEXT_PUBLIC_SITE_URL;
@@ -45,8 +45,10 @@ export function ShareWebsiteBanner(props: ShareWebsiteBannerProps) {
     partnerInviteUrl = `${siteUrl}/jouer?partenaire=${encodeURIComponent(account.firstName.trim())}`;
   }
 
-  const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(
-    `Rejoins le site officiel Coinch'Eirb (Classements Individuel & Équipes ENSEIRB + Parties au BAR) : ${partnerInviteUrl}`,
+  const telegramShareUrl = `https://t.me/share/url?url=${encodeURIComponent(
+    partnerInviteUrl,
+  )}&text=${encodeURIComponent(
+    "Rejoins Coinch'Eirb (ENSEIRB-MATMECA) — Classements & Parties au BAR",
   )}`;
 
   async function handleCopyUrl(targetUrl: string, kind: "site" | "invite") {
@@ -54,30 +56,29 @@ export function ShareWebsiteBanner(props: ShareWebsiteBannerProps) {
       await navigator.clipboard.writeText(targetUrl);
       if (kind === "site") {
         setCopiedSite(true);
-        window.setTimeout(() => setCopiedSite(false), 2500);
+        window.setTimeout(() => setCopiedSite(false), 2200);
       } else {
         setCopiedInvite(true);
-        window.setTimeout(() => setCopiedInvite(false), 2500);
+        window.setTimeout(() => setCopiedInvite(false), 2200);
       }
     } catch {
       // Fallback
     }
   }
 
-  let copySiteLabel = "Copier le lien du site";
+  let copySiteLabel = "Copier le lien";
   if (copiedSite) {
-    copySiteLabel = "Lien copié !";
+    copySiteLabel = "Copié";
   }
 
-  let copyInviteLabel = "Copier lien « Jouer avec moi »";
+  let copyInviteLabel = "Inviter mon duo";
   if (copiedInvite) {
-    copyInviteLabel = "Invitation copiée !";
+    copyInviteLabel = "Lien duo copié";
   }
 
   return (
     <section
-      className="card-ruled"
-      aria-label="Lien d'accès rapide et partage du site Coinch'Eirb"
+      aria-label="Partager Coinch'Eirb"
       style={{
         display: "flex",
         flexDirection: "column",
@@ -89,75 +90,35 @@ export function ShareWebsiteBanner(props: ShareWebsiteBannerProps) {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: "10px",
+          gap: "8px",
           flexWrap: "wrap",
+          padding: "10px 14px",
+          borderRadius: "10px",
+          backgroundColor: "var(--bg-surface)",
+          border: "1px solid var(--border-subtle)",
         }}
       >
-        <div>
-          <span className="eyebrow">
-            <SpadeSuitIcon size={12} />
-            <span>Accès Public ENSEIRB · Lien Cliquable &amp; QR Code</span>
-          </span>
-          <h2
-            className="section-title"
-            style={{ marginTop: "4px", fontSize: "18px" }}
-          >
-            Inviter n&apos;importe qui sur Coinch&apos;Eirb
-          </h2>
-        </div>
-
-        <button
-          type="button"
-          className="btn btn-sm btn-secondary"
-          onClick={() => setShowQr((prev) => !prev)}
+        <span
+          style={{
+            fontSize: "12px",
+            fontWeight: 600,
+            letterSpacing: "0.04em",
+            textTransform: "uppercase",
+            color: "var(--ink-secondary)",
+          }}
         >
-          <span>
-            {showQr && "Masquer QR Code"}
-            {!showQr && "Afficher QR Code BAR"}
-          </span>
-        </button>
-      </div>
-
-      <div
-        className="card-alt"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "10px",
-          flexWrap: "wrap",
-          padding: "10px 12px",
-        }}
-      >
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: "11px", color: "var(--ink-muted)" }}>
-            Lien direct à cliquer ou partager :
-          </div>
-          <a
-            href={siteUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              fontSize: "14px",
-              fontWeight: 800,
-              color: "var(--accent-terracotta)",
-              textDecoration: "underline",
-              wordBreak: "break-all",
-            }}
-          >
-            {siteUrl}
-          </a>
-        </div>
+          Partager le club
+        </span>
 
         <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
           <button
             type="button"
-            className="btn btn-sm btn-primary"
+            className="btn btn-sm btn-secondary"
             onClick={() => {
               void handleCopyUrl(siteUrl, "site");
             }}
           >
-            {copiedSite && <CheckIcon size={14} />}
+            {copiedSite && <CheckIcon size={13} />}
             <span>{copySiteLabel}</span>
           </button>
 
@@ -169,31 +130,56 @@ export function ShareWebsiteBanner(props: ShareWebsiteBannerProps) {
                 void handleCopyUrl(partnerInviteUrl, "invite");
               }}
             >
-              <UsersIcon size={14} />
+              <UsersIcon size={13} />
               <span>{copyInviteLabel}</span>
             </button>
           )}
 
           <a
-            href={whatsappShareUrl}
+            href={telegramShareUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="btn btn-sm btn-pass"
+            className="btn btn-sm btn-secondary"
           >
-            <span>Partager WhatsApp</span>
+            <span>Telegram</span>
           </a>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-secondary"
+            onClick={() => {
+              setShowQr((prev) => !prev);
+              setShowAppGuide(false);
+            }}
+          >
+            <span>
+              {showQr && "Masquer QR"}
+              {!showQr && "QR Code"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={() => {
+              setShowAppGuide((prev) => !prev);
+              setShowQr(false);
+            }}
+          >
+            <span>Mettre en App</span>
+          </button>
         </div>
       </div>
 
-      {showQr && props.compact !== true && (
+      {showQr && (
         <div
           style={{
             display: "flex",
             alignItems: "center",
-            gap: "14px",
+            gap: "16px",
             flexWrap: "wrap",
-            padding: "10px",
-            borderRadius: "6px",
+            padding: "14px",
+            borderRadius: "10px",
             border: "1px solid var(--border-strong)",
             backgroundColor: "#161210",
             color: "#f7f2e8",
@@ -201,37 +187,40 @@ export function ShareWebsiteBanner(props: ShareWebsiteBannerProps) {
         >
           <div
             style={{
-              padding: "6px",
-              borderRadius: "6px",
+              padding: "8px",
+              borderRadius: "8px",
               backgroundColor: "#fffdf8",
             }}
           >
-            <QrCodeSvg value={partnerInviteUrl} size={112} />
+            <QrCodeSvg value={partnerInviteUrl} size={136} />
           </div>
           <div style={{ flex: "1 1 180px" }}>
             <strong
               className="font-display"
               style={{
-                fontSize: "18px",
+                fontSize: "20px",
                 textTransform: "uppercase",
                 color: "#e8a628",
               }}
             >
-              Scanne pour rejoindre la table
+              Scanne au BAR
             </strong>
             <p
               style={{
                 margin: "4px 0 0",
-                fontSize: "12.5px",
+                fontSize: "13px",
                 color: "#d5c7b8",
               }}
             >
-              N&apos;importe quel étudiant au BAR peut scanner ce QR Code avec
-              son téléphone pour ouvrir le site, créer son binôme et entrer dans
-              le classement de l&apos;ENSEIRB.
+              Ouvre l&apos;appareil photo de ton téléphone pour rejoindre
+              directement Coinch&apos;Eirb.
             </p>
           </div>
         </div>
+      )}
+
+      {showAppGuide && (
+        <InstallAppGuideCard onClose={() => setShowAppGuide(false)} />
       )}
     </section>
   );

@@ -445,7 +445,7 @@ export function EquipeView() {
             type="text"
             className="field-input"
             style={{ minHeight: "42px", fontSize: "14px" }}
-            placeholder="Ex. Angèle, Chahe, Lucas..."
+            placeholder="Marque ton prénom ici"
             value={quickFirstName}
             onChange={(e) => setQuickFirstName(e.target.value)}
             autoComplete="given-name"

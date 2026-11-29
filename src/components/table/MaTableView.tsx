@@ -61,7 +61,389 @@ import {
 type EntryMode = "deal" | "direct";
 
 const SELECTED_MATCH_STORAGE_KEY = "coincheirb-active-match-id";
-const QUICK_POINTS: readonly number[] = [80, 90, 100, 110, 120, 160, 250, 320];
+const QUICK_POINTS: readonly number[] = [
+  80, 90, 100, 110, 120, 130, 140, 150, 160, 250, 500,
+];
+
+function QuickFreeTableCounter() {
+  const [teamAName, setTeamAName] = useState<string>("Nous");
+  const [teamBName, setTeamBName] = useState<string>("Eux");
+  const [totalA, setTotalA] = useState<number>(0);
+  const [totalB, setTotalB] = useState<number>(0);
+  const [dealPtsA, setDealPtsA] = useState<number>(0);
+  const [dealPtsB, setDealPtsB] = useState<number>(0);
+  const [activeSide, setActiveSide] = useState<"A" | "B">("A");
+  const [history, setHistory] = useState<
+    Array<{ num: number; a: number; b: number }>
+  >([]);
+
+  function applyChip(pts: number) {
+    if (activeSide === "A") {
+      setDealPtsA(pts);
+      setDealPtsB(0);
+    } else {
+      setDealPtsB(pts);
+      setDealPtsA(0);
+    }
+  }
+
+  function stepPoints(side: "A" | "B", delta: number) {
+    if (side === "A") {
+      setActiveSide("A");
+      setDealPtsA((prev) => Math.max(0, prev + delta));
+    } else {
+      setActiveSide("B");
+      setDealPtsB((prev) => Math.max(0, prev + delta));
+    }
+  }
+
+  function validateDeal() {
+    if (dealPtsA === 0 && dealPtsB === 0) {
+      return;
+    }
+    setTotalA((prev) => prev + dealPtsA);
+    setTotalB((prev) => prev + dealPtsB);
+    setHistory((prev) => [
+      { num: prev.length + 1, a: dealPtsA, b: dealPtsB },
+      ...prev,
+    ]);
+    setDealPtsA(0);
+    setDealPtsB(0);
+  }
+
+  function undoLastDeal() {
+    const last = history[0];
+    if (last === undefined) {
+      return;
+    }
+    setTotalA((prev) => Math.max(0, prev - last.a));
+    setTotalB((prev) => Math.max(0, prev - last.b));
+    setHistory((prev) => prev.slice(1));
+  }
+
+  let sideABorder = "2px solid var(--border-subtle)";
+  let sideBBorder = "2px solid var(--border-subtle)";
+  if (activeSide === "A") {
+    sideABorder = "2px solid var(--accent-amber)";
+  } else {
+    sideBBorder = "2px solid var(--accent-amber)";
+  }
+
+  return (
+    <div className="container-mobile">
+      <div className="table-stack">
+        {/* SCOREBOARD GEANT */}
+        <section
+          className="scoreboard-card"
+          aria-label="Compteur de table direct"
+          style={{ padding: "18px 16px" }}
+        >
+          <div
+            className="scoreboard-meta"
+            style={{ marginBottom: "10px", alignItems: "center" }}
+          >
+            <span>FEUILLE DE TABLE · {history.length} DONNE(S)</span>
+            <Link
+              href="/jouer"
+              style={{
+                fontSize: "11px",
+                fontWeight: 700,
+                color: "#E8A628",
+                textDecoration: "underline",
+              }}
+            >
+              Match classé ENSEIRB →
+            </Link>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: "12px",
+            }}
+          >
+            <div
+              onClick={() => setActiveSide("A")}
+              style={{
+                padding: "12px",
+                borderRadius: "10px",
+                background: "rgba(255,255,255,0.04)",
+                border: sideABorder,
+                textAlign: "center",
+                cursor: "pointer",
+              }}
+            >
+              <input
+                type="text"
+                value={teamAName}
+                onChange={(e) => setTeamAName(e.target.value)}
+                aria-label="Nom équipe A"
+                style={{
+                  width: "100%",
+                  background: "transparent",
+                  border: "none",
+                  textAlign: "center",
+                  fontFamily: "var(--font-display)",
+                  fontSize: "20px",
+                  fontWeight: 800,
+                  textTransform: "uppercase",
+                  color: "#F7F2E8",
+                }}
+              />
+              <div
+                className="font-display tabular-nums"
+                style={{
+                  fontSize: "clamp(58px, 16vw, 84px)",
+                  fontWeight: 800,
+                  lineHeight: 0.95,
+                  color: "#E8A628",
+                  marginTop: "6px",
+                }}
+              >
+                {totalA}
+              </div>
+            </div>
+
+            <div
+              onClick={() => setActiveSide("B")}
+              style={{
+                padding: "12px",
+                borderRadius: "10px",
+                background: "rgba(255,255,255,0.04)",
+                border: sideBBorder,
+                textAlign: "center",
+                cursor: "pointer",
+              }}
+            >
+              <input
+                type="text"
+                value={teamBName}
+                onChange={(e) => setTeamBName(e.target.value)}
+                aria-label="Nom équipe B"
+                style={{
+                  width: "100%",
+                  background: "transparent",
+                  border: "none",
+                  textAlign: "center",
+                  fontFamily: "var(--font-display)",
+                  fontSize: "20px",
+                  fontWeight: 800,
+                  textTransform: "uppercase",
+                  color: "#F7F2E8",
+                }}
+              />
+              <div
+                className="font-display tabular-nums"
+                style={{
+                  fontSize: "clamp(58px, 16vw, 84px)",
+                  fontWeight: 800,
+                  lineHeight: 0.95,
+                  color: "#F7F2E8",
+                  marginTop: "6px",
+                }}
+              >
+                {totalB}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* SAISIE GEANTE +10 / -10 & PALIERS */}
+        <section className="card-ruled" aria-label="Ajouter une donne">
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: "12px",
+            }}
+          >
+            <div
+              onClick={() => setActiveSide("A")}
+              style={{
+                padding: "12px 10px",
+                borderRadius: "10px",
+                background: "var(--bg-surface-alt)",
+                border: sideABorder,
+                textAlign: "center",
+              }}
+            >
+              <div
+                style={{
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  color: "var(--ink-secondary)",
+                }}
+              >
+                + Donne {teamAName}
+              </div>
+              <div
+                className="font-display tabular-nums"
+                style={{
+                  fontSize: "48px",
+                  fontWeight: 800,
+                  lineHeight: 1.05,
+                  margin: "4px 0 8px",
+                }}
+              >
+                {dealPtsA}
+              </div>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "6px",
+                }}
+              >
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  style={{ fontSize: "16px", fontWeight: 800 }}
+                  onClick={() => stepPoints("A", -10)}
+                >
+                  -10
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  style={{ fontSize: "16px", fontWeight: 800 }}
+                  onClick={() => stepPoints("A", 10)}
+                >
+                  +10
+                </button>
+              </div>
+            </div>
+
+            <div
+              onClick={() => setActiveSide("B")}
+              style={{
+                padding: "12px 10px",
+                borderRadius: "10px",
+                background: "var(--bg-surface-alt)",
+                border: sideBBorder,
+                textAlign: "center",
+              }}
+            >
+              <div
+                style={{
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  color: "var(--ink-secondary)",
+                }}
+              >
+                + Donne {teamBName}
+              </div>
+              <div
+                className="font-display tabular-nums"
+                style={{
+                  fontSize: "48px",
+                  fontWeight: 800,
+                  lineHeight: 1.05,
+                  margin: "4px 0 8px",
+                }}
+              >
+                {dealPtsB}
+              </div>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "6px",
+                }}
+              >
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  style={{ fontSize: "16px", fontWeight: 800 }}
+                  onClick={() => stepPoints("B", -10)}
+                >
+                  -10
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  style={{ fontSize: "16px", fontWeight: 800 }}
+                  onClick={() => stepPoints("B", 10)}
+                >
+                  +10
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="quick-chips" style={{ marginTop: "12px" }}>
+            {QUICK_POINTS.map((pts) => (
+              <button
+                key={pts}
+                type="button"
+                className="chip-btn"
+                onClick={() => applyChip(pts)}
+              >
+                {pts}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-primary btn-full"
+            style={{
+              marginTop: "14px",
+              minHeight: "52px",
+              fontSize: "18px",
+              fontWeight: 800,
+            }}
+            onClick={validateDeal}
+          >
+            <CheckIcon size={20} />
+            <span>VALIDER LA DONNE</span>
+          </button>
+
+          {history.length > 0 && (
+            <div
+              style={{
+                marginTop: "12px",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                fontSize: "12.5px",
+                color: "var(--ink-secondary)",
+              }}
+            >
+              <span>
+                Dernière donne : {history[0]?.a ?? 0} – {history[0]?.b ?? 0}
+              </span>
+              <div style={{ display: "flex", gap: "6px" }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  onClick={undoLastDeal}
+                >
+                  Annuler donne
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  onClick={() => {
+                    setTotalA(0);
+                    setTotalB(0);
+                    setDealPtsA(0);
+                    setDealPtsB(0);
+                    setHistory([]);
+                  }}
+                >
+                  Remise à 0
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
 
 function parseNonNegativeInt(raw: string): number | null {
   const trimmed = raw.trim();
@@ -447,37 +829,7 @@ export function MaTableView() {
   }, [activeMatchIdForClaim, clubAccount]);
 
   if (activeMatch === null) {
-    return (
-      <div className="container-mobile">
-        <section className="card-ruled">
-          <span className="eyebrow">En attente du tirage</span>
-          <h1 className="section-title" style={{ marginTop: "6px" }}>
-            Aucune table active pour le moment
-          </h1>
-          <p
-            style={{
-              margin: "8px 0 14px",
-              fontSize: "13.5px",
-              color: "var(--ink-secondary)",
-            }}
-          >
-            Le tournoi est actuellement en phase de check-in. Dès que
-            l&apos;administrateur valide et génère les poules, toutes les tables
-            apparaissent automatiquement ici.
-          </p>
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            <Link href="/jouer" className="btn btn-primary btn-full">
-              <UsersIcon size={16} />
-              <span>Lancer une Partie Libre au BAR (/jouer)</span>
-            </Link>
-            <Link href="/classement" className="btn btn-secondary btn-full">
-              <TrophyIcon size={16} />
-              <span>Voir les Classements Individuel &amp; Équipe</span>
-            </Link>
-          </div>
-        </section>
-      </div>
-    );
+    return <QuickFreeTableCounter />;
   }
 
   const teamARecord = findUnifiedTeam(state.teams, activeMatch.teamAId);
@@ -843,7 +1195,7 @@ export function MaTableView() {
 
     setPendingAnnouncement(nextPending);
     setLastLiveFeedMessage(null);
-    playBuiltinSoundPreset("hog_rider");
+    playMatchOutcomeSound("hog_rider");
 
     broadcastLiveAnnouncementFromStore({
       announcementId: annId,
@@ -1235,7 +1587,7 @@ export function MaTableView() {
                   type="text"
                   className="field-input"
                   style={{ minHeight: "42px", fontSize: "14px" }}
-                  placeholder="Ex. Angèle, Chahe, Lucas..."
+                  placeholder="Marque ton prénom ici"
                   value={firstNameInput}
                   onChange={(e) => setFirstNameInput(e.target.value)}
                   autoComplete="given-name"
@@ -1660,17 +2012,6 @@ export function MaTableView() {
 
           {entryMode === "deal" && (
             <form onSubmit={handleDealSubmit} noValidate>
-              <p
-                style={{
-                  margin: "0 0 10px",
-                  fontSize: "12.5px",
-                  color: "var(--ink-secondary)",
-                }}
-              >
-                Saisie directe du résultat de la donne : les points mettent
-                automatiquement à jour votre poule et l&apos;arbre final.
-              </p>
-
               <div className="score-inputs-grid">
                 <div>
                   <label htmlFor="deal-score-a" className="field-label">
@@ -1682,12 +2023,53 @@ export function MaTableView() {
                     inputMode="numeric"
                     pattern="[0-9]*"
                     className="field-input field-input-score"
+                    style={{
+                      fontSize: "38px",
+                      minHeight: "64px",
+                      fontWeight: 800,
+                    }}
                     placeholder="0"
                     value={inputA}
                     disabled={isInputDisabled}
                     onFocus={() => setQuickTargetSide("team_a")}
                     onChange={(event) => setInputA(event.target.value)}
                   />
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "6px",
+                      marginTop: "6px",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-secondary"
+                      disabled={isInputDisabled}
+                      onClick={() => {
+                        setQuickTargetSide("team_a");
+                        const cur = parseNonNegativeInt(inputA) ?? 0;
+                        setInputA(String(Math.max(0, cur - 10)));
+                      }}
+                    >
+                      -10
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      disabled={isInputDisabled}
+                      onClick={() => {
+                        setQuickTargetSide("team_a");
+                        const cur = parseNonNegativeInt(inputA) ?? 0;
+                        setInputA(String(cur + 10));
+                        if (inputB === "") {
+                          setInputB("0");
+                        }
+                      }}
+                    >
+                      +10
+                    </button>
+                  </div>
                 </div>
 
                 <div>
@@ -1700,12 +2082,53 @@ export function MaTableView() {
                     inputMode="numeric"
                     pattern="[0-9]*"
                     className="field-input field-input-score"
+                    style={{
+                      fontSize: "38px",
+                      minHeight: "64px",
+                      fontWeight: 800,
+                    }}
                     placeholder="0"
                     value={inputB}
                     disabled={isInputDisabled}
                     onFocus={() => setQuickTargetSide("team_b")}
                     onChange={(event) => setInputB(event.target.value)}
                   />
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "6px",
+                      marginTop: "6px",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-secondary"
+                      disabled={isInputDisabled}
+                      onClick={() => {
+                        setQuickTargetSide("team_b");
+                        const cur = parseNonNegativeInt(inputB) ?? 0;
+                        setInputB(String(Math.max(0, cur - 10)));
+                      }}
+                    >
+                      -10
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      disabled={isInputDisabled}
+                      onClick={() => {
+                        setQuickTargetSide("team_b");
+                        const cur = parseNonNegativeInt(inputB) ?? 0;
+                        setInputB(String(cur + 10));
+                        if (inputA === "") {
+                          setInputA("0");
+                        }
+                      }}
+                    >
+                      +10
+                    </button>
+                  </div>
                 </div>
               </div>
 

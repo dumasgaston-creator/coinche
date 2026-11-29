@@ -200,11 +200,22 @@ export async function GET(): Promise<NextResponse> {
     }
 
     if (data === null) {
+      const seeded = createDefaultUnifiedTournamentState();
+      await adminClient.from("tournament_live_snapshots").upsert(
+        {
+          id: SNAPSHOT_ID,
+          revision: 1,
+          state_json: seeded,
+          last_event_json: null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "id" },
+      );
       return NextResponse.json(
         {
           mode: "supabase",
-          revision: 0,
-          state: null,
+          revision: 1,
+          state: seeded,
           lastEvent: null,
         },
         {
@@ -221,6 +232,34 @@ export async function GET(): Promise<NextResponse> {
           mode: "supabase",
           revision: row.revision,
           state: null,
+          lastEvent: null,
+        },
+        {
+          status: 200,
+          headers: { "Cache-Control": "no-store" },
+        },
+      );
+    }
+
+    const typedState = row.state_json as UnifiedTournamentState;
+    if (typedState.teams.length === 0) {
+      const seeded = createDefaultUnifiedTournamentState();
+      const nextRev = Number(row.revision) + 1;
+      await adminClient.from("tournament_live_snapshots").upsert(
+        {
+          id: SNAPSHOT_ID,
+          revision: nextRev,
+          state_json: seeded,
+          last_event_json: null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "id" },
+      );
+      return NextResponse.json(
+        {
+          mode: "supabase",
+          revision: nextRev,
+          state: seeded,
           lastEvent: null,
         },
         {

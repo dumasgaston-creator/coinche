@@ -9,10 +9,10 @@ export const ADMIN_SESSION_COOKIE_NAME = "coincheirb_admin_session";
 export const CLUB_ACCOUNT_COOKIE_NAME = "coincheirb_club_account";
 export const TABLE_SCORER_COOKIE_NAME = "coincheirb_table_scorer";
 
-const DEFAULT_TEAM_SESSION_TTL_SECONDS = 16 * 60 * 60; // 16 heures
-const DEFAULT_ADMIN_SESSION_TTL_SECONDS = 12 * 60 * 60; // 12 heures
-const DEFAULT_CLUB_ACCOUNT_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 jours
-const DEFAULT_TABLE_SCORER_TTL_SECONDS = 8 * 60 * 60; // 8 heures
+const DEFAULT_TEAM_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 jours
+const DEFAULT_ADMIN_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 jours (session persistante Bureau)
+const DEFAULT_CLUB_ACCOUNT_TTL_SECONDS = 60 * 24 * 60 * 60; // 60 jours
+const DEFAULT_TABLE_SCORER_TTL_SECONDS = 16 * 60 * 60; // 16 heures
 
 const teamSessionPayloadSchema = z.object({
   teamId: z.string().uuid(),
@@ -275,7 +275,7 @@ export async function setAdminSessionCookie(input: {
   cookieStore.set(ADMIN_SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     secure: isProductionEnvironment(),
-    sameSite: "strict",
+    sameSite: "lax",
     path: "/",
     maxAge: DEFAULT_ADMIN_SESSION_TTL_SECONDS,
   });
@@ -301,7 +301,7 @@ export async function clearAdminSessionCookie(): Promise<void> {
   cookieStore.set(ADMIN_SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     secure: isProductionEnvironment(),
-    sameSite: "strict",
+    sameSite: "lax",
     path: "/",
     maxAge: 0,
   });

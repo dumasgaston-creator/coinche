@@ -1,51 +1,33 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useTheme } from "@/components/theme/ThemeProvider";
-import {
-  MoonIcon,
-  ProjectorScreenIcon,
-  SpadeSuitIcon,
-  SunIcon,
-} from "@/components/icons/Icons";
+import { ClubAccountGateCard } from "@/components/auth/ClubAccountGateCard";
+import { InstallAppGuideCard } from "@/components/layout/InstallAppGuideModal";
+import { useClubAccount } from "@/lib/auth/use-club-account";
+import { CheckIcon, LockIcon, UsersIcon, XIcon } from "@/components/icons/Icons";
 
 /**
- * Barre d'en-tete compacte (optimisee a 375 px) :
- * - Logo abeille Coinch'Eirb (retour accueil)
- * - Acces direct a Partie Libre au BAR (`/jouer`)
- * - Acces direct au Grand Ecran Videoprojecteur (`/live`)
- * - Bascule instantanee Mode Clair / Mode Sombre
- * (Aucun bouton `/admin` n'est expose dans la barre publique.)
+ * Barre d'en-tete epuree (optimisee a 375 px) :
+ * - Gauche : Logo abeille Coinch'Eirb + Titre
+ * - Droite : Bouton compact « App » (guide icone iPhone) + Bouton « Connexion / @Pseudo » avec Face ID.
+ * (Le theme Clair/Sombre est dans /settings et l'ecran /live est reserve a l'admin.)
  */
 export function AppHeader() {
-  const pathname = usePathname();
-  const { theme, toggleTheme } = useTheme();
-
-  let toggleLabel = "Sombre";
-  let toggleAria = "Passer en thème sombre";
-  let icon = <MoonIcon size={16} />;
-
-  if (theme === "dark") {
-    toggleLabel = "Clair";
-    toggleAria = "Passer en thème clair";
-    icon = <SunIcon size={16} />;
-  }
-
-  let jouerActiveAttr = "false";
-  if (pathname.startsWith("/jouer")) {
-    jouerActiveAttr = "true";
-  }
+  const { account, loading } = useClubAccount();
+  const [accountOpen, setAccountOpen] = useState<boolean>(false);
+  const [appGuideOpen, setAppGuideOpen] = useState<boolean>(false);
 
   return (
     <header className="app-header">
       <div className="app-header-inner">
         <Link href="/" className="brand-link" aria-label="Accueil Coinch'Eirb">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/assets/media/logo-abeilles.jpg"
             alt="Logo abeilles Coinch'Eirb"
-            width={36}
-            height={36}
+            width={34}
+            height={34}
             className="brand-logo"
           />
           <span className="brand-wordmark">
@@ -55,39 +37,98 @@ export function AppHeader() {
         </Link>
 
         <div className="header-actions">
-          <Link
-            href="/jouer"
-            className="header-quick-link"
-            data-active={jouerActiveAttr}
-            title="Lancer ou compter une partie libre au BAR (/jouer)"
-          >
-            <SpadeSuitIcon size={13} />
-            <span className="header-quick-text">Partie BAR</span>
-            <span className="header-quick-text-compact">BAR</span>
-          </Link>
-
-          <Link
-            href="/live"
-            className="header-quick-link header-quick-live"
-            title="Ouvrir la vue vidéoprojecteur grand écran (/live)"
-          >
-            <ProjectorScreenIcon size={15} />
-            <span className="header-quick-text">Grand écran</span>
-            <span className="header-quick-text-compact">Live</span>
-          </Link>
-
           <button
             type="button"
-            className="theme-toggle-btn"
-            onClick={toggleTheme}
-            aria-label={toggleAria}
-            title={toggleAria}
+            className="header-quick-link"
+            data-active={String(appGuideOpen)}
+            onClick={() => {
+              setAppGuideOpen((prev) => !prev);
+              setAccountOpen(false);
+            }}
+            title="Installer l'icône Coinch'Eirb sur iPhone ou Android"
           >
-            {icon}
-            <span className="theme-toggle-label">{toggleLabel}</span>
+            <span>App</span>
           </button>
+
+          {!loading && account !== null && (
+            <button
+              type="button"
+              className="header-quick-link"
+              data-active="true"
+              onClick={() => {
+                setAccountOpen((prev) => !prev);
+                setAppGuideOpen(false);
+              }}
+              title="Mon compte vérifié & Face ID"
+            >
+              <CheckIcon size={13} />
+              <span>{account.pseudo}</span>
+            </button>
+          )}
+
+          {!loading && account === null && (
+            <button
+              type="button"
+              className="header-quick-link"
+              data-active={String(accountOpen)}
+              onClick={() => {
+                setAccountOpen((prev) => !prev);
+                setAppGuideOpen(false);
+              }}
+              title="Se connecter ou activer Face ID"
+            >
+              <UsersIcon size={14} />
+              <span>Connexion</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {accountOpen && (
+        <div
+          style={{
+            maxWidth: "560px",
+            margin: "8px auto 0",
+            padding: "0 12px 10px",
+          }}
+        >
+          <div style={{ position: "relative" }}>
+            <ClubAccountGateCard
+              compact
+              title="Mon compte & Face ID"
+              onSuccess={() => setAccountOpen(false)}
+            />
+            <button
+              type="button"
+              onClick={() => setAccountOpen(false)}
+              aria-label="Fermer"
+              style={{
+                position: "absolute",
+                top: "10px",
+                right: "10px",
+                background: "transparent",
+                border: "none",
+                color: "var(--ink-muted)",
+                padding: "4px",
+              }}
+            >
+              <LockIcon size={12} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {appGuideOpen && (
+        <div
+          style={{
+            maxWidth: "640px",
+            margin: "8px auto 0",
+            padding: "0 12px 10px",
+          }}
+        >
+          <InstallAppGuideCard onClose={() => setAppGuideOpen(false)} />
+        </div>
+      )}
     </header>
   );
 }

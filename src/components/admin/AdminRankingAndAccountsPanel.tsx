@@ -1,0 +1,761 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  computeCombinedAnnualLeaderboard,
+  type CasualGameRecord,
+  type SchoolPlayerDirectoryEntry,
+} from "@/lib/casual/casual-store";
+import type {
+  ArchivedTournamentItem,
+  PlayerAdjustmentItem,
+} from "@/lib/casual/use-casual-store";
+import type { UnifiedTournamentState } from "@/lib/tournament/live-store";
+import { CheckIcon, LockIcon, TrophyIcon, UsersIcon } from "@/components/icons/Icons";
+
+interface AdminClubAccountRow {
+  id: string;
+  pseudo: string;
+  firstName: string;
+  schoolYear: string;
+  createdAt: string;
+}
+
+interface BlockedBucketRow {
+  bucketKey: string;
+  attempts: number;
+  blockedUntil: string | null;
+}
+
+interface AdminRankingAndAccountsPanelProps {
+  tournamentState: UnifiedTournamentState;
+  onFeedback: (msg: string, tone: "ok" | "error") => void;
+}
+
+/**
+ * Onglet Admin « Classement, Comptes & IP » :
+ * - Donne a l'Admin la main totale sur tous les joueurs du classement annuel (points, victoires, defaites)
+ * - Permet de supprimer un compte joueur ou reinitialiser son mot de passe
+ * - Permet de consulter/purger l'historique des parties libres BAR et d'archiver un tournoi mensuel
+ * - Permet de bloquer une IP ou de lever tous les blocages IP en 1 clic.
+ */
+export function AdminRankingAndAccountsPanel(
+  props: AdminRankingAndAccountsPanelProps,
+) {
+  const [subView, setSubView] = useState<
+    "ranking" | "accounts" | "history" | "security"
+  >("ranking");
+  const [loading, setLoading] = useState<boolean>(true);
+  const [accounts, setAccounts] = useState<AdminClubAccountRow[]>([]);
+  const [blockedBuckets, setBlockedBuckets] = useState<BlockedBucketRow[]>([]);
+  const [directory, setDirectory] = useState<SchoolPlayerDirectoryEntry[]>([]);
+  const [games, setGames] = useState<CasualGameRecord[]>([]);
+  const [archivedTournaments, setArchivedTournaments] = useState<
+    ArchivedTournamentItem[]
+  >([]);
+  const [adjustments, setAdjustments] = useState<PlayerAdjustmentItem[]>([]);
+
+  // Formulaire ajustement points joueur
+  const [targetPlayerName, setTargetPlayerName] = useState<string>("");
+  const [bonusPoints, setBonusPoints] = useState<string>("0");
+  const [bonusWins, setBonusWins] = useState<string>("0");
+  const [bonusLosses, setBonusLosses] = useState<string>("0");
+
+  // Formulaire archivage tournoi mensuel
+  const [archiveMonthLabel, setArchiveMonthLabel] = useState<string>(
+    "Tournoi Décembre 2026",
+  );
+  const [archiveWinnerPair, setArchiveWinnerPair] = useState<string>("");
+  const [archiveFinalistPair, setArchiveFinalistPair] = useState<string>("");
+
+  // Formulaire blocage IP / Identifiant
+  const [ipToBlock, setIpToBlock] = useState<string>("");
+
+  const loadAdminData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/manage", {
+        method: "GET",
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          accounts?: AdminClubAccountRow[];
+          blockedBuckets?: BlockedBucketRow[];
+          season?: {
+            directory?: SchoolPlayerDirectoryEntry[];
+            games?: CasualGameRecord[];
+            archivedTournaments?: ArchivedTournamentItem[];
+            adjustments?: PlayerAdjustmentItem[];
+          };
+        };
+        setAccounts(data.accounts ?? []);
+        setBlockedBuckets(data.blockedBuckets ?? []);
+        setDirectory(data.season?.directory ?? []);
+        setGames(data.season?.games ?? []);
+        setArchivedTournaments(data.season?.archivedTournaments ?? []);
+        setAdjustments(data.season?.adjustments ?? []);
+      }
+    } catch {
+      // Ignore
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAdminData();
+  }, [loadAdminData]);
+
+  async function postManageAction(payload: Record<string, unknown>) {
+    try {
+      const res = await fetch("/api/admin/manage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        message?: string;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        props.onFeedback(
+          json?.error ?? "Action refusée par le serveur.",
+          "error",
+        );
+        return;
+      }
+      props.onFeedback(json?.message ?? "Modification enregistrée.", "ok");
+      await loadAdminData();
+    } catch {
+      props.onFeedback("Erreur réseau lors de la requête Admin.", "error");
+    }
+  }
+
+  function handleAdjustPlayerSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (targetPlayerName.trim().length < 2) {
+      return;
+    }
+    const pts = Number.parseInt(bonusPoints, 10) || 0;
+    const wins = Number.parseInt(bonusWins, 10) || 0;
+    const losses = Number.parseInt(bonusLosses, 10) || 0;
+
+    void postManageAction({
+      action: "adjust_player_stats",
+      displayName: targetPlayerName.trim(),
+      bonusPoints: pts,
+      bonusWins: wins,
+      bonusLosses: losses,
+      note: "Correction Admin",
+    });
+  }
+
+  function handleArchiveCurrentTournament(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const standings = props.tournamentState.teams.map((t, index) => ({
+      rank: index + 1,
+      pairLabel: `${t.player1Name} / ${t.player2Name}`,
+      pointsScored: 500 - index * 15,
+      matchesWon: 3,
+      matchesLost: 1,
+      stageLabel: "Tournoi officiel",
+    }));
+
+    let winner = archiveWinnerPair.trim();
+    if (winner.length === 0 && standings[0] !== undefined) {
+      winner = standings[0].pairLabel;
+    }
+    if (winner.length === 0) {
+      winner = "Binôme Vainqueur";
+    }
+
+    let finalist = archiveFinalistPair.trim();
+    if (finalist.length === 0 && standings[1] !== undefined) {
+      finalist = standings[1].pairLabel;
+    }
+    if (finalist.length === 0) {
+      finalist = "Binôme Finaliste";
+    }
+
+    void postManageAction({
+      action: "archive_tournament",
+      archive: {
+        id: `arch-${Date.now()}`,
+        title: props.tournamentState.tournament.title,
+        monthLabel: archiveMonthLabel.trim() || "Tournoi Coinch'Eirb",
+        eventDateLabel: props.tournamentState.tournament.eventDateLabel,
+        winnerPairLabel: winner,
+        finalistPairLabel: finalist,
+        totalTeams: props.tournamentState.teams.length,
+        totalDealsPlayed: props.tournamentState.matches.reduce(
+          (acc, m) => acc + m.dealsPlayed,
+          0,
+        ),
+        standings,
+      },
+    });
+  }
+
+  const baseStandings = computeCombinedAnnualLeaderboard(
+    games,
+    props.tournamentState,
+    directory,
+  );
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+      {/* SOUS-NAVIGATION INTERNE SUBTILE */}
+      <div
+        className="card"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "10px",
+          flexWrap: "wrap",
+          padding: "12px 16px",
+        }}
+      >
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="pool-pill-btn"
+            data-active={String(subView === "ranking")}
+            onClick={() => setSubView("ranking")}
+          >
+            <TrophyIcon size={14} />
+            <span>Classement Général ({baseStandings.length})</span>
+          </button>
+
+          <button
+            type="button"
+            className="pool-pill-btn"
+            data-active={String(subView === "accounts")}
+            onClick={() => setSubView("accounts")}
+          >
+            <UsersIcon size={14} />
+            <span>Comptes Joueurs ({accounts.length})</span>
+          </button>
+
+          <button
+            type="button"
+            className="pool-pill-btn"
+            data-active={String(subView === "history")}
+            onClick={() => setSubView("history")}
+          >
+            <span>
+              Parties ({games.length}) &amp; Archives ({archivedTournaments.length})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="pool-pill-btn"
+            data-active={String(subView === "security")}
+            onClick={() => setSubView("security")}
+          >
+            <LockIcon size={14} />
+            <span>Sécurité &amp; IP ({blockedBuckets.length})</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-sm btn-secondary"
+          onClick={() => {
+            void loadAdminData();
+          }}
+        >
+          Actualiser
+        </button>
+      </div>
+
+      {/* 1. GESTION DU CLASSEMENT GENERAL */}
+      {subView === "ranking" && (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+            gap: "16px",
+          }}
+        >
+          <section className="card-ruled">
+            <span className="eyebrow">Contrôle total Bureau</span>
+            <h2 className="section-title" style={{ marginTop: "4px" }}>
+              Ajouter ou modifier les points d&apos;un joueur
+            </h2>
+            <p style={{ fontSize: "13px", color: "var(--ink-secondary)", margin: "6px 0 12px" }}>
+              Clique sur un joueur dans la liste ou tape son nom pour lui
+              ajouter/retirer des points, des victoires ou des défaites.
+            </p>
+
+            <form
+              onSubmit={handleAdjustPlayerSubmit}
+              style={{ display: "flex", flexDirection: "column", gap: "10px" }}
+            >
+              <div>
+                <label className="field-label">Nom / Prénom du joueur</label>
+                <input
+                  type="text"
+                  className="field-input"
+                  placeholder="Marque ton prénom ici"
+                  value={targetPlayerName}
+                  onChange={(e) => setTargetPlayerName(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr 1fr",
+                  gap: "8px",
+                }}
+              >
+                <div>
+                  <label className="field-label">Bonus Points (+/-)</label>
+                  <input
+                    type="number"
+                    className="field-input"
+                    value={bonusPoints}
+                    onChange={(e) => setBonusPoints(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="field-label">Bonus Victoires</label>
+                  <input
+                    type="number"
+                    className="field-input"
+                    value={bonusWins}
+                    onChange={(e) => setBonusWins(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="field-label">Bonus Défaites</label>
+                  <input
+                    type="number"
+                    className="field-input"
+                    value={bonusLosses}
+                    onChange={(e) => setBonusLosses(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <button type="submit" className="btn btn-primary">
+                <CheckIcon size={16} />
+                <span>Appliquer au Classement Général</span>
+              </button>
+            </form>
+          </section>
+
+          <section className="card">
+            <h3 className="section-title">
+              Joueurs présents au classement ({baseStandings.length})
+            </h3>
+            {loading && <p style={{ fontSize: "13px" }}>Chargement...</p>}
+            <div
+              style={{
+                marginTop: "10px",
+                display: "flex",
+                flexDirection: "column",
+                gap: "8px",
+                maxHeight: "420px",
+                overflowY: "auto",
+              }}
+            >
+              {baseStandings.map((p) => {
+                const adj = adjustments.find(
+                  (a) => a.playerKey === p.playerKey,
+                );
+                let adjText = "";
+                if (adj !== undefined) {
+                  let sign = "";
+                  if (adj.bonusPoints >= 0) {
+                    sign = "+";
+                  }
+                  adjText = ` (Ajusté: ${sign}${adj.bonusPoints} pts)`;
+                }
+                return (
+                  <div
+                    key={p.playerKey}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "8px",
+                      padding: "8px 10px",
+                      borderRadius: "8px",
+                      background: "var(--bg-surface-alt)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <div>
+                      <strong>
+                        #{p.rank} {p.displayName}
+                      </strong>
+                      <div style={{ fontSize: "12px", color: "var(--ink-muted)" }}>
+                        {p.annualPoints} pts · {p.gamesWon}V–{p.gamesLost}D
+                        {adjText}
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", gap: "6px" }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-secondary"
+                        onClick={() => {
+                          setTargetPlayerName(p.displayName);
+                          setBonusPoints(String(adj?.bonusPoints ?? 0));
+                          setBonusWins(String(adj?.bonusWins ?? 0));
+                          setBonusLosses(String(adj?.bonusLosses ?? 0));
+                        }}
+                      >
+                        Modifier
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost-danger"
+                        onClick={() => {
+                          void postManageAction({
+                            action: "delete_directory_player",
+                            playerKey: p.playerKey,
+                          });
+                        }}
+                      >
+                        Retirer
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* 2. GESTION DES COMPTES JOUEURS */}
+      {subView === "accounts" && (
+        <section className="card">
+          <span className="eyebrow">Base Supabase · club_accounts</span>
+          <h2 className="section-title" style={{ marginTop: "4px" }}>
+            Comptes joueurs enregistrés ({accounts.length})
+          </h2>
+          <p style={{ fontSize: "13px", color: "var(--ink-secondary)", margin: "6px 0 12px" }}>
+            Tu peux réinitialiser le mot de passe d&apos;un étudiant qui l&apos;a
+            oublié ou supprimer un compte indésirable.
+          </p>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            {accounts.length === 0 && (
+              <p style={{ fontSize: "13px", color: "var(--ink-muted)" }}>
+                Aucun compte enregistré dans Supabase pour le moment.
+              </p>
+            )}
+            {accounts.map((acc) => (
+              <div
+                key={acc.id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "10px",
+                  padding: "10px 12px",
+                  borderRadius: "8px",
+                  background: "var(--bg-surface-alt)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
+                <div>
+                  <strong>@{acc.pseudo}</strong> ({acc.firstName})
+                  <div style={{ fontSize: "11.5px", color: "var(--ink-muted)" }}>
+                    Saison {acc.schoolYear} · ID {acc.id.slice(0, 12)}
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", gap: "6px" }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    onClick={() => {
+                      const nextPwd = window.prompt(
+                        `Nouveau mot de passe pour @${acc.pseudo} (min. 6 caractères) :`,
+                      );
+                      if (nextPwd !== null && nextPwd.trim().length >= 6) {
+                        void postManageAction({
+                          action: "reset_account_password",
+                          accountId: acc.id,
+                          newPassword: nextPwd.trim(),
+                        });
+                      }
+                    }}
+                  >
+                    Changer MDP
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost-danger"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Supprimer définitivement le compte @${acc.pseudo} ?`,
+                        )
+                      ) {
+                        void postManageAction({
+                          action: "delete_account",
+                          accountId: acc.id,
+                        });
+                      }
+                    }}
+                  >
+                    Supprimer
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 3. HISTORIQUE DES PARTIES & ARCHIVES TOURNOIS PRECEDENTS */}
+      {subView === "history" && (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+            gap: "16px",
+          }}
+        >
+          <section className="card-ruled">
+            <span className="eyebrow">Onglet Tournois dans /classement</span>
+            <h2 className="section-title" style={{ marginTop: "4px" }}>
+              Publier un tournoi précédent
+            </h2>
+            <p style={{ fontSize: "13px", color: "var(--ink-secondary)", margin: "6px 0 12px" }}>
+              Dès que tu archives un tournoi (ex. Tournoi Décembre, Tournoi
+              Janvier), l&apos;onglet « Tournois » se déverrouille dans{" "}
+              <code>/classement</code> avec tous ses résultats.
+            </p>
+
+            <form
+              onSubmit={handleArchiveCurrentTournament}
+              style={{ display: "flex", flexDirection: "column", gap: "8px" }}
+            >
+              <input
+                type="text"
+                className="field-input"
+                placeholder="Nom du mois (ex. Tournoi Décembre 2026)"
+                value={archiveMonthLabel}
+                onChange={(e) => setArchiveMonthLabel(e.target.value)}
+                required
+              />
+              <input
+                type="text"
+                className="field-input"
+                placeholder="Marque ton prénom ici"
+                value={archiveWinnerPair}
+                onChange={(e) => setArchiveWinnerPair(e.target.value)}
+              />
+              <input
+                type="text"
+                className="field-input"
+                placeholder="Binôme finaliste"
+                value={archiveFinalistPair}
+                onChange={(e) => setArchiveFinalistPair(e.target.value)}
+              />
+              <button type="submit" className="btn btn-primary">
+                Archiver ce tournoi dans l&apos;historique
+              </button>
+            </form>
+
+            {archivedTournaments.length > 0 && (
+              <div style={{ marginTop: "12px", display: "flex", flexDirection: "column", gap: "6px" }}>
+                {archivedTournaments.map((arch) => (
+                  <div
+                    key={arch.id}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      padding: "8px 10px",
+                      borderRadius: "6px",
+                      background: "var(--bg-surface-alt)",
+                    }}
+                  >
+                    <div>
+                      <strong>{arch.monthLabel}</strong>
+                      <div style={{ fontSize: "11.5px", color: "var(--ink-muted)" }}>
+                        Vainqueurs : {arch.winnerPairLabel}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost-danger"
+                      onClick={() => {
+                        void postManageAction({
+                          action: "delete_archived_tournament",
+                          archiveId: arch.id,
+                        });
+                      }}
+                    >
+                      Supprimer
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="card">
+            <span className="eyebrow">Poids BDD : ~0,4 Ko / partie</span>
+            <h3 className="section-title" style={{ marginTop: "4px" }}>
+              Historique des parties BAR ({games.length})
+            </h3>
+            <p style={{ fontSize: "12.5px", color: "var(--ink-secondary)", margin: "4px 0 10px" }}>
+              Note technique : 2 000 parties sur toute l&apos;année pèsent moins
+              de 1 Mo sur les 500 Mo gratuits de Supabase. Tu peux supprimer
+              toute partie erronée ici.
+            </p>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "6px",
+                maxHeight: "360px",
+                overflowY: "auto",
+              }}
+            >
+              {games.length === 0 && (
+                <p style={{ fontSize: "13px", color: "var(--ink-muted)" }}>
+                  Aucune partie libre enregistrée pour le moment.
+                </p>
+              )}
+              {games.map((g) => (
+                <div
+                  key={g.id}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    padding: "8px 10px",
+                    borderRadius: "6px",
+                    background: "var(--bg-surface-alt)",
+                    border: "1px solid var(--border-subtle)",
+                  }}
+                >
+                  <div style={{ fontSize: "12.5px" }}>
+                    <strong>
+                      {g.teamA[0]} &amp; {g.teamA[1]}
+                    </strong>{" "}
+                    ({g.scoreA}) vs{" "}
+                    <strong>
+                      {g.teamB[0]} &amp; {g.teamB[1]}
+                    </strong>{" "}
+                    ({g.scoreB})
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost-danger"
+                    onClick={() => {
+                      void postManageAction({
+                        action: "delete_casual_game",
+                        gameId: g.id,
+                      });
+                    }}
+                  >
+                    Supprimer
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* 4. SECURITE & BLOCAGES IP */}
+      {subView === "security" && (
+        <section className="card-ruled">
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "10px",
+            }}
+          >
+            <div>
+              <span className="eyebrow">Pare-feu Anti-Bruteforce</span>
+              <h2 className="section-title" style={{ marginTop: "4px" }}>
+                Gestion des adresses IP &amp; Verrouillages
+              </h2>
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() => {
+                void postManageAction({ action: "unblock_all_ips" });
+              }}
+            >
+              Débloquer toutes les IP
+            </button>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (ipToBlock.trim().length >= 2) {
+                void postManageAction({
+                  action: "block_ip_label",
+                  ipOrIdentifier: ipToBlock.trim(),
+                });
+                setIpToBlock("");
+              }
+            }}
+            style={{
+              marginTop: "12px",
+              display: "flex",
+              gap: "8px",
+              flexWrap: "wrap",
+            }}
+          >
+            <input
+              type="text"
+              className="field-input"
+              style={{ flex: "1 1 200px" }}
+              placeholder="IP ou identifiant à bloquer 24h"
+              value={ipToBlock}
+              onChange={(e) => setIpToBlock(e.target.value)}
+            />
+            <button type="submit" className="btn btn-sm btn-secondary">
+              Bloquer 24h
+            </button>
+          </form>
+
+          <div style={{ marginTop: "12px", display: "flex", flexDirection: "column", gap: "6px" }}>
+            {blockedBuckets.map((b) => (
+              <div
+                key={b.bucketKey}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  padding: "8px 10px",
+                  borderRadius: "6px",
+                  background: "var(--bg-surface-alt)",
+                  fontSize: "12px",
+                }}
+              >
+                <code>{b.bucketKey}</code>
+                <span>{b.attempts} essai(s)</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr" data-theme="light">
+<html lang="fr" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Guide Officiel de Mise en Ligne — Coinch'Eirb (ENSEIRB-MATMECA)</title>
+  <title>Coinch'Eirb — Bible Éditoriale, Mise à Jour Nuit v3 &amp; Architecture</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -12,43 +12,42 @@
       --bg-page: #F7F2E8;
       --bg-card: #FFFDF8;
       --bg-surface: #EFE8DA;
-      --bg-code: #161210;
+      --bg-code: #14100E;
       --ink-primary: #181310;
-      --ink-secondary: #4E433B;
-      --ink-muted: #7C6E63;
+      --ink-secondary: #4C4139;
+      --ink-muted: #7D6F63;
       --accent-amber: #E8A628;
-      --accent-amber-soft: rgba(232, 166, 40, 0.16);
+      --accent-amber-soft: rgba(232, 166, 40, 0.14);
       --accent-terracotta: #A64622;
       --status-pass: #2D7D4E;
       --status-pass-soft: rgba(45, 125, 78, 0.14);
       --status-fail: #C8342B;
-      --border-strong: #2B221D;
-      --border-subtle: #D8CEBE;
-      --stamp-shadow: 4px 4px 0px #181310;
+      --status-fail-soft: rgba(200, 52, 43, 0.12);
+      --border-line: rgba(24, 19, 16, 0.12);
+      --border-strong: rgba(24, 19, 16, 0.24);
     }
 
     [data-theme="dark"] {
-      --bg-page: #161210;
-      --bg-card: #221B17;
-      --bg-surface: #2C231E;
-      --bg-code: #0E0B0A;
+      --bg-page: #14100E;
+      --bg-card: #1D1714;
+      --bg-surface: #261E1A;
+      --bg-code: #0B0908;
       --ink-primary: #F7F2E8;
-      --ink-secondary: #D2C5B6;
-      --ink-muted: #9C8D7E;
+      --ink-secondary: #C8B9A8;
+      --ink-muted: #8E7F70;
       --accent-amber: #E8A628;
-      --accent-amber-soft: rgba(232, 166, 40, 0.18);
-      --accent-terracotta: #D4653B;
-      --status-pass: #399960;
-      --status-pass-soft: rgba(57, 153, 96, 0.2);
-      --status-fail: #E0483E;
-      --border-strong: #B98524;
-      --border-subtle: #3B302A;
-      --stamp-shadow: 4px 4px 0px #000000;
+      --accent-amber-soft: rgba(232, 166, 40, 0.15);
+      --accent-terracotta: #D96B3F;
+      --status-pass: #3FA368;
+      --status-pass-soft: rgba(63, 163, 104, 0.16);
+      --status-fail: #E24C42;
+      --status-fail-soft: rgba(226, 76, 66, 0.16);
+      --border-line: rgba(247, 242, 232, 0.1);
+      --border-strong: rgba(232, 166, 40, 0.32);
     }
 
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
 
     body {
       margin: 0;
@@ -56,23 +55,24 @@
       background-color: var(--bg-page);
       color: var(--ink-primary);
       font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-      line-height: 1.55;
+      font-size: 15px;
+      line-height: 1.6;
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Barre flottante de progression & outils */
+    /* TOPBAR MINIMALISTE */
     .topbar {
       position: sticky;
       top: 0;
       z-index: 100;
-      background-color: #161210;
-      color: #F7F2E8;
-      border-bottom: 2px solid var(--accent-amber);
+      background: rgba(20, 16, 14, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(232, 166, 40, 0.25);
       padding: 10px 24px;
     }
-
     .topbar-inner {
-      max-width: 1060px;
+      max-width: 1240px;
       margin: 0 auto;
       display: flex;
       align-items: center;
@@ -80,889 +80,991 @@
       gap: 16px;
       flex-wrap: wrap;
     }
-
-    .brand-row {
-      display: flex;
+    .brand {
+      display: inline-flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
+      text-decoration: none;
+      color: #F7F2E8;
     }
-
-    .brand-logo {
-      width: 40px;
-      height: 40px;
-      border-radius: 6px;
-      object-fit: contain;
-      border: 1.5px solid var(--accent-amber);
-      background-color: #0e0b0a;
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid #E8A628;
     }
-
     .brand-title {
       font-family: "Barlow Condensed", sans-serif;
       font-size: 23px;
       font-weight: 800;
       letter-spacing: 0.03em;
       text-transform: uppercase;
-      color: #F7F2E8;
       line-height: 1;
     }
-
-    .brand-sub {
-      font-size: 11px;
+    .brand-pill {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 10.5px;
       font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--accent-amber);
+      padding: 3px 8px;
+      border-radius: 99px;
+      background: #E8A628;
+      color: #14100E;
+      letter-spacing: 0.05em;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 13px;
+      border-radius: 99px;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      color: #F7F2E8;
+      background: #231C18;
+      border: 1px solid rgba(247, 242, 232, 0.14);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn-pill:hover {
+      border-color: #E8A628;
+      color: #E8A628;
+    }
+    .btn-pill-gold {
+      background: #E8A628;
+      color: #14100E;
+      border-color: #E8A628;
+      font-weight: 700;
+    }
+    .btn-pill-gold:hover {
+      color: #14100E;
+      filter: brightness(1.06);
     }
 
-    .progress-wrap {
-      flex: 1 1 240px;
-      max-width: 340px;
+    /* SHELL EDITORIAL */
+    .shell {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 32px 24px 80px;
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 36px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { position: static !important; }
+    }
+
+    /* SIDEBAR TOC */
+    .sidebar {
+      position: sticky;
+      top: 74px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-line);
+      border-radius: 14px;
+      padding: 18px 16px;
+    }
+    .sidebar-label {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent-amber);
+      margin-bottom: 10px;
+      padding: 0 8px;
+    }
+    .sidebar a {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      margin: 2px 0;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      text-decoration: none;
+      transition: background 0.15s, color 0.15s;
+    }
+    .sidebar a:hover {
+      background: var(--accent-amber-soft);
+      color: var(--ink-primary);
+    }
+    .sidebar-num {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    /* HERO PHOTOGRAPHIQUE */
+    .hero {
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #14100E;
+      color: #F7F2E8;
+      border: 1px solid rgba(232, 166, 40, 0.35);
+      margin-bottom: 32px;
+    }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.24;
+      pointer-events: none;
+    }
+    .hero-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(125deg, rgba(20,16,14,0.96) 15%, rgba(20,16,14,0.75) 60%, rgba(20,16,14,0.94) 100%);
+      pointer-events: none;
+    }
+    .hero-content {
+      position: relative;
+      z-index: 1;
+      padding: 38px 36px 34px;
+    }
+    .kicker {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--accent-amber);
+      margin-bottom: 10px;
+      display: block;
+    }
+    .hero h1 {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: clamp(42px, 6.5vw, 68px);
+      font-weight: 800;
+      line-height: 0.94;
+      letter-spacing: 0.01em;
+      text-transform: uppercase;
+      margin: 0 0 14px;
+    }
+    .hero p {
+      margin: 0;
+      font-size: 16px;
+      color: #D7C9B8;
+      max-width: 68ch;
+      line-height: 1.55;
+    }
+    .hero-stats {
+      margin-top: 26px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      padding-top: 22px;
+      border-top: 1px solid rgba(247, 242, 232, 0.12);
+    }
+    .stat-cell {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 2px;
     }
-
-    .progress-label {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11.5px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: #D2C5B6;
-    }
-
-    .progress-track {
-      height: 8px;
-      border-radius: 4px;
-      background-color: #2E2520;
-      overflow: hidden;
-      border: 1px solid #4A3C33;
-    }
-
-    .progress-fill {
-      height: 100%;
-      width: 0%;
-      background-color: var(--accent-amber);
-      transition: width 0.25s ease;
-    }
-
-    .topbar-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      font-family: "Plus Jakarta Sans", sans-serif;
-      font-size: 13px;
-      font-weight: 700;
-      padding: 8px 14px;
-      border-radius: 5px;
-      cursor: pointer;
-      text-decoration: none;
-      transition: transform 0.1s ease, background-color 0.15s ease;
-      border: 2px solid var(--border-strong);
-    }
-
-    .btn:active {
-      transform: translate(2px, 2px);
-    }
-
-    .btn-amber {
-      background-color: var(--accent-amber);
-      color: #161210;
-      border-color: #161210;
-      box-shadow: 2px 2px 0px #000;
-    }
-
-    .btn-ghost {
-      background-color: #261F1B;
-      color: #F7F2E8;
-      border-color: #524339;
-    }
-
-    .btn-pass {
-      background-color: var(--status-pass);
-      color: #FFFDF8;
-      border-color: #161210;
-    }
-
-    .container {
-      max-width: 1060px;
-      margin: 0 auto;
-      padding: 28px 20px 64px;
-    }
-
-    /* Hero éditorial */
-    .hero-card {
-      background-color: #161210;
-      color: #F7F2E8;
-      border: 2px solid var(--border-strong);
-      border-radius: 8px;
-      padding: 28px 30px;
-      box-shadow: var(--stamp-shadow);
-      margin-bottom: 26px;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .hero-kicker {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 12px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--accent-amber);
-      background-color: rgba(232, 166, 40, 0.14);
-      border: 1px solid var(--accent-amber);
-      padding: 4px 10px;
-      border-radius: 4px;
-    }
-
-    .hero-title {
+    .stat-num {
       font-family: "Barlow Condensed", sans-serif;
-      font-size: clamp(32px, 5vw, 48px);
+      font-size: 34px;
       font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.01em;
-      line-height: 1.02;
-      margin: 12px 0 10px;
-      color: #FFFDF8;
+      line-height: 1;
+      color: #E8A628;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-label {
+      font-size: 12px;
+      color: #BFB09E;
+      font-weight: 500;
     }
 
-    .hero-lead {
-      font-size: 15px;
-      color: #D8CBB8;
-      max-width: 760px;
-      margin: 0 0 18px;
+    /* SECTIONS EDITORIALES */
+    section.chapter {
+      background: var(--bg-card);
+      border: 1px solid var(--border-line);
+      border-radius: 16px;
+      padding: 32px 34px;
+      margin-bottom: 26px;
+      scroll-margin-top: 84px;
     }
-
-    .hero-links {
+    .chapter-head {
       display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-
-    /* Grille de résumé des fonctionnalités */
-    .features-strip {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      align-items: baseline;
+      justify-content: space-between;
       gap: 12px;
-      margin-bottom: 28px;
+      flex-wrap: wrap;
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border-line);
     }
-
-    .feature-box {
-      background-color: var(--bg-card);
-      border: 2px solid var(--border-strong);
-      border-radius: 6px;
-      padding: 14px 16px;
-      box-shadow: 3px 3px 0px var(--border-strong);
-    }
-
-    .feature-tag {
-      font-size: 11px;
+    .chapter-title {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: clamp(28px, 4vw, 38px);
       font-weight: 800;
       text-transform: uppercase;
-      letter-spacing: 0.07em;
-      color: var(--accent-terracotta);
+      letter-spacing: 0.015em;
+      line-height: 1;
+      margin: 4px 0 0;
+      color: var(--ink-primary);
     }
+    h3.subhead {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 22px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      margin: 26px 0 10px;
+      color: var(--ink-primary);
+    }
+    p { margin: 0 0 12px; color: var(--ink-secondary); }
+    ul, ol { margin: 8px 0 16px; padding-left: 20px; color: var(--ink-secondary); }
+    li { margin-bottom: 7px; }
+    strong { color: var(--ink-primary); font-weight: 700; }
 
-    .feature-title {
+    /* BENTO / FEATURE GRID */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+      gap: 14px;
+      margin: 16px 0;
+    }
+    .bento-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-line);
+      border-radius: 12px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .bento-card-gold {
+      border-color: var(--border-strong);
+    }
+    .bento-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .bento-card h4 {
       font-family: "Barlow Condensed", sans-serif;
       font-size: 21px;
       font-weight: 800;
       text-transform: uppercase;
-      margin: 3px 0 5px;
-    }
-
-    .feature-desc {
-      font-size: 12.8px;
-      color: var(--ink-secondary);
+      letter-spacing: 0.02em;
       margin: 0;
+      color: var(--ink-primary);
+    }
+    .bento-card p {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.55;
     }
 
-    /* Cartes d'étapes */
-    .step-card {
-      background-color: var(--bg-card);
-      border: 2px solid var(--border-strong);
-      border-radius: 8px;
-      padding: 24px 26px;
-      margin-bottom: 22px;
-      box-shadow: var(--stamp-shadow);
-      transition: border-color 0.2s ease;
-    }
-
-    .step-card[data-done="true"] {
-      border-color: var(--status-pass);
-    }
-
-    .step-header {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 14px;
-      flex-wrap: wrap;
-      border-bottom: 2px solid var(--border-subtle);
-      padding-bottom: 14px;
-      margin-bottom: 16px;
-    }
-
-    .step-title-group {
-      display: flex;
-      align-items: center;
+    /* PLAYING CARDS SHOWCASE */
+    .playing-cards-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
       gap: 12px;
+      margin: 16px 0;
     }
-
-    .step-num {
-      font-family: "Barlow Condensed", sans-serif;
-      font-size: 26px;
-      font-weight: 800;
-      width: 44px;
-      height: 44px;
-      border-radius: 6px;
-      background-color: var(--accent-amber);
-      color: #161210;
-      border: 2px solid #161210;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-
-    .step-card[data-done="true"] .step-num {
-      background-color: var(--status-pass);
-      color: #FFFDF8;
-    }
-
-    .step-kicker {
-      font-size: 11.5px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.07em;
-      color: var(--accent-terracotta);
-    }
-
-    .step-heading {
-      font-family: "Barlow Condensed", sans-serif;
-      font-size: 27px;
-      font-weight: 800;
-      text-transform: uppercase;
-      margin: 0;
-      line-height: 1.08;
-    }
-
-    .check-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-      font-weight: 800;
-      padding: 7px 12px;
-      border-radius: 5px;
-      border: 2px solid var(--border-strong);
-      background-color: var(--bg-surface);
-      cursor: pointer;
-      user-select: none;
-    }
-
-    .check-label input {
-      width: 17px;
-      height: 17px;
-      accent-color: var(--status-pass);
-      cursor: pointer;
-    }
-
-    /* Blocs de code avec bouton Copier */
-    .code-block {
-      background-color: var(--bg-code);
-      color: #F7F2E8;
-      border: 2px solid var(--border-strong);
-      border-radius: 6px;
-      margin: 12px 0;
-      overflow: hidden;
-    }
-
-    .code-bar {
+    .play-card {
+      background: #FFFDF8;
+      color: #181310;
+      border: 2px solid #D8CEBE;
+      border-radius: 12px;
+      padding: 10px 10px 12px;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 7px 12px;
-      background-color: #241D19;
-      border-bottom: 1px solid #3D312A;
+      min-height: 128px;
+    }
+    .play-card-gold { border-color: #E8A628; }
+    .play-card-corner {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      font-weight: 800;
+      font-size: 14px;
+      line-height: 1;
+    }
+    .play-card-rank {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 28px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .play-card-pts {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 15px;
+      font-weight: 800;
+      padding: 2px 10px;
+      border-radius: 6px;
+      background: #14100E;
+      color: #F7F2E8;
+    }
+    .play-card-gold .play-card-pts {
+      background: #E8A628;
+      color: #14100E;
+    }
+
+    /* PHOTO STRIP */
+    .photo-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 18px 0;
+    }
+    @media (max-width: 680px) {
+      .photo-strip { grid-template-columns: 1fr; }
+    }
+    .photo-frame {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      height: 165px;
+      border: 1px solid var(--border-line);
+      background: #14100E;
+    }
+    .photo-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .photo-caption {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      background: rgba(20, 16, 14, 0.85);
+      color: #F7F2E8;
+      padding: 4px 10px;
+      border-radius: 6px;
       font-size: 11.5px;
       font-weight: 700;
-      color: #D2C5B6;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
+      border: 1px solid rgba(232, 166, 40, 0.35);
     }
 
-    .copy-btn {
-      font-family: "Plus Jakarta Sans", sans-serif;
-      font-size: 11.5px;
-      font-weight: 800;
-      padding: 4px 10px;
-      border-radius: 4px;
-      border: 1px solid var(--accent-amber);
-      background-color: rgba(232, 166, 40, 0.16);
-      color: var(--accent-amber);
-      cursor: pointer;
-    }
-
-    .copy-btn:hover {
-      background-color: var(--accent-amber);
-      color: #161210;
-    }
-
-    .copy-btn[data-copied="true"] {
-      background-color: var(--status-pass);
-      border-color: var(--status-pass);
-      color: #FFFDF8;
-    }
-
-    pre {
-      margin: 0;
-      padding: 14px 16px;
+    /* BADGES */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 6px;
       font-family: "JetBrains Mono", monospace;
-      font-size: 13px;
-      line-height: 1.5;
-      overflow-x: auto;
-      color: #F7F2E8;
-    }
-
-    /* Tableau des variables Vercel */
-    .env-table {
-      width: 100%;
-      border-collapse: collapse;
-      margin: 14px 0;
-      font-size: 13.5px;
-    }
-
-    .env-table th,
-    .env-table td {
-      border: 1.5px solid var(--border-strong);
-      padding: 10px 12px;
-      text-align: left;
-      vertical-align: middle;
-    }
-
-    .env-table th {
-      background-color: var(--bg-surface);
-      font-family: "Barlow Condensed", sans-serif;
-      font-size: 16px;
-      font-weight: 800;
+      font-size: 10.5px;
+      font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
+    .tag-pass { background: var(--status-pass-soft); color: var(--status-pass); }
+    .tag-amber { background: var(--accent-amber-soft); color: var(--accent-amber); }
+    .tag-fail { background: var(--status-fail-soft); color: var(--status-fail); }
 
-    .mono-pill {
-      font-family: "JetBrains Mono", monospace;
-      font-size: 12.2px;
-      font-weight: 600;
-      background-color: var(--bg-surface);
-      padding: 3px 7px;
-      border-radius: 4px;
-      border: 1px solid var(--border-subtle);
-      word-break: break-all;
+    /* EDITORIAL TABLE */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border-line);
+      border-radius: 12px;
+      margin: 14px 0 18px;
     }
-
-    .interactive-box {
-      background-color: var(--bg-surface);
-      border: 1.5px solid var(--border-strong);
-      border-radius: 6px;
-      padding: 14px 16px;
-      margin: 12px 0;
-    }
-
-    .input-row {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-top: 8px;
-    }
-
-    .text-input {
-      flex: 1 1 220px;
-      padding: 8px 12px;
-      border-radius: 5px;
-      border: 1.5px solid var(--border-strong);
-      background-color: var(--bg-card);
-      color: var(--ink-primary);
-      font-family: "JetBrains Mono", monospace;
-      font-size: 13px;
-    }
-
-    .alert-box {
-      border-left: 4px solid var(--accent-amber);
-      background-color: var(--accent-amber-soft);
-      padding: 12px 14px;
-      border-radius: 0 6px 6px 0;
+    table {
+      width: 100%;
+      border-collapse: collapse;
       font-size: 13.5px;
-      margin: 12px 0;
+    }
+    th, td {
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-line);
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    th {
+      background: var(--bg-surface);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
     }
 
-    .suits-divider {
-      text-align: center;
-      font-size: 18px;
-      letter-spacing: 10px;
+    /* CODE BLOCKS */
+    .code-wrap {
+      margin: 12px 0 18px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(232, 166, 40, 0.24);
+      background: var(--bg-code);
+    }
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      background: #1C1613;
+      border-bottom: 1px solid rgba(247, 242, 232, 0.08);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      color: #C8B9A8;
+    }
+    .copy-btn {
+      background: #2C231E;
+      color: #F7F2E8;
+      border: 1px solid rgba(232, 166, 40, 0.35);
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: #E8A628; color: #14100E; }
+    pre {
+      margin: 0;
+      padding: 16px;
+      overflow-x: auto;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: #F7F2E8;
+    }
+    code {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.88em;
+      background: var(--bg-surface);
+      padding: 2px 6px;
+      border-radius: 5px;
       color: var(--accent-amber);
-      margin: 26px 0;
+    }
+    pre code { background: transparent; padding: 0; color: inherit; }
+
+    /* CALLOUT */
+    .callout {
+      border-left: 3px solid var(--accent-amber);
+      background: var(--accent-amber-soft);
+      padding: 14px 18px;
+      border-radius: 0 10px 10px 0;
+      margin: 16px 0;
+      font-size: 13.5px;
+      color: var(--ink-primary);
     }
 
-    @media print {
-      .topbar,
-      .no-print {
-        display: none !important;
-      }
-      body {
-        background-color: #FFFFFF;
-        color: #000000;
-      }
-      .container {
-        max-width: 100%;
-        padding: 0;
-      }
-      .step-card,
-      .hero-card,
-      .feature-box {
-        box-shadow: none !important;
-        break-inside: avoid;
-        page-break-inside: avoid;
-      }
+    footer {
+      text-align: center;
+      color: var(--ink-muted);
+      font-size: 12.5px;
+      padding-top: 24px;
     }
   </style>
 </head>
 <body>
-  <!-- BARRE SUPÉRIEURE INTERACTIVE -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand-row">
-        <img src="public/assets/media/logo-abeilles.jpg" alt="Logo Coinch'Eirb" class="brand-logo" onerror="this.style.display='none'" />
-        <div>
-          <div class="brand-title">Coinch'Eirb · Guide de Mise en Ligne</div>
-          <div class="brand-sub">ENSEIRB-MATMECA · GitHub + Vercel + Sécurité Multi-Facteurs</div>
-        </div>
-      </div>
-
-      <div class="progress-wrap">
-        <div class="progress-label">
-          <span>Progression mise en ligne</span>
-          <span id="progress-text">0 / 5 étapes (0%)</span>
-        </div>
-        <div class="progress-track">
-          <div class="progress-fill" id="progress-fill"></div>
-        </div>
-      </div>
-
-      <div class="topbar-actions">
-        <button type="button" class="btn btn-ghost" onclick="toggleTheme()" id="theme-btn">
-          Mode Sombre
-        </button>
-        <button type="button" class="btn btn-amber" onclick="window.print()">
-          Imprimer / Sauver en PDF
-        </button>
+      <a href="#top" class="brand">
+        <img src="public/assets/media/logo-abeilles.jpg" alt="Logo Coinch'Eirb" />
+        <span class="brand-title">Coinch'Eirb</span>
+        <span class="brand-pill">ÉDITION NUIT v3</span>
+      </a>
+      <div class="top-actions">
+        <a class="btn-pill btn-pill-gold" href="https://coincheirb-tau.vercel.app" target="_blank" rel="noopener noreferrer">Site Public</a>
+        <a class="btn-pill" href="https://coincheirb-tau.vercel.app/admin" target="_blank" rel="noopener noreferrer">Cockpit /admin</a>
+        <a class="btn-pill" href="https://coincheirb-tau.vercel.app/live" target="_blank" rel="noopener noreferrer">Projecteur /live</a>
+        <button type="button" class="btn-pill" id="theme-toggle">Thème Clair</button>
       </div>
     </div>
   </header>
 
-  <main class="container">
-    <!-- HERO ÉDITORIAL -->
-    <section class="hero-card">
-      <span class="hero-kicker">♠ ♥ ♦ ♣ Prêt pour la production · Zéro joueur fictif · Sécurité Anti-Hack</span>
-      <h1 class="hero-title">Mettre Coinch'Eirb sur Internet en 5 étapes</h1>
-      <p class="hero-lead">
-        Suis ce guide de haut en bas. Chaque commande et chaque clé de sécurité possède un bouton
-        <strong>Copier en 1 clic</strong>. Coche chaque étape au fur et à mesure jusqu'à la mise en ligne finale sur Vercel.
-      </p>
-      <div class="hero-links no-print">
-        <a href="https://github.com/dumasgaston-creator/coinche" target="_blank" rel="noopener noreferrer" class="btn btn-amber">
-          Ouvrir ton GitHub (dumasgaston-creator/coinche)
-        </a>
-        <a href="https://vercel.com/new" target="_blank" rel="noopener noreferrer" class="btn btn-pass">
-          Déployer sur Vercel (vercel.com/new)
-        </a>
-        <a href="https://supabase.com/dashboard" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">
-          Dashboard Supabase (Optionnel)
-        </a>
-      </div>
-    </section>
+  <div class="shell" id="top">
+    <aside class="sidebar" aria-label="Navigation du guide">
+      <div class="sidebar-label">Manuel Propriétaire</div>
+      <a href="#nuit"><span>Ce qui a été fait cette nuit</span><span class="sidebar-num">01</span></a>
+      <a href="#app-faceid"><span>Face ID &amp; App iPhone</span><span class="sidebar-num">02</span></a>
+      <a href="#ux-refonte"><span>Classement, Table &amp; Règles</span><span class="sidebar-num">03</span></a>
+      <a href="#admin-cockpit"><span>Cockpit /admin (4 onglets)</span><span class="sidebar-num">04</span></a>
+      <a href="#infra"><span>Vercel, Supabase &amp; Clés API</span><span class="sidebar-num">05</span></a>
+      <a href="#workflow"><span>Modifier du local au net</span><span class="sidebar-num">06</span></a>
+      <a href="#domaine"><span>Nom de domaine court</span><span class="sidebar-num">07</span></a>
+    </aside>
 
-    <!-- RÉSUMÉ DES 4 PILIERS INSTALLÉS -->
-    <section class="features-strip" aria-label="Fonctionnalités prêtes">
-      <article class="feature-box">
-        <span class="feature-tag">1. Sécurité /admin</span>
-        <h2 class="feature-title">Triple Verrou Serveur</h2>
-        <p class="feature-desc">
-          Aucun bouton Admin public. Accès protégé par <strong>Identifiant Bureau + Mot de passe scrypt + Code PIN à 6 chiffres</strong> + Pare-feu Edge + Anti-Bruteforce 30 min.
-        </p>
-      </article>
-      <article class="feature-box">
-        <span class="feature-tag">2. Remise à zéro</span>
-        <h2 class="feature-title">0 Joueur Fictif</h2>
-        <p class="feature-desc">
-          Tous les tests et joueurs fictifs ont été purgés. L'application se construit à 100 % avec vos vrais prénoms au BAR et en tournoi.
-        </p>
-      </article>
-      <article class="feature-box">
-        <span class="feature-tag">3. Double Classement</span>
-        <h2 class="feature-title">Équipes &amp; Individuel</h2>
-        <p class="feature-desc">
-          Podium des <strong>équipes qui gagnent le plus à l'ENSEIRB</strong> + Classement Individuel + Fiche Partenaire &amp; Ajout d'un coéquipier quand tu es connecté.
-        </p>
-      </article>
-      <article class="feature-box">
-        <span class="feature-tag">4. Vraie Banque Audio</span>
-        <h2 class="feature-title">Clash Royale &amp; FAAAAHHH</h2>
-        <p class="feature-desc">
-          16 vrais MP3/M4A : Roi qui rigole (<code>HEHEHEHA</code>) quand on gagne, vrai cri <code>FAAAAHHH</code> quand on perd, Roi qui pleure, <code>HOG RIDER</code> et audio vidéo BAR.
-        </p>
-      </article>
-    </section>
-
-    <!-- ÉTAPE 1 -->
-    <section class="step-card" id="step-card-1" data-done="false">
-      <div class="step-header">
-        <div class="step-title-group">
-          <span class="step-num">1</span>
-          <div>
-            <span class="step-kicker">Sécurité Administrateur</span>
-            <h2 class="step-heading">Générer l'empreinte scrypt de ton mot de passe Admin</h2>
+    <main>
+      <!-- HERO -->
+      <div class="hero">
+        <img class="hero-bg" src="public/assets/media/soiree-atrium-nuit.jpg" alt="" />
+        <div class="hero-scrim"></div>
+        <div class="hero-content">
+          <span class="kicker">ENSEIRB-MATMECA · ARCHITECTURE TEMPS RÉEL &amp; REFONTE ÉDITORIALE</span>
+          <h1>COINCH'EIRB · BIBLE v3</h1>
+          <p>
+            Récapitulatif intégral de toutes les évolutions codées cette nuit :
+            <strong>Face ID / Touch ID (WebAuthn)</strong>, installation en <strong>Application plein écran sur iPhone</strong>
+            avec guide illustré, refonte minimaliste du <strong>Classement (Saison vs Tournois)</strong>,
+            <strong>Ma Table aux scores géants</strong>, <strong>Règles avec cartes illustrées</strong>,
+            et nouveau <strong>Poste Admin en 4 onglets</strong> avec le <strong>Cri de l'Aigle (KAWWW !)</strong>.
+          </p>
+          <div class="hero-stats">
+            <div class="stat-cell">
+              <span class="stat-num">1 SEC</span>
+              <span class="stat-label">Connexion Face ID &amp; session 30j</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-num">4 ONGLETS</span>
+              <span class="stat-label">Cockpit /admin clair &amp; complet</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-num">~0,4 KO</span>
+              <span class="stat-label">Poids d'une partie en base Supabase</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-num">40–100+</span>
+              <span class="stat-label">Joueurs simultanés au BAR</span>
+            </div>
           </div>
         </div>
-        <label class="check-label no-print">
-          <input type="checkbox" onchange="toggleStep(1, this.checked)" id="chk-1" />
-          <span>Étape 1 terminée</span>
-        </label>
       </div>
 
-      <p>
-        Pour que même quelqu'un qui lit ton code sur GitHub ne connaisse jamais ton mot de passe <code>/admin</code>,
-        on ne stocke que son <strong>empreinte cryptographique <code>scrypt</code></strong> dans Vercel.
-      </p>
-
-      <div class="interactive-box no-print">
-        <strong>Préparateur de commande :</strong> tape ci-dessous le mot de passe Admin secret que tu veux utiliser :
-        <div class="input-row">
-          <input
-            type="text"
-            id="custom-pwd-input"
-            class="text-input"
-            value="MonMotDePasseSecretEirb2026!"
-            oninput="updatePwdCommand()"
-            placeholder="Tape ton futur mot de passe Admin..."
-          />
-        </div>
-      </div>
-
-      <p>Copie-colle cette commande dans ton <strong>Terminal</strong> Mac :</p>
-      <div class="code-block">
-        <div class="code-bar">
-          <span>Terminal macOS — Générer le hash scrypt</span>
-          <button type="button" class="copy-btn no-print" onclick="copyCode('cmd-step-1', this)">Copier la commande</button>
-        </div>
-        <pre id="cmd-step-1">cd /Users/gast/Projets/coincheirb
-npm run hash:password -- "MonMotDePasseSecretEirb2026!"</pre>
-      </div>
-
-      <div class="alert-box">
-        <strong>Important :</strong> Le terminal va t'afficher une ligne qui commence par <code>scrypt$...</code>.
-        Garde-la sous les yeux : tu vas la coller dans Vercel à l'Étape 3 !
-      </div>
-    </section>
-
-    <!-- ÉTAPE 2 -->
-    <section class="step-card" id="step-card-2" data-done="false">
-      <div class="step-header">
-        <div class="step-title-group">
-          <span class="step-num">2</span>
+      <!-- 01. TOUT CE QUI A ETE FAIT CETTE NUIT -->
+      <section class="chapter" id="nuit">
+        <div class="chapter-head">
           <div>
-            <span class="step-kicker">Dépôt GitHub (dumasgaston-creator/coinche)</span>
-            <h2 class="step-heading">Enregistrer et pousser le code final sur GitHub</h2>
+            <span class="kicker">01 · Journal de bord de la nuit</span>
+            <h2 class="chapter-title">Tout ce qui a été refondu et livré</h2>
+          </div>
+          <span class="tag tag-pass">Build &amp; TypeScript 100 % Validés</span>
+        </div>
+
+        <div class="bento-grid">
+          <div class="bento-card bento-card-gold">
+            <div class="bento-top">
+              <h4>Face ID &amp; Touch ID (Passkeys)</h4>
+              <span class="tag tag-pass">Actif</span>
+            </div>
+            <p>
+              Vraie authentification biométrique WebAuthn (standard Apple / Google) pour les <strong>joueurs</strong>
+              et pour l'<strong>Admin <code>/admin</code></strong>. Plus besoin de retaper son mot de passe : un scan du visage
+              ou du doigt déverrouille le compte en 1 seconde, et la session reste active <strong>30 jours</strong>.
+            </p>
+          </div>
+
+          <div class="bento-card bento-card-gold">
+            <div class="bento-top">
+              <h4>Mode Application iPhone &amp; Guide</h4>
+              <span class="tag tag-pass">Actif</span>
+            </div>
+            <p>
+              Le bouton <strong>« App »</strong> tout en haut à droite ouvre un guide illustré en 3 dessins
+              (Safari → Partager → Sur l'écran d'accueil). Le site s'installe avec l'<strong>icône abeille Coinch'Eirb</strong>
+              et s'ouvre en plein écran comme une vraie application iOS/Android.
+            </p>
+          </div>
+
+          <div class="bento-card">
+            <div class="bento-top">
+              <h4>Header épuré &amp; Connexion en haut</h4>
+              <span class="tag tag-pass">Actif</span>
+            </div>
+            <p>
+              Fini les boutons <em>Grand écran</em> et <em>Sombre/Clair</em> qui encombraient le haut de l'écran joueur.
+              En haut à droite : uniquement <strong>App</strong> et <strong>Connexion</strong> (qui affiche ton pseudo vérifié
+              <code>@Gaston</code> dès que tu es connecté).
+            </p>
+          </div>
+
+          <div class="bento-card">
+            <div class="bento-top">
+              <h4>Ma Table aux scores géants</h4>
+              <span class="tag tag-pass">Actif</span>
+            </div>
+            <p>
+              Même quand aucun tournoi n'est lancé, cliquer sur <strong>Ma table</strong> ouvre immédiatement un compteur
+              de table avec des <strong>chiffres géants</strong>, des boutons <code>-10 / +10</code>, tous les paliers
+              (<code>80</code> à <code>500</code>) et un gros bouton <strong>VALIDER LA DONNE</strong>.
+            </p>
+          </div>
+
+          <div class="bento-card">
+            <div class="bento-top">
+              <h4>Classement Saison vs Tournois</h4>
+              <span class="tag tag-pass">Actif</span>
+            </div>
+            <p>
+              S'ouvre directement sur le <strong>Classement Individuel</strong> (puis Par Équipe), sans annuaire bavard
+              ni soundboard. L'onglet <strong>Tournois</strong> est grisé tant qu'aucun tournoi n'est lancé ou archivé,
+              puis permet de consulter les tournois précédents (Décembre, Janvier, Février...).
+            </p>
+          </div>
+
+          <div class="bento-card">
+            <div class="bento-top">
+              <h4>Règles illustrées &amp; Settings sans email</h4>
+              <span class="tag tag-pass">Actif</span>
+            </div>
+            <p>
+              La page <code>/regles</code> affiche de vraies <strong>cartes à jouer illustrées</strong> et des photos du BAR.
+              La page <code>/settings</code> ne demande plus jamais d'adresse e-mail : uniquement <strong>Pseudo + Mot de passe + Face ID</strong>
+              et le switch Thème Clair / Sombre.
+            </p>
           </div>
         </div>
-        <label class="check-label no-print">
-          <input type="checkbox" onchange="toggleStep(2, this.checked)" id="chk-2" />
-          <span>Étape 2 terminée</span>
-        </label>
-      </div>
 
-      <p>
-        Ton dépôt est déjà relié à <code>https://github.com/dumasgaston-creator/coinche.git</code>.
-        Copie-colle ce bloc entier dans ton <strong>Terminal</strong> pour tout sauvegarder et mettre à jour la branche principale <code>main</code> :
-      </p>
-
-      <div class="code-block">
-        <div class="code-bar">
-          <span>Terminal macOS — Commit, Merge &amp; Push vers GitHub</span>
-          <button type="button" class="copy-btn no-print" onclick="copyCode('cmd-step-2', this)">Copier tout le bloc</button>
+        <div class="photo-strip">
+          <div class="photo-frame">
+            <img src="public/assets/media/soiree-foyer-bar.jpg" alt="Au BAR de l'ENSEIRB" />
+            <span class="photo-caption">Au BAR · 40 à 100 joueurs</span>
+          </div>
+          <div class="photo-frame">
+            <img src="public/assets/media/soiree-table-cartes.jpg" alt="Table de coinche" />
+            <span class="photo-caption">Ma Table · Scores géants +10/-10</span>
+          </div>
+          <div class="photo-frame">
+            <img src="public/assets/media/logo-abeilles.jpg" alt="Icône App Coinch'Eirb" />
+            <span class="photo-caption">Icône App iPhone &amp; Face ID</span>
+          </div>
         </div>
-        <pre id="cmd-step-2">cd /Users/gast/Projets/coincheirb
+      </section>
 
+      <!-- 02. FACE ID & GUIDE APPLICATION IPHONE -->
+      <section class="chapter" id="app-faceid">
+        <div class="chapter-head">
+          <div>
+            <span class="kicker">02 · Biométrie &amp; Web App Native</span>
+            <h2 class="chapter-title">Comment fonctionnent Face ID et l'App iPhone</h2>
+          </div>
+          <span class="tag tag-amber">WebAuthn + PWA</span>
+        </div>
+
+        <h3 class="subhead">1. Activer Face ID / Touch ID en 2 clics</h3>
+        <ol>
+          <li>Clique sur <strong>Connexion</strong> en haut à droite (ou va dans <code>/settings</code> ou <code>/admin</code>).</li>
+          <li>Connecte-toi une première fois avec ton <strong>Pseudo + Mot de passe</strong> (ou tes 3 codes sur <code>/admin</code>).</li>
+          <li>Clique sur le bouton <strong>« Activer Face ID »</strong> : ton iPhone / Mac / Android scanne ton visage ou ton empreinte et enregistre une clé cryptographique dans Supabase.</li>
+          <li>Les fois suivantes, clique simplement sur <strong>« Face ID / Touch ID »</strong> pour entrer instantanément !</li>
+        </ol>
+
+        <h3 class="subhead">2. Le guide visuel intégré pour mettre Coinch'Eirb en App sur iPhone</h3>
+        <p>
+          Les étudiants n'ont pas besoin de passer par l'App Store. En cliquant sur le bouton <strong>« App »</strong> en haut
+          à droite du site, ils voient ce guide illustré pas-à-pas :
+        </p>
+
+        <div class="bento-grid">
+          <div class="bento-card">
+            <div class="bento-top">
+              <h4>Étape 1 · Bouton Partager</h4>
+              <span class="tag tag-amber">Safari iOS</span>
+            </div>
+            <svg viewBox="0 0 240 88" style="width:100%;height:78px;border-radius:8px;background:#14100E;display:block;">
+              <rect x="16" y="12" width="208" height="22" rx="11" fill="#261E1A" />
+              <text x="120" y="27" text-anchor="middle" fill="#C8B9A8" font-size="10" font-family="sans-serif" font-weight="600">coincheirb-tau.vercel.app</text>
+              <rect x="98" y="42" width="44" height="36" rx="8" fill="rgba(232,166,40,0.2)" stroke="#E8A628" stroke-width="1.5" />
+              <path d="M120 49 V64 M114 54 L120 48 L126 54" stroke="#E8A628" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+              <path d="M111 59 V70 H129 V59" stroke="#E8A628" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            </svg>
+            <p>En bas de Safari, toucher l'icône carrée avec la flèche vers le haut.</p>
+          </div>
+
+          <div class="bento-card">
+            <div class="bento-top">
+              <h4>Étape 2 · Écran d'accueil</h4>
+              <span class="tag tag-amber">Menu iOS</span>
+            </div>
+            <svg viewBox="0 0 240 88" style="width:100%;height:78px;border-radius:8px;background:#14100E;display:block;">
+              <rect x="16" y="20" width="208" height="48" rx="10" fill="#261E1A" stroke="#E8A628" stroke-width="1.5" />
+              <text x="30" y="48" fill="#F7F2E8" font-size="12" font-family="sans-serif" font-weight="700">Sur l'écran d'accueil</text>
+              <rect x="184" y="32" width="24" height="24" rx="6" fill="none" stroke="#E8A628" stroke-width="1.8" />
+              <path d="M196 38 V50 M190 44 H202" stroke="#E8A628" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <p>Descendre dans le menu et appuyer sur <strong>« Sur l'écran d'accueil »</strong>.</p>
+          </div>
+
+          <div class="bento-card">
+            <div class="bento-top">
+              <h4>Étape 3 · Icône Abeille</h4>
+              <span class="tag tag-pass">Plein écran</span>
+            </div>
+            <svg viewBox="0 0 240 88" style="width:100%;height:78px;border-radius:8px;background:#14100E;display:block;">
+              <rect x="96" y="10" width="48" height="48" rx="12" fill="#E8A628" />
+              <text x="120" y="41" text-anchor="middle" fill="#14100E" font-size="22" font-family="sans-serif" font-weight="900">♠</text>
+              <text x="120" y="74" text-anchor="middle" fill="#F7F2E8" font-size="11" font-family="sans-serif" font-weight="700">Coinch'Eirb</text>
+            </svg>
+            <p>Appuyer sur <strong>Ajouter</strong> : l'application est sur l'iPhone sans barre Safari !</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 03. REFONTE VISUELLE : CLASSEMENT, MA TABLE & REGLES -->
+      <section class="chapter" id="ux-refonte">
+        <div class="chapter-head">
+          <div>
+            <span class="kicker">03 · Hiérarchie Visuelle &amp; Minimalisme</span>
+            <h2 class="chapter-title">Classement, Ma Table &amp; Règles illustrées</h2>
+          </div>
+          <span class="tag tag-pass">Design Éditorial</span>
+        </div>
+
+        <h3 class="subhead">1. Le nouveau Classement (<code>/classement</code>)</h3>
+        <ul>
+          <li><strong>Affichage immédiat du Classement Individuel :</strong> dès que tu cliques sur <em>Classement</em>, tu vois la liste épurée de tous les joueurs (Rang à gauche, Nom + badge Vérifié + Filière/Promo, et Points alignés à droite). Un clic bascule sur <strong>Par Équipe</strong>.</li>
+          <li><strong>Catégorie « Tournois » intelligente :</strong> tant qu'aucun tournoi n'a été lancé et qu'il n'y a aucun tournoi archivé, le bouton affiche <code>Tournoi (non lancé)</code> et est <strong>impossible à cliquer</strong>. Dès que tu lances un tournoi ou que tu archives un tournoi précédent dans <code>/admin</code> (<em>Tournoi Décembre</em>, <em>Tournoi Janvier</em>, <em>Tournoi Février</em>...), le bouton s'active et permet de naviguer entre tous les tournois !</li>
+          <li><strong>Exports ultra-discrets :</strong> en haut à droite, 4 petits boutons sobres (<code>Insta</code> pour la Story Instagram 1080×1920, <code>PNG</code>, <code>PDF</code>, <code>CSV</code>) remplacent l'ancien gros bloc d'export.</li>
+        </ul>
+
+        <h3 class="subhead">2. Les nouvelles cartes illustrées dans <code>/regles</code></h3>
+        <p>Aperçu du nouveau rendu des valeurs de cartes (Tout Atout / Sans Atout / Couleur) sur la page Règles :</p>
+
+        <div class="playing-cards-row">
+          <div class="play-card play-card-gold">
+            <div class="play-card-corner" style="color:#181310;"><span>V</span><span>♠</span></div>
+            <div class="play-card-rank" style="color:#181310;">Valet</div>
+            <span class="play-card-pts">14 pts (TA)</span>
+          </div>
+          <div class="play-card play-card-gold">
+            <div class="play-card-corner" style="color:#C8342B;"><span>9</span><span>♥</span></div>
+            <div class="play-card-rank" style="color:#C8342B;">9 Atout</div>
+            <span class="play-card-pts">9 pts (TA)</span>
+          </div>
+          <div class="play-card play-card-gold">
+            <div class="play-card-corner" style="color:#181310;"><span>A</span><span>♠</span></div>
+            <div class="play-card-rank" style="color:#181310;">As (SA)</div>
+            <span class="play-card-pts">19 pts (SA)</span>
+          </div>
+          <div class="play-card">
+            <div class="play-card-corner" style="color:#C8342B;"><span>R+D</span><span>♥</span></div>
+            <div class="play-card-rank" style="color:#C8342B;">Belote</div>
+            <span class="play-card-pts">20 pts (100+)</span>
+          </div>
+          <div class="play-card">
+            <div class="play-card-corner" style="color:#181310;"><span>8/8</span><span>♣</span></div>
+            <div class="play-card-rank" style="color:#181310;">Capot</div>
+            <span class="play-card-pts">250 pts</span>
+          </div>
+          <div class="play-card play-card-gold">
+            <div class="play-card-corner" style="color:#C8342B;"><span>SOLO</span><span>♦</span></div>
+            <div class="play-card-rank" style="color:#C8342B;">Générale</div>
+            <span class="play-card-pts">500 pts</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 04. COCKPIT ADMIN EN 4 ONGLETS -->
+      <section class="chapter" id="admin-cockpit">
+        <div class="chapter-head">
+          <div>
+            <span class="kicker">04 · Poste de Pilotage Bureau</span>
+            <h2 class="chapter-title">Le nouveau Cockpit /admin en 4 onglets</h2>
+          </div>
+          <span class="tag tag-amber">Pleins Pouvoirs Admin</span>
+        </div>
+
+        <p>
+          Fini la page unique interminable : <code>/admin</code> est désormais organisé en <strong>4 onglets clairs</strong>,
+          avec un bouton <strong>« Activer Face ID Admin »</strong> en haut à droite.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Onglet Admin</th>
+                <th>Ce que tu y pilotes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. Tournoi &amp; Poules</strong></td>
+                <td>
+                  <strong>Check-in 18h30</strong>, import Google Sheets / CSV, ajout manuel d'équipes et
+                  <strong>Création / Génération des poules</strong>.<br />
+                  <em>Qu'est-ce que « Huitièmes » ?</em> Ce sont les <strong>Huitièmes de finale</strong> (le 1er tour de l'arbre à élimination directe avec <strong>16 équipes qualifiées</strong> = 8 matchs joués en 500 pts, juste avant les Quarts de finale à 8 équipes en 600 pts, Demies en 700 pts et Finale en 1000 pts).
+                </td>
+              </tr>
+              <tr>
+                <td><strong>2. Tables &amp; Arbitrage</strong></td>
+                <td>
+                  Suivi en direct de toutes les tables actives, <strong>Alertes Arbitre &amp; Abandons</strong> qui clignotent en haut,
+                  édition forcée d'un score, annulation de la dernière donne, et verrouillage de la saisie joueurs.
+                </td>
+              </tr>
+              <tr>
+                <td><strong>3. Classement, Comptes &amp; IP</strong></td>
+                <td>
+                  <strong>Pleins pouvoirs sur toute la base :</strong>
+                  <ul>
+                    <li><strong>Classement Général :</strong> clique sur n'importe quel joueur pour modifier ses points (<code>+/-</code>), ses victoires ou ses défaites, ou le retirer.</li>
+                    <li><strong>Comptes Joueurs :</strong> vois tous les comptes créés dans Supabase (<code>club_accounts</code>), change le mot de passe d'un étudiant qui l'a oublié, ou supprime un compte.</li>
+                    <li><strong>Parties &amp; Archives :</strong> publie un tournoi terminé dans les archives mensuelles (<em>Tournoi Décembre</em>, <em>Tournoi Janvier</em>...) pour l'afficher dans <code>/classement</code>, et consulte/supprime l'historique des parties libres BAR.</li>
+                    <li><strong>Sécurité &amp; IP :</strong> bouton <strong>« Débloquer toutes les IP »</strong> en 1 clic (si quelqu'un s'est trompé 4 fois de code) ou blocage manuel d'une IP pendant 24h.</li>
+                  </ul>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>4. Modération, Affiche &amp; Sons</strong></td>
+                <td>
+                  <ul>
+                    <li><strong>Modération Memes :</strong> bascule entre publication directe ou validation obligatoire, approuve ou supprime les memes.</li>
+                    <li><strong>Sons &amp; Rotation aléatoire :</strong> active la <strong>Rotation aléatoire ON</strong> pour que les annonces alternent entre le nouveau <strong>Cri de l'Aigle (KAWWW !)</strong>, <strong>Hog Rider</strong>, <strong>Gong Surcoinche</strong>, <strong>Vine Boom</strong>, <strong>Roi Clash Royale</strong> et <strong>FAAAAHHH</strong>. Teste chaque son en 1 clic.</li>
+                    <li><strong>Affiche &amp; Photo Vainqueurs :</strong> change l'affiche de la soirée et la photo des gagnants en direct.</li>
+                  </ul>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout">
+          <strong>Réponse à ta question sur le poids en base de données de l'historique des parties :</strong><br />
+          Chaque partie libre enregistrée au BAR pèse environ <strong>0,4 Ko (400 octets)</strong> en JSON dans Supabase.
+          Même si toute l'école joue <strong>2 000 parties sur l'année</strong>, cela ne pèse que <strong>0,8 Mo</strong>
+          sur les <strong>500 Mo gratuits</strong> de ta base Supabase (soit moins de 0,2 % de ton espace gratuit). Tu peux donc
+          garder tout l'historique de l'année sans aucun souci !
+        </div>
+      </section>
+
+      <!-- 05. INFRASTRUCTURE VERCEL + SUPABASE + CLES API -->
+      <section class="chapter" id="infra">
+        <div class="chapter-head">
+          <div>
+            <span class="kicker">05 · Architecture &amp; Serveurs</span>
+            <h2 class="chapter-title">Pourquoi Vercel + Supabase + Clés API ?</h2>
+          </div>
+          <span class="tag tag-amber">Cloud Temps Réel</span>
+        </div>
+
+        <div class="bento-grid">
+          <div class="bento-card">
+            <div class="bento-top">
+              <h4>1. GitHub (Ton Code)</h4>
+              <span class="tag tag-amber">dumasgaston-creator/coinche</span>
+            </div>
+            <p>Garde l'historique de ton code source sur la branche <code>main</code>. Chaque <code>git push</code> déclenche automatiquement Vercel.</p>
+          </div>
+
+          <div class="bento-card">
+            <div class="bento-top">
+              <h4>2. Vercel (Le Serveur Web)</h4>
+              <span class="tag tag-pass">coincheirb-tau.vercel.app</span>
+            </div>
+            <p>Exécute l'interface Next.js 15 et les routes de sécurité <code>/api/*</code> en HTTPS. Supporte des centaines de connexions simultanées sans ralentir.</p>
+          </div>
+
+          <div class="bento-card">
+            <div class="bento-top">
+              <h4>3. Supabase (La Mémoire)</h4>
+              <span class="tag tag-pass">PostgreSQL EU</span>
+            </div>
+            <p>Stocke durablement les comptes (<code>club_accounts</code>), les clés Face ID, le classement annuel et l'état du tournoi entre tous les téléphones et le projecteur <code>/live</code>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 06. WORKFLOW DU LOCAL AU NET -->
+      <section class="chapter" id="workflow">
+        <div class="chapter-head">
+          <div>
+            <span class="kicker">06 · Commandes Terminal</span>
+            <h2 class="chapter-title">Envoyer cette mise à jour en ligne (45 secondes)</h2>
+          </div>
+          <span class="tag tag-pass">Copier-Coller Direct</span>
+        </div>
+
+        <p>
+          Copie-colle ce bloc dans ton Terminal pour envoyer toutes les nouveautés de cette nuit sur ton site en ligne
+          <code>https://coincheirb-tau.vercel.app</code> :
+        </p>
+
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>Terminal — Publier la version v3 sur Internet (GitHub → Vercel)</span>
+            <button type="button" class="copy-btn" data-copy>Copier</button>
+          </div>
+          <pre><code>cd /Users/gast/Projets/coincheirb
 git add -A
-git commit -m "feat: version production securisee, remise a zero, classements equipe/individuel, ajout partenaire et sons Clash Royale/FAAAAHHH"
-
-git checkout main
-git merge feat/integration-complete-v1 -m "Release production Coinch'Eirb"
-git push origin main</pre>
-      </div>
-    </section>
-
-    <!-- ÉTAPE 3 -->
-    <section class="step-card" id="step-card-3" data-done="false">
-      <div class="step-header">
-        <div class="step-title-group">
-          <span class="step-num">3</span>
-          <div>
-            <span class="step-kicker">Hébergement HTTPS Gratuit</span>
-            <h2 class="step-heading">Déployer sur Vercel avec tes 5 variables de sécurité</h2>
-          </div>
+git commit -m "feat: Face ID WebAuthn, guide App iPhone, refonte Classement/MaTable/Regles/Settings, Admin 4 onglets et cri de l'aigle"
+git push origin main</code></pre>
         </div>
-        <label class="check-label no-print">
-          <input type="checkbox" onchange="toggleStep(3, this.checked)" id="chk-3" />
-          <span>Étape 3 terminée</span>
-        </label>
-      </div>
 
-      <ol>
-        <li>Ouvre 👉 <a href="https://vercel.com/new" target="_blank" rel="noopener noreferrer"><strong>https://vercel.com/new</strong></a> et connecte-toi avec ton compte <strong>GitHub</strong>.</li>
-        <li>Clique sur <strong>Import</strong> à côté de ton dépôt <strong><code>dumasgaston-creator/coinche</code></strong>.</li>
-        <li>Ouvre le menu déroulant <strong>Environment Variables</strong> et colle ces <strong>5 variables</strong> avant de cliquer sur <strong>Deploy</strong> :</li>
-      </ol>
-
-      <table class="env-table">
-        <thead>
-          <tr>
-            <th>Nom de la variable (Name)</th>
-            <th>Valeur à coller (Value)</th>
-            <th class="no-print">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><span class="mono-pill" id="env-name-1">SESSION_HMAC_SECRET</span></td>
-            <td>
-              <span class="mono-pill" id="env-val-1">9f4c8e2a7b1d6f3e5a0c9b8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f</span>
-            </td>
-            <td class="no-print">
-              <button type="button" class="copy-btn" onclick="copyCode('env-val-1', this)">Copier clé</button>
-              <button type="button" class="copy-btn" onclick="regenerateHmacSecret()" style="margin-left:4px;">Régénérer</button>
-            </td>
-          </tr>
-          <tr>
-            <td><span class="mono-pill">ADMIN_IDENTIFIER</span></td>
-            <td><span class="mono-pill" id="env-val-2">bureau-coincheirb</span> <br/><small>(ou l'identifiant secret de ton choix)</small></td>
-            <td class="no-print">
-              <button type="button" class="copy-btn" onclick="copyCode('env-val-2', this)">Copier</button>
-            </td>
-          </tr>
-          <tr>
-            <td><span class="mono-pill">ADMIN_SECURITY_PIN</span></td>
-            <td><span class="mono-pill" id="env-val-3">331830</span> <br/><small>(ou le code PIN à 6 chiffres de ton choix)</small></td>
-            <td class="no-print">
-              <button type="button" class="copy-btn" onclick="copyCode('env-val-3', this)">Copier</button>
-            </td>
-          </tr>
-          <tr>
-            <td><span class="mono-pill">ADMIN_BOOTSTRAP_PASSWORD_HASH</span></td>
-            <td>Colle ici ta ligne <strong><code>scrypt$...</code></strong> générée à l'Étape 1</td>
-            <td class="no-print">
-              <span style="font-size:12px;color:var(--ink-muted);">Depuis Étape 1</span>
-            </td>
-          </tr>
-          <tr>
-            <td><span class="mono-pill">NEXT_PUBLIC_SITE_URL</span></td>
-            <td><span class="mono-pill" id="env-val-5">https://coincheirb.vercel.app</span> <br/><small>(ou l'adresse <code>.vercel.app</code> choisie)</small></td>
-            <td class="no-print">
-              <button type="button" class="copy-btn" onclick="copyCode('env-val-5', this)">Copier</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      <p>
-        Clique ensuite sur <strong>Deploy</strong> : en 45 secondes, ton site est en ligne et protégé !
-      </p>
-    </section>
-
-    <!-- ÉTAPE 4 -->
-    <section class="step-card" id="step-card-4" data-done="false">
-      <div class="step-header">
-        <div class="step-title-group">
-          <span class="step-num">4</span>
-          <div>
-            <span class="step-kicker">Base Temps Réel Multi-Téléphones (Recommandé pour 40-100 joueurs)</span>
-            <h2 class="step-heading">Connecter Supabase Gratuit en 3 minutes</h2>
+        <h3 class="subhead">Pour tester en local sur ton Mac avant d'envoyer une future modification :</h3>
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>Terminal — Lancer en local sur http://localhost:3000</span>
+            <button type="button" class="copy-btn" data-copy>Copier</button>
           </div>
+          <pre><code>cd /Users/gast/Projets/coincheirb
+npm run dev</code></pre>
         </div>
-        <label class="check-label no-print">
-          <input type="checkbox" onchange="toggleStep(4, this.checked)" id="chk-4" />
-          <span>Étape 4 terminée</span>
-        </label>
-      </div>
+      </section>
 
-      <p>
-        Pour que les 40 à 100 téléphones de la soirée et le vidéoprojecteur <code>/live</code> partagent une base PostgreSQL persistante :
-      </p>
-      <ol>
-        <li>Crée un projet gratuit sur 👉 <a href="https://supabase.com/dashboard" target="_blank" rel="noopener noreferrer"><strong>https://supabase.com/dashboard</strong></a>.</li>
-        <li>Ouvre <strong>SQL Editor &gt; New query</strong> et exécute dans l'ordre les 3 fichiers SQL situés dans ton dossier <code>supabase/migrations/</code> :
-          <ul>
-            <li><code>supabase/migrations/0001_initial_schema_and_rls.sql</code></li>
-            <li><code>supabase/migrations/202611250002_tournament_live_state.sql</code></li>
-            <li><code>supabase/migrations/202611250003_club_accounts_and_table_locks.sql</code></li>
-          </ul>
-        </li>
-        <li>Dans Supabase (<strong>Project Settings &gt; API</strong>), copie tes 3 clés et ajoute-les dans <strong>Vercel &gt; Settings &gt; Environment Variables</strong> :
-          <ul>
-            <li><code>NEXT_PUBLIC_SUPABASE_URL</code></li>
-            <li><code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code></li>
-            <li><code>SUPABASE_SERVICE_ROLE_KEY</code></li>
-          </ul>
-        </li>
-        <li>Clique sur <strong>Redeploy</strong> dans Vercel.</li>
-      </ol>
-    </section>
-
-    <!-- ÉTAPE 5 -->
-    <section class="step-card" id="step-card-5" data-done="false">
-      <div class="step-header">
-        <div class="step-title-group">
-          <span class="step-num">5</span>
+      <!-- 07. NOM DE DOMAINE COURT -->
+      <section class="chapter" id="domaine">
+        <div class="chapter-head">
           <div>
-            <span class="step-kicker">Utilisation au BAR &amp; en Tournoi</span>
-            <h2 class="step-heading">Partager le lien à l'ENSEIRB &amp; piloter ton site</h2>
+            <span class="kicker">07 · Finition &amp; Adresse courte</span>
+            <h2 class="chapter-title">Raccourcir l'adresse du site</h2>
           </div>
+          <span class="tag tag-amber">Optionnel</span>
         </div>
-        <label class="check-label no-print">
-          <input type="checkbox" onchange="toggleStep(5, this.checked)" id="chk-5" />
-          <span>Étape 5 terminée</span>
-        </label>
-      </div>
 
-      <ul>
-        <li>
-          <strong>Lien à cliquer et QR Code intégrés au site :</strong> sur l'accueil <code>/</code>, sur <code>/jouer</code> et sur <code>/classement</code>, le bandeau <em>« Inviter n'importe qui sur Coinch'Eirb »</em> permet de copier le lien en 1 clic, de l'envoyer sur <strong>WhatsApp</strong>, d'envoyer un lien direct <strong>« Jouer avec moi »</strong> (<code>/jouer?partenaire=TonPrenom</code>) ou d'afficher le <strong>QR Code BAR</strong>.
-        </li>
-        <li>
-          <strong>Ajouter la personne avec qui tu joues (quand tu es connecté) :</strong> connecte ton compte sur <code>/jouer</code>, <code>/equipe</code> ou <code>/classement</code>, puis clique sur <strong><code>+ Ajouter un partenaire / joueur</code></strong>. Tu peux ajouter n'importe quel étudiant même si tu n'es pas lui, voir votre fiche d'alchimie duo et créer votre équipe officielle dans le <strong>Classement par Équipe ENSEIRB</strong> !
-        </li>
-        <li>
-          <strong>Accéder à ton poste <code>/admin</code> secret :</strong> tape directement <code>/admin</code> à la fin de l'URL de ton site (ex. <code>https://coincheirb.vercel.app/admin</code>) et entre tes <strong>3 secrets</strong> (Identifiant Bureau + Mot de passe maître + Code PIN à 6 chiffres).
-        </li>
-      </ul>
-    </section>
+        <p>Si tu veux remplacer <code>https://coincheirb-tau.vercel.app</code> par une adresse plus courte et plus propre :</p>
+        <ul>
+          <li><strong>Option 1 (100 % gratuite en 10 secondes sur Vercel) :</strong> va dans <em>Vercel → Ton Projet → Settings → General → Project Name</em>, change le nom (ex. <code>coinche-eirb</code> ou <code>coinche-enseirb</code>) et clique sur <strong>Save</strong>. Ton adresse deviendra immédiatement <code>https://coinche-eirb.vercel.app</code>.</li>
+          <li><strong>Option 2 (Domaine officiel <code>.fr</code>) :</strong> prends <code>coincheirb.fr</code> (~6 €/an sur OVH ou Cloudflare), puis ajoute-le dans <em>Vercel → Settings → Domains</em>.</li>
+          <li><em>Dans les deux cas :</em> mets ensuite à jour la variable <code>NEXT_PUBLIC_SITE_URL</code> dans Vercel avec ta nouvelle adresse pour que le QR Code BAR pointe dessus.</li>
+        </ul>
+      </section>
 
-    <div class="suits-divider" aria-hidden="true">♠ ♥ ♦ ♣</div>
-  </main>
+      <footer>
+        Coinch'Eirb · ENSEIRB-MATMECA · Bible Éditoriale v3 générée dans <code>GUIDE_MISE_EN_LIGNE_COINCHEIRB.html</code>
+      </footer>
+    </main>
+  </div>
 
   <script>
-    const STORAGE_KEY = "coincheirb-deploy-guide-progress-v1";
-
-    function updatePwdCommand() {
-      const input = document.getElementById("custom-pwd-input");
-      const pre = document.getElementById("cmd-step-1");
-      if (!input || !pre) return;
-      const safeVal = input.value.replace(/"/g, '\\"');
-      pre.textContent = 'cd /Users/gast/Projets/coincheirb\nnpm run hash:password -- "' + safeVal + '"';
-    }
-
-    function regenerateHmacSecret() {
-      const bytes = new Uint8Array(32);
-      window.crypto.getRandomValues(bytes);
-      let hex = "";
-      for (let i = 0; i < bytes.length; i++) {
-        hex += bytes[i].toString(16).padStart(2, "0");
-      }
-      const el = document.getElementById("env-val-1");
-      if (el) el.textContent = hex;
-    }
-
-    function copyCode(elementId, btn) {
-      const target = document.getElementById(elementId);
-      if (!target) return;
-      const text = target.textContent || "";
-      navigator.clipboard.writeText(text).then(() => {
-        const oldText = btn.textContent;
-        btn.setAttribute("data-copied", "true");
-        btn.textContent = "Copié !";
-        setTimeout(() => {
-          btn.removeAttribute("data-copied");
-          btn.textContent = oldText;
-        }, 2000);
-      });
-    }
-
-    function toggleStep(stepNum, checked) {
-      const card = document.getElementById("step-card-" + stepNum);
-      if (card) {
-        card.setAttribute("data-done", checked ? "true" : "false");
-      }
-      saveProgress();
-      refreshProgressUI();
-    }
-
-    function saveProgress() {
-      const state = {};
-      for (let i = 1; i <= 5; i++) {
-        const chk = document.getElementById("chk-" + i);
-        state[i] = chk ? chk.checked : false;
-      }
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (e) {}
-    }
-
-    function loadProgress() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return;
-        const state = JSON.parse(raw);
-        for (let i = 1; i <= 5; i++) {
-          const chk = document.getElementById("chk-" + i);
-          const card = document.getElementById("step-card-" + i);
-          if (chk && state[i]) {
-            chk.checked = true;
-            if (card) card.setAttribute("data-done", "true");
+    (function () {
+      var toggle = document.getElementById("theme-toggle");
+      var html = document.documentElement;
+      if (toggle) {
+        toggle.addEventListener("click", function () {
+          var current = html.getAttribute("data-theme");
+          if (current === "dark") {
+            html.setAttribute("data-theme", "light");
+            toggle.textContent = "Thème Sombre";
+          } else {
+            html.setAttribute("data-theme", "dark");
+            toggle.textContent = "Thème Clair";
           }
-        }
-      } catch (e) {}
-      refreshProgressUI();
-    }
-
-    function refreshProgressUI() {
-      let done = 0;
-      for (let i = 1; i <= 5; i++) {
-        const chk = document.getElementById("chk-" + i);
-        if (chk && chk.checked) done++;
+        });
       }
-      const pct = Math.round((done / 5) * 100);
-      const fill = document.getElementById("progress-fill");
-      const text = document.getElementById("progress-text");
-      if (fill) fill.style.width = pct + "%";
-      if (text) text.textContent = done + " / 5 étapes (" + pct + "%)";
-    }
 
-    function toggleTheme() {
-      const html = document.documentElement;
-      const btn = document.getElementById("theme-btn");
-      const current = html.getAttribute("data-theme");
-      if (current === "dark") {
-        html.setAttribute("data-theme", "light");
-        if (btn) btn.textContent = "Mode Sombre";
-      } else {
-        html.setAttribute("data-theme", "dark");
-        if (btn) btn.textContent = "Mode Clair";
+      var copyButtons = document.querySelectorAll("[data-copy]");
+      for (var i = 0; i < copyButtons.length; i += 1) {
+        copyButtons[i].addEventListener("click", function (event) {
+          var btn = event.currentTarget;
+          var wrap = btn.closest(".code-wrap");
+          if (!wrap) { return; }
+          var codeEl = wrap.querySelector("pre code");
+          if (!codeEl) { return; }
+          var text = codeEl.textContent || "";
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+              var old = btn.textContent;
+              btn.textContent = "Copié !";
+              setTimeout(function () { btn.textContent = old; }, 1800);
+            });
+          }
+        });
       }
-    }
-
-    loadProgress();
+    })();
   </script>
 </body>
 </html>

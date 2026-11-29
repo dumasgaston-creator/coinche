@@ -4,7 +4,6 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { MobileNavBar } from "@/components/layout/MobileNavBar";
-import { CookieBanner } from "@/components/layout/CookieBanner";
 
 export const metadata: Metadata = {
   metadataBase: new URL(
@@ -14,8 +13,13 @@ export const metadata: Metadata = {
   description:
     "Suivi temps réel des tables, scores et poules du tournoi de coinche Coinch'Eirb à l'ENSEIRB-MATMECA.",
   icons: {
-    icon: [{ url: "/assets/logo-coincheirb.jpg", type: "image/jpeg" }],
-    apple: [{ url: "/assets/logo-coincheirb.jpg", type: "image/jpeg" }],
+    icon: [{ url: "/assets/media/logo-abeilles.jpg", type: "image/jpeg" }],
+    apple: [{ url: "/assets/media/logo-abeilles.jpg", type: "image/jpeg" }],
+  },
+  appleWebApp: {
+    capable: true,
+    title: "Coinch'Eirb",
+    statusBarStyle: "black-translucent",
   },
   openGraph: {
     title: "Coinch'Eirb | Tournoi de Coinche ENSEIRB-MATMECA",
@@ -70,7 +74,6 @@ export default function RootLayout(props: { children: ReactNode }) {
         <ThemeProvider>
           <AppHeader />
           <main className="app-main">{props.children}</main>
-          <CookieBanner />
           <MobileNavBar />
         </ThemeProvider>
       </body>

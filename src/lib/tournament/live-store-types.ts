@@ -1,6 +1,7 @@
 import {
   normalizeComparisonKey,
 } from "@/lib/security/sanitize";
+import { createExcelTestTournamentWithHuitiemesState } from "@/lib/tournament/excel-test-tournament";
 import type {
   GeneratedPool,
   PoolStandingSummary,
@@ -19,7 +20,7 @@ import type {
   TournamentStatus,
 } from "@/types/database";
 
-export const UNIFIED_STORE_STORAGE_KEY = "coincheirb-unified-tournament-v3";
+export const UNIFIED_STORE_STORAGE_KEY = "coincheirb-unified-tournament-v4";
 export const UNIFIED_BROADCAST_CHANNEL = "coincheirb-live";
 export const UNIFIED_LOCAL_EVENT_NAME = "coincheirb-store-updated";
 export const LIVE_ANNOUNCEMENT_STORAGE_KEY = "coincheirb-live-announcement";
@@ -256,11 +257,11 @@ function buildDefaultTournamentMeta(
 }
 
 /**
- * Construit un etat initial 100 % vierge (zero joueur fictif, zero match fictif).
- * L'application se construit petit a petit avec les vrais noms des joueurs ENSEIRB.
+ * Construit par defaut le tournoi de test complet importe depuis
+ * `Tournoi_Coincheirb_avec_huitiemes.xlsx` (23 equipes, 6 poules A-F et arbre final avec Huitiemes).
  */
 export function createDefaultUnifiedTournamentState(): UnifiedTournamentState {
-  return createCleanCheckinTournamentState();
+  return createExcelTestTournamentWithHuitiemesState();
 }
 
 /**

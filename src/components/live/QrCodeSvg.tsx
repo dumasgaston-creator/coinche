@@ -418,12 +418,12 @@ export function QrCodeSvg(props: { value: string; size?: number }) {
     }
     for (let c = 0; c < row.length; c += 1) {
       if (row[c] === 1) {
-        rects.push({ x: c + 2, y: r + 2 });
+        rects.push({ x: c + 4, y: r + 4 });
       }
     }
   }
 
-  const viewBoxSize = QR_SIZE + 4;
+  const viewBoxSize = QR_SIZE + 8;
 
   return (
     <svg

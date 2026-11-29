@@ -401,7 +401,7 @@ export function AdminPosterAndKnockoutPanel(
               <input
                 type="text"
                 className="admin-auth-input"
-                placeholder="Ex. Angèle & Kamila · Champions"
+                placeholder="Marque ton prénom ici"
                 value={winnerCaptionDraft}
                 onChange={(e) => setWinnerCaptionDraft(e.target.value)}
               />

@@ -574,7 +574,7 @@ export function PartnerDiscoveryAndAddCard(
                     id="add-partner-name"
                     type="text"
                     className="field-input"
-                    placeholder="Ex. Jules, Kamila, Mathis..."
+                    placeholder="Marque ton prénom ici"
                     maxLength={40}
                     value={newPartnerName}
                     onChange={(e) => setNewPartnerName(e.target.value)}

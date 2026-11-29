@@ -16,6 +16,8 @@ export type BuiltinSoundPresetId =
   | "auughhh"
   | "emotional_damage"
   | "hog_rider"
+  | "eagle_screech"
+  | "gong_surcoinche"
   | "vine_boom"
   | "mlg_airhorn"
   | "sad_trombone"
@@ -99,6 +101,20 @@ export const BUILTIN_SOUND_PRESETS: readonly BuiltinSoundPresetMeta[] = [
     audioUrl: "/assets/sounds/hog-rider.mp3",
   },
   {
+    id: "eagle_screech",
+    label: "Cri de l'Aigle Royal — KAWWW ! (Capot / Générale)",
+    shortLabel: "Aigle KAWWW !",
+    category: "hype",
+    audioUrl: null,
+  },
+  {
+    id: "gong_surcoinche",
+    label: "Gong Impérial Tonnerre (Surcoinche ×4)",
+    shortLabel: "Gong Surcoinche",
+    category: "hype",
+    audioUrl: null,
+  },
+  {
     id: "vine_boom",
     label: "Vrai Vine Boom (Impact Coinche)",
     shortLabel: "Vine Boom",
@@ -163,10 +179,38 @@ export type SoundPresetPrefsMap = Partial<
 >;
 
 const SOUND_ENABLED_KEY = "coincheirb-live-sound-enabled";
+const SOUND_RANDOM_ROTATION_KEY = "coincheirb-live-sound-random-rotation";
 const CUSTOM_SOUNDS_KEY = "coincheirb-live-custom-sounds-v1";
 const PRESET_PREFS_KEY = "coincheirb-live-sound-presets-v2";
 
 const lastClipIdBySlot: Partial<Record<LiveSoundSlot, string>> = {};
+let lastPlayedPresetId: BuiltinSoundPresetId | null = null;
+
+export function readSoundRandomRotationPreference(): boolean {
+  if (typeof window === "undefined") {
+    return true;
+  }
+  try {
+    const raw = window.localStorage.getItem(SOUND_RANDOM_ROTATION_KEY);
+    if (raw === null) {
+      return true;
+    }
+    return raw === "true";
+  } catch {
+    return true;
+  }
+}
+
+export function writeSoundRandomRotationPreference(enabled: boolean): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.localStorage.setItem(SOUND_RANDOM_ROTATION_KEY, String(enabled));
+  } catch {
+    // Ignore
+  }
+}
 
 const DEFAULT_SLOT_PRESETS: Record<LiveSoundSlot, BuiltinSoundPresetId> = {
   announce: "hog_rider",
@@ -488,9 +532,77 @@ function scheduleTone(
   osc.stop(now + durationSec + 0.04);
 }
 
+function playEagleScreechSynth(ctx: AudioContext): void {
+  // Synthese multi-harmonique du cri de l'aigle / faucon (KAWWW !) :
+  // Attaque stridente 2600 -> 3350 Hz puis glissando rauque vers 1480 Hz + echo
+  const now = ctx.currentTime;
+
+  const carrier = ctx.createOscillator();
+  const sub = ctx.createOscillator();
+  const vibrato = ctx.createOscillator();
+  const vibratoGain = ctx.createGain();
+  const filter = ctx.createBiquadFilter();
+  const masterGain = ctx.createGain();
+
+  carrier.type = "sawtooth";
+  sub.type = "triangle";
+  vibrato.type = "sine";
+
+  vibrato.frequency.setValueAtTime(26, now);
+  vibratoGain.gain.setValueAtTime(115, now);
+
+  carrier.frequency.setValueAtTime(2450, now);
+  carrier.frequency.exponentialRampToValueAtTime(3380, now + 0.14);
+  carrier.frequency.exponentialRampToValueAtTime(2150, now + 0.65);
+  carrier.frequency.exponentialRampToValueAtTime(1380, now + 1.18);
+
+  sub.frequency.setValueAtTime(1225, now);
+  sub.frequency.exponentialRampToValueAtTime(1690, now + 0.14);
+  sub.frequency.exponentialRampToValueAtTime(980, now + 1.18);
+
+  filter.type = "bandpass";
+  filter.frequency.setValueAtTime(2500, now);
+  filter.Q.setValueAtTime(2.4, now);
+
+  masterGain.gain.setValueAtTime(0.001, now);
+  masterGain.gain.linearRampToValueAtTime(0.36, now + 0.04);
+  masterGain.gain.setValueAtTime(0.34, now + 0.45);
+  masterGain.gain.exponentialRampToValueAtTime(0.001, now + 1.24);
+
+  vibrato.connect(vibratoGain);
+  vibratoGain.connect(carrier.frequency);
+
+  carrier.connect(filter);
+  sub.connect(filter);
+  filter.connect(masterGain);
+  masterGain.connect(ctx.destination);
+
+  vibrato.start(now);
+  carrier.start(now);
+  sub.start(now);
+
+  vibrato.stop(now + 1.26);
+  carrier.stop(now + 1.26);
+  sub.stop(now + 1.26);
+}
+
+function playGongSurcoincheSynth(ctx: AudioContext): void {
+  scheduleTone(ctx, 110, 0.0, 1.4, "sine", 0.38, 58);
+  scheduleTone(ctx, 165, 0.0, 1.1, "triangle", 0.25, 110);
+  scheduleTone(ctx, 220, 0.02, 0.9, "sawtooth", 0.18, 130);
+}
+
 function playFallbackWebAudioTone(presetId: BuiltinSoundPresetId): void {
   const ctx = getAudioContext();
   if (ctx === null) {
+    return;
+  }
+  if (presetId === "eagle_screech") {
+    playEagleScreechSynth(ctx);
+    return;
+  }
+  if (presetId === "gong_surcoinche") {
+    playGongSurcoincheSynth(ctx);
     return;
   }
   if (
@@ -509,12 +621,34 @@ function playFallbackWebAudioTone(presetId: BuiltinSoundPresetId): void {
   scheduleTone(ctx, 783.99, 0.28, 0.45, "triangle", 0.24);
 }
 
+function pickRotatingPreset(
+  candidates: readonly BuiltinSoundPresetId[],
+): BuiltinSoundPresetId {
+  let pool = candidates.filter((id) => id !== lastPlayedPresetId);
+  if (pool.length === 0) {
+    pool = [...candidates];
+  }
+  const picked =
+    pool[Math.floor(Math.random() * pool.length)] ??
+    candidates[0] ??
+    "hog_rider";
+  lastPlayedPresetId = picked;
+  return picked;
+}
+
 /**
  * Joue un vrai fichier audio MP3/M4A de la banque (`/assets/sounds/...`)
- * avec repli Web Audio API si l'environnement ne supporte pas `HTMLAudioElement`.
+ * ou un son synthetise haute-fidelite (ex. Cri de l'Aigle Royal / Gong).
  */
 export function playBuiltinSoundPreset(presetId: BuiltinSoundPresetId): void {
   if (typeof window === "undefined") {
+    return;
+  }
+
+  lastPlayedPresetId = presetId;
+
+  if (presetId === "eagle_screech" || presetId === "gong_surcoinche") {
+    playFallbackWebAudioTone(presetId);
     return;
   }
 
@@ -548,8 +682,10 @@ export function playBuiltinSoundPreset(presetId: BuiltinSoundPresetId): void {
 }
 
 /**
- * Declenche instantanement l'effet sonore adapte lors d'une victoire (Roi Clash Royale qui rigole)
- * ou d'une defaite / chute (vrai cri FAAAAHHH !).
+ * Declenche l'effet sonore avec rotation aleatoire anti-repetition :
+ * - Annonce (Capot/Generale/Coinche) : alterne entre Hog Rider, Cri de l'Aigle KAWWW, Vine Boom, MLG Airhorn, Sirene
+ * - Victoire / Passe : alterne entre Roi HEHEHEHA, Roi HIHIHIHA, MLG Airhorn, Cri de l'Aigle
+ * - Chute / Defaite : alterne entre FAAAAHHH, Emotional Damage, Roi qui pleure, AUUGHHH, Roi GRRRR.
  */
 export function playMatchOutcomeSound(
   outcome: "win" | "lose" | "cry" | "grrr" | "hog_rider",
@@ -557,11 +693,37 @@ export function playMatchOutcomeSound(
   if (!readSoundEnabledPreference()) {
     return;
   }
+  const randomRotation = readSoundRandomRotationPreference();
+
   if (outcome === "win") {
+    if (randomRotation) {
+      playBuiltinSoundPreset(
+        pickRotatingPreset([
+          "clash_king_laugh",
+          "clash_king_hihihiha",
+          "mlg_airhorn",
+          "eagle_screech",
+        ]),
+      );
+      return;
+    }
     playBuiltinSoundPreset("clash_king_laugh");
     return;
   }
   if (outcome === "lose") {
+    if (randomRotation) {
+      playBuiltinSoundPreset(
+        pickRotatingPreset([
+          "faaaah",
+          "emotional_damage",
+          "clash_king_cry",
+          "auughhh",
+          "clash_king_grrr",
+          "sad_trombone",
+        ]),
+      );
+      return;
+    }
     playBuiltinSoundPreset("faaaah");
     return;
   }
@@ -571,6 +733,18 @@ export function playMatchOutcomeSound(
   }
   if (outcome === "grrr") {
     playBuiltinSoundPreset("clash_king_grrr");
+    return;
+  }
+  if (randomRotation) {
+    playBuiltinSoundPreset(
+      pickRotatingPreset([
+        "hog_rider",
+        "eagle_screech",
+        "vine_boom",
+        "mlg_airhorn",
+        "siren_alert",
+      ]),
+    );
     return;
   }
   playBuiltinSoundPreset("hog_rider");
@@ -615,6 +789,44 @@ export function playLiveSound(
       } catch {
         // Repli vers la banque MP3 integree
       }
+    }
+  }
+
+  if (readSoundRandomRotationPreference()) {
+    if (slot === "announce") {
+      playBuiltinSoundPreset(
+        pickRotatingPreset([
+          "hog_rider",
+          "eagle_screech",
+          "vine_boom",
+          "gong_surcoinche",
+          "siren_alert",
+        ]),
+      );
+      return;
+    }
+    if (slot === "passed") {
+      playBuiltinSoundPreset(
+        pickRotatingPreset([
+          "clash_king_laugh",
+          "clash_king_hihihiha",
+          "mlg_airhorn",
+          "eagle_screech",
+        ]),
+      );
+      return;
+    }
+    if (slot === "failed") {
+      playBuiltinSoundPreset(
+        pickRotatingPreset([
+          "faaaah",
+          "emotional_damage",
+          "clash_king_cry",
+          "auughhh",
+          "sad_trombone",
+        ]),
+      );
+      return;
     }
   }
 

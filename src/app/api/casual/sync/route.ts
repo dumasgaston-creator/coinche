@@ -1,6 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { getClubAccountFromCookie } from "@/lib/auth/session";
+import {
+  getAdminSessionFromCookie,
+  getClubAccountFromCookie,
+} from "@/lib/auth/session";
+import {
+  loadPersistedSeasonState,
+  savePersistedSeasonState,
+} from "@/lib/casual/season-persistence";
 import {
   assertTrustedMutationOrigin,
   buildSafeErrorResponse,
@@ -19,9 +26,6 @@ import type {
 } from "@/lib/casual/casual-store";
 
 export const dynamic = "force-dynamic";
-
-const serverDirectoryByKey = new Map<string, SchoolPlayerDirectoryEntry>();
-const serverCasualGamesById = new Map<string, CasualGameRecord>();
 
 const departmentSchema = z.enum([
   "Informatique",
@@ -80,17 +84,11 @@ const casualSyncActionSchema = z.discriminatedUnion("action", [
 ]);
 
 export async function GET(): Promise<NextResponse> {
-  const directory = Array.from(serverDirectoryByKey.values());
-  const games = Array.from(serverCasualGamesById.values()).sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt),
-  );
-  return NextResponse.json(
-    {
-      directory,
-      games,
-    },
-    { status: 200, headers: { "Cache-Control": "no-store" } },
-  );
+  const snapshot = await loadPersistedSeasonState();
+  return NextResponse.json(snapshot, {
+    status: 200,
+    headers: { "Cache-Control": "no-store" },
+  });
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -120,13 +118,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     const clubSession = await getClubAccountFromCookie();
+    const adminSession = await getAdminSessionFromCookie();
 
     if (parsed.data.action === "upsert_player") {
-      if (clubSession === null) {
+      if (clubSession === null && adminSession === null) {
         return NextResponse.json(
           {
             error:
-              "Connexion requise : connectez votre compte Coinch'Eirb pour ajouter un joueur dans l'annuaire.",
+              "Connecte-toi à ton compte Coinch'Eirb (en haut à droite) pour ajouter un joueur.",
           },
           { status: 401 },
         );
@@ -142,6 +141,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         );
       }
 
+      let addedBy = "admin";
+      if (clubSession !== null) {
+        addedBy = clubSession.pseudo;
+      }
+
       const entry: SchoolPlayerDirectoryEntry = {
         id: p.id,
         name: cleanName,
@@ -153,25 +157,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           0,
           36,
         ),
-        addedByPseudo: clubSession.pseudo,
+        addedByPseudo: addedBy,
         createdAt: new Date().toISOString(),
       };
 
-      serverDirectoryByKey.set(normKey, entry);
-      if (serverDirectoryByKey.size > 500) {
-        const oldestKey = serverDirectoryByKey.keys().next().value;
-        if (typeof oldestKey === "string") {
-          serverDirectoryByKey.delete(oldestKey);
-        }
-      }
+      await savePersistedSeasonState(({ directory }) => {
+        directory.set(normKey, entry);
+      });
 
-      return NextResponse.json(
-        { ok: true, entry },
-        { status: 200 },
-      );
+      return NextResponse.json({ ok: true, entry }, { status: 200 });
     }
 
-    // upsert_game
     const g = parsed.data.game;
     const cleanGame: CasualGameRecord = {
       ...g,
@@ -180,18 +176,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       teamB: [sanitizePlainName(g.teamB[0]), sanitizePlainName(g.teamB[1])],
     };
 
-    serverCasualGamesById.set(cleanGame.id, cleanGame);
-    if (serverCasualGamesById.size > 300) {
-      const oldestId = serverCasualGamesById.keys().next().value;
-      if (typeof oldestId === "string") {
-        serverCasualGamesById.delete(oldestId);
-      }
-    }
+    await savePersistedSeasonState(({ games }) => {
+      games.set(cleanGame.id, cleanGame);
+    });
 
-    return NextResponse.json(
-      { ok: true, game: cleanGame },
-      { status: 200 },
-    );
+    return NextResponse.json({ ok: true, game: cleanGame }, { status: 200 });
   } catch (error) {
     return buildSafeErrorResponse(error);
   }

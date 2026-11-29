@@ -72,12 +72,25 @@ async function listVerifiedPseudos(): Promise<string[]> {
       const adminClient = createSupabaseAdminClient();
       const { data, error } = await adminClient
         .from("club_accounts")
-        .select("pseudo, first_name")
+        .select("pseudo, first_name, normalized_pseudo")
+        .not("normalized_pseudo", "like", "passkey:%")
+        .not("normalized_pseudo", "like", "sys:%")
         .limit(300);
       if (error === null && Array.isArray(data)) {
         const out: string[] = [];
         for (const row of data) {
-          const typed = row as { pseudo?: string; first_name?: string };
+          const typed = row as {
+            pseudo?: string;
+            first_name?: string;
+            normalized_pseudo?: string;
+          };
+          if (
+            typeof typed.normalized_pseudo === "string" &&
+            (typed.normalized_pseudo.startsWith("passkey:") ||
+              typed.normalized_pseudo.startsWith("sys:"))
+          ) {
+            continue;
+          }
           if (typeof typed.pseudo === "string") {
             out.push(typed.pseudo);
           }
@@ -102,7 +115,10 @@ async function listVerifiedPseudos(): Promise<string[]> {
 
 async function findAccountByNormalizedPseudo(
   normalizedPseudo: string,
-): Promise<StoredClubAccountRecord | null> {
+): Promise<{
+  record: StoredClubAccountRecord | null;
+  dbError: string | null;
+}> {
   if (isSupabaseConfigured()) {
     try {
       const adminClient = createSupabaseAdminClient();
@@ -114,7 +130,18 @@ async function findAccountByNormalizedPseudo(
         .eq("normalized_pseudo", normalizedPseudo)
         .maybeSingle();
 
-      if (error === null && data !== null) {
+      if (error !== null) {
+        console.error(
+          "[club-account] Erreur lecture Supabase club_accounts:",
+          error.message,
+        );
+        return {
+          record: memoryClubAccounts.get(normalizedPseudo) ?? null,
+          dbError: error.message,
+        };
+      }
+
+      if (data !== null) {
         const row = data as {
           id: string;
           pseudo: string;
@@ -125,25 +152,41 @@ async function findAccountByNormalizedPseudo(
           created_at: string;
         };
         return {
-          id: row.id,
-          pseudo: row.pseudo,
-          normalizedPseudo: row.normalized_pseudo,
-          firstName: row.first_name,
-          passwordHash: row.password_hash,
-          schoolYear: row.school_year,
-          createdAt: row.created_at,
+          record: {
+            id: row.id,
+            pseudo: row.pseudo,
+            normalizedPseudo: row.normalized_pseudo,
+            firstName: row.first_name,
+            passwordHash: row.password_hash,
+            schoolYear: row.school_year,
+            createdAt: row.created_at,
+          },
+          dbError: null,
         };
       }
-    } catch {
-      // Repli memoire
+
+      return { record: null, dbError: null };
+    } catch (err) {
+      let msg = "Erreur reseau Supabase";
+      if (err instanceof Error) {
+        msg = err.message;
+      }
+      console.error("[club-account] Exception lecture Supabase:", msg);
+      return {
+        record: memoryClubAccounts.get(normalizedPseudo) ?? null,
+        dbError: msg,
+      };
     }
   }
-  return memoryClubAccounts.get(normalizedPseudo) ?? null;
+  return {
+    record: memoryClubAccounts.get(normalizedPseudo) ?? null,
+    dbError: null,
+  };
 }
 
 async function saveNewAccount(
   record: StoredClubAccountRecord,
-): Promise<void> {
+): Promise<{ persistedToSupabase: boolean; dbError: string | null }> {
   if (isSupabaseConfigured()) {
     try {
       const adminClient = createSupabaseAdminClient();
@@ -157,13 +200,25 @@ async function saveNewAccount(
         created_at: record.createdAt,
       });
       if (error === null) {
-        return;
+        memoryClubAccounts.set(record.normalizedPseudo, record);
+        return { persistedToSupabase: true, dbError: null };
       }
-    } catch {
-      // Repli memoire
+      console.error(
+        "[club-account] Erreur insertion Supabase club_accounts:",
+        error.message,
+      );
+      return { persistedToSupabase: false, dbError: error.message };
+    } catch (err) {
+      let msg = "Erreur reseau Supabase";
+      if (err instanceof Error) {
+        msg = err.message;
+      }
+      console.error("[club-account] Exception insertion Supabase:", msg);
+      return { persistedToSupabase: false, dbError: msg };
     }
   }
   memoryClubAccounts.set(record.normalizedPseudo, record);
+  return { persistedToSupabase: false, dbError: null };
 }
 
 export async function GET(): Promise<NextResponse> {
@@ -240,8 +295,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     if (data.mode === "register") {
-      const existing = await findAccountByNormalizedPseudo(normPseudo);
-      if (existing !== null) {
+      const lookup = await findAccountByNormalizedPseudo(normPseudo);
+      if (lookup.dbError !== null) {
+        return NextResponse.json(
+          {
+            error:
+              "Base de données temporairement inaccessible. Vérifiez la configuration Supabase (table club_accounts).",
+          },
+          { status: 503 },
+        );
+      }
+      if (lookup.record !== null) {
         return NextResponse.json(
           {
             error:
@@ -271,7 +335,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         createdAt: new Date().toISOString(),
       };
 
-      await saveNewAccount(newRecord);
+      const saveResult = await saveNewAccount(newRecord);
+      if (saveResult.dbError !== null) {
+        return NextResponse.json(
+          {
+            error:
+              "Impossible d'enregistrer le compte en base Supabase. Vérifiez la migration 0003 et la clé serveur.",
+          },
+          { status: 503 },
+        );
+      }
+
       await setClubAccountSessionCookie({
         accountId: newRecord.id,
         pseudo: newRecord.pseudo,
@@ -282,6 +356,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json(
         {
           authenticated: true,
+          persistedToSupabase: saveResult.persistedToSupabase,
           account: {
             id: newRecord.id,
             pseudo: newRecord.pseudo,
@@ -295,7 +370,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     // Mode login
-    const existing = await findAccountByNormalizedPseudo(normPseudo);
+    const lookup = await findAccountByNormalizedPseudo(normPseudo);
+    if (lookup.dbError !== null) {
+      return NextResponse.json(
+        {
+          error:
+            "Base de données temporairement inaccessible. Vérifiez la configuration Supabase.",
+        },
+        { status: 503 },
+      );
+    }
+    const existing = lookup.record;
     if (existing === null) {
       return NextResponse.json(
         { error: "Pseudo ou mot de passe incorrect." },
