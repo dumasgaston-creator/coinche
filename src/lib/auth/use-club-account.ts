@@ -1,6 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import {
+  CASUAL_LOCAL_EVENT,
+  CASUAL_STORE_KEY,
+  PLAYER_DIRECTORY_STORE_KEY,
+} from "@/lib/casual/casual-store";
 
 export interface ClubAccountProfile {
   id: string;
@@ -13,6 +18,11 @@ interface ClubAccountApiPayload {
   authenticated?: boolean;
   account?: ClubAccountProfile | null;
   verifiedPseudos?: string[];
+  renamedSeason?: {
+    directory?: unknown[];
+    games?: unknown[];
+    resetAt?: string;
+  } | null;
   error?: string;
 }
 
@@ -30,6 +40,10 @@ export function useClubAccount(): {
   login: (params: {
     pseudo: string;
     password: string;
+  }) => Promise<{ ok: boolean; error: string | null }>;
+  updateProfile: (params: {
+    pseudo: string;
+    firstName: string;
   }) => Promise<{ ok: boolean; error: string | null }>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -138,6 +152,64 @@ export function useClubAccount(): {
     [],
   );
 
+  const updateProfile = useCallback(
+    async (params: { pseudo: string; firstName: string }) => {
+      try {
+        const res = await fetch("/api/auth/club-account", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            pseudo: params.pseudo,
+            firstName: params.firstName,
+          }),
+        });
+        const data = (await res.json().catch(() => null)) as
+          | ClubAccountApiPayload
+          | null;
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: data?.error ?? "Modification impossible.",
+          };
+        }
+        setAccount(data?.account ?? null);
+        if (Array.isArray(data?.verifiedPseudos)) {
+          setVerifiedPseudos(data.verifiedPseudos);
+        }
+        if (
+          typeof window !== "undefined" &&
+          data?.renamedSeason !== undefined &&
+          data?.renamedSeason !== null
+        ) {
+          if (typeof data.renamedSeason.resetAt === "string") {
+            window.localStorage.setItem(
+              "coincheirb-season-reset-at",
+              data.renamedSeason.resetAt,
+            );
+          }
+          if (Array.isArray(data.renamedSeason.directory)) {
+            window.localStorage.setItem(
+              PLAYER_DIRECTORY_STORE_KEY,
+              JSON.stringify(data.renamedSeason.directory),
+            );
+          }
+          if (Array.isArray(data.renamedSeason.games)) {
+            window.localStorage.setItem(
+              CASUAL_STORE_KEY,
+              JSON.stringify(data.renamedSeason.games),
+            );
+          }
+          window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
+        }
+        window.dispatchEvent(new CustomEvent(CLUB_ACCOUNT_EVENT));
+        return { ok: true, error: null };
+      } catch {
+        return { ok: false, error: "Erreur réseau lors de la modification." };
+      }
+    },
+    [],
+  );
+
   const logout = useCallback(async () => {
     try {
       await fetch("/api/auth/club-account", { method: "DELETE" });
@@ -154,6 +226,7 @@ export function useClubAccount(): {
     loading,
     register,
     login,
+    updateProfile,
     logout,
     refresh,
   };

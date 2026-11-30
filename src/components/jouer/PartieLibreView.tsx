@@ -1197,7 +1197,12 @@ export function PartieLibreView() {
                     }}
                   >
                     <TrophyIcon size={15} />
-                    <span>Partie terminée et comptabilisée au Classement !</span>
+                    <span>
+                      {Math.max(activeGame.scoreA, activeGame.scoreB) >= 1000 &&
+                        "Partie terminée (≥ 1000 pts) : victoire/défaite et goal-average comptés !"}
+                      {Math.max(activeGame.scoreA, activeGame.scoreB) < 1000 &&
+                        "Partie terminée (< 1000 pts) : seul le goal-average (+/-) est compté."}
+                    </span>
                   </span>
 
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>

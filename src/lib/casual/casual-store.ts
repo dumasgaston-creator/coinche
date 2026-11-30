@@ -967,6 +967,10 @@ export function computeCombinedAnnualLeaderboard(
     }
 
     const repeatIndex = params.sameQuartetGameNumber ?? 1;
+    // Regle BAR : une partie au BAR ne compte gagnant/perdant et points de classement
+    // que si au moins une equipe atteint 1000 points. En dessous de 1000 pts, seul le goal-average est compte.
+    const countsWinLoss =
+      params.isTournament || Math.max(params.scoreA, params.scoreB) >= 1000;
 
     const sides: Array<{
       players: [string, string];
@@ -1000,9 +1004,14 @@ export function computeCombinedAnnualLeaderboard(
           continue;
         }
         const acc = ensurePlayer(playerName);
-        acc.gamesPlayed += 1;
         acc.pointsScored += side.scored;
         acc.pointsConceded += side.conceded;
+
+        if (!countsWinLoss) {
+          continue;
+        }
+
+        acc.gamesPlayed += 1;
 
         if (params.isTournament) {
           acc.tournamentGames += 1;
@@ -1099,21 +1108,28 @@ export function computeCombinedAnnualLeaderboard(
   const quartetDayCounter = new Map<string, number>();
   const orderedCasual = [...casualGames].reverse();
   for (const game of orderedCasual) {
-    if (game.status !== "completed" || game.winnerSide === null) {
+    if (game.status !== "completed") {
       continue;
     }
-    const dayKey = (game.createdAt ?? "").slice(0, 10);
-    const sortedPlayers = [
-      normalizeComparisonKey(game.teamA[0]),
-      normalizeComparisonKey(game.teamA[1]),
-      normalizeComparisonKey(game.teamB[0]),
-      normalizeComparisonKey(game.teamB[1]),
-    ]
-      .sort()
-      .join("::");
-    const quartetKey = `${dayKey}::${sortedPlayers}`;
-    const nextQuartetCount = (quartetDayCounter.get(quartetKey) ?? 0) + 1;
-    quartetDayCounter.set(quartetKey, nextQuartetCount);
+    const reachesOfficialThreshold = Math.max(game.scoreA, game.scoreB) >= 1000;
+    if (reachesOfficialThreshold && game.winnerSide === null) {
+      continue;
+    }
+    let nextQuartetCount = 1;
+    if (reachesOfficialThreshold) {
+      const dayKey = (game.createdAt ?? "").slice(0, 10);
+      const sortedPlayers = [
+        normalizeComparisonKey(game.teamA[0]),
+        normalizeComparisonKey(game.teamA[1]),
+        normalizeComparisonKey(game.teamB[0]),
+        normalizeComparisonKey(game.teamB[1]),
+      ]
+        .sort()
+        .join("::");
+      const quartetKey = `${dayKey}::${sortedPlayers}`;
+      nextQuartetCount = (quartetDayCounter.get(quartetKey) ?? 0) + 1;
+      quartetDayCounter.set(quartetKey, nextQuartetCount);
+    }
 
     let capots = 0;
     let generales = 0;
@@ -1127,12 +1143,16 @@ export function computeCombinedAnnualLeaderboard(
         coinches += 1;
       }
     }
+    let resolvedWinnerSide: "team_a" | "team_b" = "team_a";
+    if (game.winnerSide === "team_b") {
+      resolvedWinnerSide = "team_b";
+    }
     recordOutcome({
       sideA: game.teamA,
       sideB: game.teamB,
       scoreA: game.scoreA,
       scoreB: game.scoreB,
-      winnerSide: game.winnerSide,
+      winnerSide: resolvedWinnerSide,
       isTournament: false,
       isKnockout: false,
       isFinal: false,
@@ -1460,6 +1480,8 @@ export function computeEnseirbTeamLeaderboard(
   }) => {
     const accA = ensureTeam(params.pairA[0], params.pairA[1], params.nickA);
     const accB = ensureTeam(params.pairB[0], params.pairB[1], params.nickB);
+    const countsWinLoss =
+      params.isTournament || Math.max(params.scoreA, params.scoreB) >= 1000;
 
     const applySide = (
       acc: InternalTeamAcc | null,
@@ -1474,9 +1496,14 @@ export function computeEnseirbTeamLeaderboard(
         return;
       }
       const diff = scored - conceded;
-      acc.matchesPlayed += 1;
       acc.pointsScored += scored;
       acc.pointsConceded += conceded;
+
+      if (!countsWinLoss) {
+        return;
+      }
+
+      acc.matchesPlayed += 1;
       acc.capotsCount += capots;
       acc.generalesCount += generales;
       acc.coinchesCount += coinches;
@@ -1544,7 +1571,11 @@ export function computeEnseirbTeamLeaderboard(
   // 2. Parties libres au BAR
   const orderedCasual = [...casualGames].reverse();
   for (const game of orderedCasual) {
-    if (game.status !== "completed" || game.winnerSide === null) {
+    if (game.status !== "completed") {
+      continue;
+    }
+    const reachesOfficialThreshold = Math.max(game.scoreA, game.scoreB) >= 1000;
+    if (reachesOfficialThreshold && game.winnerSide === null) {
       continue;
     }
     let capotsA = 0;
@@ -1577,6 +1608,10 @@ export function computeEnseirbTeamLeaderboard(
       }
     }
 
+    let resolvedWinnerSide: "team_a" | "team_b" = "team_a";
+    if (game.winnerSide === "team_b") {
+      resolvedWinnerSide = "team_b";
+    }
     recordTeamMatch({
       pairA: game.teamA,
       pairB: game.teamB,
@@ -1584,7 +1619,7 @@ export function computeEnseirbTeamLeaderboard(
       nickB: null,
       scoreA: game.scoreA,
       scoreB: game.scoreB,
-      winnerSide: game.winnerSide,
+      winnerSide: resolvedWinnerSide,
       isTournament: false,
       isKnockout: false,
       isFinal: false,

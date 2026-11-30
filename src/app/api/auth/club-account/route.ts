@@ -18,11 +18,13 @@ import {
   sanitizePlainName,
 } from "@/lib/security/sanitize";
 import {
+  deleteClubAccountByIdResilient,
   findClubAccountResilient,
   loadAllClubAccountsResilient,
   upsertClubAccountResilient,
   type StoredClubAccountRecord,
 } from "@/lib/supabase/vault-fallback";
+import { savePersistedSeasonState } from "@/lib/casual/season-persistence";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +41,11 @@ const clubAuthSchema = z.discriminatedUnion("mode", [
     password: z.string().min(6).max(100),
   }),
 ]);
+
+const updateProfileSchema = z.object({
+  pseudo: z.string().trim().min(2).max(40),
+  firstName: z.string().trim().min(2).max(40),
+});
 
 async function listVerifiedPseudos(): Promise<string[]> {
   const allAccounts = await loadAllClubAccountsResilient();
@@ -272,6 +279,242 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           schoolYear: existing.schoolYear,
         },
         verifiedPseudos: await listVerifiedPseudos(),
+      },
+      { status: 200 },
+    );
+  } catch (error) {
+    return buildSafeErrorResponse(error);
+  }
+}
+
+export async function PATCH(request: NextRequest): Promise<NextResponse> {
+  try {
+    assertTrustedMutationOrigin(request);
+
+    const rateDecision = await checkServerRateLimit({
+      bucketKey: getHashedRequestClientKey(request, "club-account-rename"),
+      maxAttempts: 12,
+      windowSeconds: 300,
+      blockSeconds: 600,
+    });
+    if (!rateDecision.allowed) {
+      return NextResponse.json(
+        { error: "Trop de modifications récentes. Patientez quelques minutes." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rateDecision.retryAfterSeconds) },
+        },
+      );
+    }
+
+    const session = await getClubAccountFromCookie();
+    if (session === null) {
+      return NextResponse.json(
+        { error: "Connectez-vous pour modifier votre nom." },
+        { status: 401 },
+      );
+    }
+
+    const rawBody: unknown = await request.json();
+    const parsed = updateProfileSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Pseudo et prénom requis (2 à 40 caractères)." },
+        { status: 400 },
+      );
+    }
+
+    const cleanPseudo = sanitizePlainName(parsed.data.pseudo).slice(0, 40);
+    const normPseudo = normalizeComparisonKey(cleanPseudo);
+    const cleanFirst = sanitizePlainName(parsed.data.firstName).slice(0, 40);
+
+    if (
+      normPseudo.length < 2 ||
+      cleanFirst.length < 2 ||
+      normPseudo.startsWith("passkey:") ||
+      normPseudo.startsWith("sys:")
+    ) {
+      return NextResponse.json(
+        { error: "Pseudo ou prénom invalide." },
+        { status: 400 },
+      );
+    }
+
+    const oldNormPseudo = normalizeComparisonKey(session.pseudo);
+    let existing = await findClubAccountResilient(oldNormPseudo);
+    if (existing === null) {
+      const allAccounts = await loadAllClubAccountsResilient();
+      for (const acc of allAccounts) {
+        if (acc.id === session.accountId) {
+          existing = acc;
+          break;
+        }
+      }
+    }
+
+    if (existing === null) {
+      return NextResponse.json(
+        { error: "Compte introuvable. Reconnectez-vous puis réessayez." },
+        { status: 404 },
+      );
+    }
+
+    const pseudoKeyChanged = normPseudo !== existing.normalizedPseudo;
+    const pseudoDisplayChanged = cleanPseudo !== existing.pseudo;
+
+    if (pseudoKeyChanged) {
+      const conflict = await findClubAccountResilient(normPseudo);
+      if (conflict !== null && conflict.id !== existing.id) {
+        return NextResponse.json(
+          { error: "Ce pseudo est déjà pris par un autre joueur." },
+          { status: 409 },
+        );
+      }
+    }
+
+    const updatedRecord: StoredClubAccountRecord = {
+      ...existing,
+      pseudo: cleanPseudo,
+      normalizedPseudo: normPseudo,
+      firstName: cleanFirst,
+    };
+
+    if (pseudoKeyChanged) {
+      await deleteClubAccountByIdResilient(existing.id);
+    }
+    const saveResult = await upsertClubAccountResilient(updatedRecord);
+
+    let renamedSeason: {
+      directory: unknown[];
+      games: unknown[];
+      resetAt: string | undefined;
+    } | null = null;
+
+    if (pseudoKeyChanged || pseudoDisplayChanged) {
+      const sourceKey = existing.normalizedPseudo;
+      const seasonSnapshot = await savePersistedSeasonState(
+        ({ directory, games, adjustments, playerWarnings, markAdminPurge }) => {
+          const replaceIfMatch = (name: string): string => {
+            if (normalizeComparisonKey(name) === sourceKey) {
+              return cleanPseudo;
+            }
+            return name;
+          };
+
+          for (const [gameId, g] of games.entries()) {
+            const nextA0 = replaceIfMatch(g.teamA[0]);
+            const nextA1 = replaceIfMatch(g.teamA[1]);
+            const nextB0 = replaceIfMatch(g.teamB[0]);
+            const nextB1 = replaceIfMatch(g.teamB[1]);
+            let nextCreator = g.createdByPseudo;
+            if (
+              typeof nextCreator === "string" &&
+              normalizeComparisonKey(nextCreator) === sourceKey
+            ) {
+              nextCreator = cleanPseudo;
+            }
+            if (
+              nextA0 !== g.teamA[0] ||
+              nextA1 !== g.teamA[1] ||
+              nextB0 !== g.teamB[0] ||
+              nextB1 !== g.teamB[1] ||
+              nextCreator !== g.createdByPseudo
+            ) {
+              games.set(gameId, {
+                ...g,
+                teamA: [nextA0, nextA1],
+                teamB: [nextB0, nextB1],
+                createdByPseudo: nextCreator,
+              });
+            }
+          }
+
+          const oldDirEntry = directory.get(sourceKey);
+          if (oldDirEntry !== undefined) {
+            if (pseudoKeyChanged) {
+              directory.delete(sourceKey);
+            }
+            const existingTargetDir = directory.get(normPseudo);
+            if (existingTargetDir !== undefined) {
+              directory.set(normPseudo, {
+                ...existingTargetDir,
+                name: cleanPseudo,
+                normalizedKey: normPseudo,
+              });
+            } else {
+              directory.set(normPseudo, {
+                ...oldDirEntry,
+                name: cleanPseudo,
+                normalizedKey: normPseudo,
+              });
+            }
+          }
+
+          const oldAdj = adjustments.get(sourceKey);
+          if (oldAdj !== undefined) {
+            if (pseudoKeyChanged) {
+              adjustments.delete(sourceKey);
+            }
+            const existingTargetAdj = adjustments.get(normPseudo);
+            if (existingTargetAdj !== undefined && pseudoKeyChanged) {
+              adjustments.set(normPseudo, {
+                ...existingTargetAdj,
+                displayName: cleanPseudo,
+                bonusPoints: existingTargetAdj.bonusPoints + oldAdj.bonusPoints,
+                bonusWins: existingTargetAdj.bonusWins + oldAdj.bonusWins,
+                bonusLosses: existingTargetAdj.bonusLosses + oldAdj.bonusLosses,
+                updatedAt: new Date().toISOString(),
+              });
+            } else {
+              adjustments.set(normPseudo, {
+                ...oldAdj,
+                playerKey: normPseudo,
+                displayName: cleanPseudo,
+                updatedAt: new Date().toISOString(),
+              });
+            }
+          }
+
+          for (const [warnId, warn] of playerWarnings.entries()) {
+            if (warn.targetPlayerKey === sourceKey) {
+              playerWarnings.set(warnId, {
+                ...warn,
+                targetPlayerKey: normPseudo,
+                targetDisplayName: cleanPseudo,
+              });
+            }
+          }
+
+          markAdminPurge();
+        },
+      );
+
+      renamedSeason = {
+        directory: seasonSnapshot.directory,
+        games: seasonSnapshot.games,
+        resetAt: seasonSnapshot.resetAt,
+      };
+    }
+
+    await setClubAccountSessionCookie({
+      accountId: updatedRecord.id,
+      pseudo: updatedRecord.pseudo,
+      firstName: updatedRecord.firstName,
+      schoolYear: updatedRecord.schoolYear,
+    });
+
+    return NextResponse.json(
+      {
+        authenticated: true,
+        persistedToSupabase: saveResult.persistedToSupabase,
+        account: {
+          id: updatedRecord.id,
+          pseudo: updatedRecord.pseudo,
+          firstName: updatedRecord.firstName,
+          schoolYear: updatedRecord.schoolYear,
+        },
+        verifiedPseudos: await listVerifiedPseudos(),
+        renamedSeason,
       },
       { status: 200 },
     );

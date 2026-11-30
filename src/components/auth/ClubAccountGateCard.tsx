@@ -20,13 +20,17 @@ interface ClubAccountGateCardProps {
  * Module d'inscription / connexion rapide (`pseudo + mot de passe` scrypt + Face ID / Touch ID WebAuthn).
  */
 export function ClubAccountGateCard(props: ClubAccountGateCardProps) {
-  const { account, loading, register, login, logout, refresh } =
+  const { account, loading, register, login, updateProfile, logout, refresh } =
     useClubAccount();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [pseudo, setPseudo] = useState<string>("");
   const [firstName, setFirstName] = useState<string>("");
   const [password, setPassword] = useState<string>("");
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [editingProfile, setEditingProfile] = useState<boolean>(false);
+  const [editPseudo, setEditPseudo] = useState<string>("");
+  const [editFirstName, setEditFirstName] = useState<string>("");
+  const [savingProfile, setSavingProfile] = useState<boolean>(false);
   const [faceIdSupported, setFaceIdSupported] = useState<boolean>(false);
   const [faceIdSaved, setFaceIdSaved] = useState<boolean>(false);
   const [faceIdBusy, setFaceIdBusy] = useState<boolean>(false);
@@ -36,7 +40,35 @@ export function ClubAccountGateCard(props: ClubAccountGateCardProps) {
   useEffect(() => {
     setFaceIdSupported(isWebAuthnFaceIdSupported());
     setFaceIdSaved(hasSavedPasskeyOnDevice("player"));
+    if (account !== null) {
+      setEditPseudo(account.pseudo);
+      setEditFirstName(account.firstName);
+    }
   }, [account]);
+
+  async function handleSaveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setErrorMsg(null);
+    setOkMsg(null);
+    const nextPseudo = editPseudo.trim();
+    const nextFirstName = editFirstName.trim();
+    if (nextPseudo.length < 2 || nextFirstName.length < 2) {
+      setErrorMsg("Pseudo et prénom requis (min. 2 caractères).");
+      return;
+    }
+    setSavingProfile(true);
+    const res = await updateProfile({
+      pseudo: nextPseudo,
+      firstName: nextFirstName,
+    });
+    setSavingProfile(false);
+    if (!res.ok) {
+      setErrorMsg(res.error);
+      return;
+    }
+    setEditingProfile(false);
+    setOkMsg("Nom et pseudo mis à jour ! Tes parties et points sont conservés.");
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -153,6 +185,20 @@ export function ClubAccountGateCard(props: ClubAccountGateCardProps) {
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              onClick={() => {
+                setEditPseudo(account.pseudo);
+                setEditFirstName(account.firstName);
+                setErrorMsg(null);
+                setOkMsg(null);
+                setEditingProfile((prev) => !prev);
+              }}
+            >
+              {editingProfile && "Fermer"}
+              {!editingProfile && "Modifier mon nom"}
+            </button>
             {faceIdSupported && (
               <button
                 type="button"
@@ -177,6 +223,90 @@ export function ClubAccountGateCard(props: ClubAccountGateCardProps) {
             </button>
           </div>
         </div>
+
+        {editingProfile && (
+          <form
+            onSubmit={(e) => {
+              void handleSaveProfile(e);
+            }}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "8px",
+              padding: "10px",
+              borderRadius: "10px",
+              backgroundColor: "var(--bg-surface)",
+              border: "1px solid var(--border-strong)",
+            }}
+            noValidate
+          >
+            <span
+              style={{
+                fontSize: "12px",
+                color: "var(--ink-secondary)",
+                fontWeight: 600,
+              }}
+            >
+              Modifier ton pseudo (unique) ou ton prénom. Tes anciennes parties
+              et tes points au classement seront automatiquement transférés.
+            </span>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+                gap: "8px",
+              }}
+            >
+              <label style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--ink-muted)" }}>
+                  Pseudo (affiché au classement)
+                </span>
+                <input
+                  type="text"
+                  className="field-input"
+                  value={editPseudo}
+                  maxLength={40}
+                  onChange={(e) => setEditPseudo(e.target.value)}
+                  required
+                />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--ink-muted)" }}>
+                  Prénom
+                </span>
+                <input
+                  type="text"
+                  className="field-input"
+                  value={editFirstName}
+                  maxLength={40}
+                  onChange={(e) => setEditFirstName(e.target.value)}
+                  required
+                />
+              </label>
+            </div>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <button
+                type="submit"
+                className="btn btn-sm btn-primary"
+                disabled={savingProfile}
+              >
+                {savingProfile && "Enregistrement..."}
+                {!savingProfile && "Enregistrer"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                disabled={savingProfile}
+                onClick={() => {
+                  setEditingProfile(false);
+                  setErrorMsg(null);
+                }}
+              >
+                Annuler
+              </button>
+            </div>
+          </form>
+        )}
 
         {okMsg !== null && (
           <div className="banner banner-pass" role="status">
