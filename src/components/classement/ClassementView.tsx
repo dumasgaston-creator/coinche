@@ -1077,27 +1077,34 @@ export function ClassementView() {
                         2. En Partie Libre au BAR (Anti-Triche)
                       </strong>
                       <div>
-                        • <strong>Seuil 1000 pts obligatoire</strong> : en partie au BAR, les victoires/défaites et points de classement ne comptent que si la partie atteint au moins{" "}
-                        <strong className="tabular-nums">1000 pts</strong>. En dessous de 1000 pts, seul le{" "}
-                        <strong>goal-average (+/-)</strong> est compté.
+                        • <strong>&lt; 500 pts (partie coupée / express)</strong> :{" "}
+                        <strong>goal-average (+/-) seul</strong>, pas de victoire/défaite ni de points au classement.
                       </div>
                       <div>
-                        • <strong>Victoire au BAR (≥ 1000 pts)</strong> :{" "}
+                        • <strong>500 à 999 pts (partie courte)</strong> : demi-enjeu —{" "}
+                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>
+                          +12 à +18 pts
+                        </strong>{" "}
+                        en victoire,{" "}
+                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>
+                          -8 à -13 pts
+                        </strong>{" "}
+                        en défaite.
+                      </div>
+                      <div>
+                        • <strong>≥ 1000 pts (partie complète)</strong> : plein enjeu —{" "}
                         <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>
                           +25 à +35 pts max
                         </strong>{" "}
-                        (+25 pts de base + jusqu&apos;à +10 pts selon l&apos;écart, plafonné contre les scores gonflés).
-                      </div>
-                      <div>
-                        • <strong>Défaite au BAR (≥ 1000 pts)</strong> :{" "}
+                        en victoire,{" "}
                         <strong className="tabular-nums" style={{ color: "#C8342B" }}>
                           -15 à -25 pts
                         </strong>{" "}
-                        (chaque défaite fait perdre des points).
+                        en défaite.
                       </div>
                       <div>
-                        • <strong>Anti-Alliance</strong> : au-delà de 2 parties (≥ 1000 pts) le même jour entre les 4 mêmes joueurs, la 3e est divisée par 2 (+12 pts) et la 4e+ rapporte{" "}
-                        <strong>0 pt</strong> (défaite : -25 pts).
+                        • <strong>Anti-Alliance</strong> : au-delà de 2 parties (≥ 500 pts) le même jour entre les 4 mêmes joueurs, la 3e est divisée par 2 et la 4e+ rapporte{" "}
+                        <strong>0 pt</strong> en victoire (défaite toujours pénalisée).
                       </div>
                     </div>
                   </div>
@@ -1832,9 +1839,12 @@ export function ClassementView() {
                   )}
 
                   {matchingGames.map((g, idx) => {
-                    const reachesOfficial = Math.max(g.scoreA, g.scoreB) >= 1000;
-                    const winA = reachesOfficial && g.winnerSide === "team_a";
-                    const winB = reachesOfficial && g.winnerSide === "team_b";
+                    const maxScore = Math.max(g.scoreA, g.scoreB);
+                    const reachesFull = maxScore >= 1000;
+                    const isHalfStake = maxScore >= 500 && maxScore < 1000;
+                    const countsWinLoss = maxScore >= 500;
+                    const winA = countsWinLoss && g.winnerSide === "team_a";
+                    const winB = countsWinLoss && g.winnerSide === "team_b";
                     let borderBottom = "1px solid var(--border-subtle)";
                     if (idx === matchingGames.length - 1) {
                       borderBottom = "none";
@@ -1885,14 +1895,19 @@ export function ClassementView() {
                               ` · par ${g.createdByPseudo}`}
                           </span>
                           <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                            {g.status === "completed" && reachesOfficial && (
+                            {g.status === "completed" && reachesFull && (
                               <span className="badge badge-pass" style={{ fontSize: "10px", padding: "1px 7px" }}>
-                                Terminée (≥ 1000)
+                                Plein enjeu (≥ 1000)
                               </span>
                             )}
-                            {g.status === "completed" && !reachesOfficial && (
+                            {g.status === "completed" && isHalfStake && (
+                              <span className="badge badge-amber" style={{ fontSize: "10px", padding: "1px 7px" }}>
+                                Demi-enjeu (500–999)
+                              </span>
+                            )}
+                            {g.status === "completed" && !countsWinLoss && (
                               <span className="badge badge-neutral" style={{ fontSize: "10px", padding: "1px 7px" }}>
-                                Goal-average seul (&lt; 1000)
+                                Goal-average seul (&lt; 500)
                               </span>
                             )}
                             {g.status === "in_progress" && (

@@ -967,10 +967,13 @@ export function computeCombinedAnnualLeaderboard(
     }
 
     const repeatIndex = params.sameQuartetGameNumber ?? 1;
-    // Regle BAR : une partie au BAR ne compte gagnant/perdant et points de classement
-    // que si au moins une equipe atteint 1000 points. En dessous de 1000 pts, seul le goal-average est compte.
-    const countsWinLoss =
-      params.isTournament || Math.max(params.scoreA, params.scoreB) >= 1000;
+    // Bareme progressif au BAR selon la taille de la partie :
+    // - < 500 pts : goal-average seul (pas de V/D ni points de classement)
+    // - 500 a 999 pts : demi-enjeu (+12 a +18 pts / -8 a -13 pts)
+    // - >= 1000 pts : plein enjeu (+25 a +35 pts / -15 a -25 pts)
+    const maxScore = Math.max(params.scoreA, params.scoreB);
+    const countsWinLoss = params.isTournament || maxScore >= 500;
+    const isShortBarGame = !params.isTournament && maxScore >= 500 && maxScore < 1000;
 
     const sides: Array<{
       players: [string, string];
@@ -1034,13 +1037,16 @@ export function computeCombinedAnnualLeaderboard(
             acc.tournamentPoints += matchWinPts;
           } else {
             // Anti-triche & Anti-alliance au BAR :
-            // - Plafond strict de +35 pts max par partie (impossible de gonfler les scores en mettant 3000 - 0)
+            // - Plafond strict de +35 pts max (>= 1000) ou +18 pts max (500-999)
             // - Decote anti-farming : au-dela de 2 parties avec le meme quatuor le meme jour, gain divise par 2 puis bloque a 0 pt
             const cappedBonus = Math.min(
               10,
               Math.max(0, Math.round(diff / 25)),
             );
             let casualWinPts = 25 + cappedBonus;
+            if (isShortBarGame) {
+              casualWinPts = Math.round(casualWinPts / 2);
+            }
             if (repeatIndex === 3) {
               casualWinPts = Math.round(casualWinPts / 2);
             } else if (repeatIndex >= 4) {
@@ -1053,7 +1059,9 @@ export function computeCombinedAnnualLeaderboard(
           acc.gamesLost += 1;
           acc.currentStreak = 0;
           if (!params.isTournament) {
-            // Perte de points reelle en cas de defaite au BAR (-15 a -25 pts) pour empecher le spam de parties sans risque
+            // Perte de points proportionnelle a la taille de la partie :
+            // - >= 1000 pts : -15 a -25 pts
+            // - 500-999 pts : -8 a -13 pts (demi-enjeu)
             const lossMarginPenalty = Math.min(
               10,
               Math.max(0, Math.round(Math.abs(diff) / 30)),
@@ -1061,6 +1069,9 @@ export function computeCombinedAnnualLeaderboard(
             let lossPenalty = 15 + lossMarginPenalty;
             if (repeatIndex >= 4) {
               lossPenalty = 25;
+            }
+            if (isShortBarGame) {
+              lossPenalty = Math.round(lossPenalty / 2);
             }
             acc.annualPoints -= lossPenalty;
             acc.casualLossPenaltyPoints += lossPenalty;
@@ -1111,12 +1122,12 @@ export function computeCombinedAnnualLeaderboard(
     if (game.status !== "completed") {
       continue;
     }
-    const reachesOfficialThreshold = Math.max(game.scoreA, game.scoreB) >= 1000;
-    if (reachesOfficialThreshold && game.winnerSide === null) {
+    const reachesRankedThreshold = Math.max(game.scoreA, game.scoreB) >= 500;
+    if (reachesRankedThreshold && game.winnerSide === null) {
       continue;
     }
     let nextQuartetCount = 1;
-    if (reachesOfficialThreshold) {
+    if (reachesRankedThreshold) {
       const dayKey = (game.createdAt ?? "").slice(0, 10);
       const sortedPlayers = [
         normalizeComparisonKey(game.teamA[0]),
@@ -1480,8 +1491,9 @@ export function computeEnseirbTeamLeaderboard(
   }) => {
     const accA = ensureTeam(params.pairA[0], params.pairA[1], params.nickA);
     const accB = ensureTeam(params.pairB[0], params.pairB[1], params.nickB);
-    const countsWinLoss =
-      params.isTournament || Math.max(params.scoreA, params.scoreB) >= 1000;
+    const maxScore = Math.max(params.scoreA, params.scoreB);
+    const countsWinLoss = params.isTournament || maxScore >= 500;
+    const isShortBarGame = !params.isTournament && maxScore >= 500 && maxScore < 1000;
 
     const applySide = (
       acc: InternalTeamAcc | null,
@@ -1534,15 +1546,22 @@ export function computeEnseirbTeamLeaderboard(
             10,
             Math.max(0, Math.round(diff / 25)),
           );
-          acc.teamPoints += 25 + cappedBonus;
+          let winPts = 25 + cappedBonus;
+          if (isShortBarGame) {
+            winPts = Math.round(winPts / 2);
+          }
+          acc.teamPoints += winPts;
         }
       } else {
         acc.matchesLost += 1;
         acc.currentWinStreak = 0;
         if (!params.isTournament) {
-          const lossPenalty =
+          let lossPenalty =
             15 +
             Math.min(10, Math.max(0, Math.round(Math.abs(diff) / 30)));
+          if (isShortBarGame) {
+            lossPenalty = Math.round(lossPenalty / 2);
+          }
           acc.teamPoints -= lossPenalty;
         }
       }
@@ -1574,8 +1593,8 @@ export function computeEnseirbTeamLeaderboard(
     if (game.status !== "completed") {
       continue;
     }
-    const reachesOfficialThreshold = Math.max(game.scoreA, game.scoreB) >= 1000;
-    if (reachesOfficialThreshold && game.winnerSide === null) {
+    const reachesRankedThreshold = Math.max(game.scoreA, game.scoreB) >= 500;
+    if (reachesRankedThreshold && game.winnerSide === null) {
       continue;
     }
     let capotsA = 0;

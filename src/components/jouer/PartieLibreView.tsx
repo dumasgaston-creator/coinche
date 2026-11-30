@@ -1199,9 +1199,12 @@ export function PartieLibreView() {
                     <TrophyIcon size={15} />
                     <span>
                       {Math.max(activeGame.scoreA, activeGame.scoreB) >= 1000 &&
-                        "Partie terminée (≥ 1000 pts) : victoire/défaite et goal-average comptés !"}
-                      {Math.max(activeGame.scoreA, activeGame.scoreB) < 1000 &&
-                        "Partie terminée (< 1000 pts) : seul le goal-average (+/-) est compté."}
+                        "Partie complète (≥ 1000 pts) : plein enjeu (+25 à +35 / -15 à -25) !"}
+                      {Math.max(activeGame.scoreA, activeGame.scoreB) >= 500 &&
+                        Math.max(activeGame.scoreA, activeGame.scoreB) < 1000 &&
+                        "Partie courte (500–999 pts) : demi-enjeu (+12 à +18 / -8 à -13) !"}
+                      {Math.max(activeGame.scoreA, activeGame.scoreB) < 500 &&
+                        "Partie express (< 500 pts) : seul le goal-average (+/-) est compté."}
                     </span>
                   </span>
 
