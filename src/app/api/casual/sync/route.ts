@@ -70,6 +70,11 @@ const casualGameSchema = z.object({
   deals: z.array(casualDealSchema).max(60),
   status: z.enum(["in_progress", "completed"]),
   winnerSide: z.enum(["team_a", "team_b"]).nullable(),
+  createdByPseudo: z.string().max(60).nullable().optional(),
+  disputeStatus: z.enum(["open", "resolved"]).nullable().optional(),
+  disputeBy: z.string().max(60).nullable().optional(),
+  disputeReason: z.string().max(300).nullable().optional(),
+  disputeAt: z.string().max(80).nullable().optional(),
 });
 
 const casualSyncActionSchema = z.discriminatedUnion("action", [

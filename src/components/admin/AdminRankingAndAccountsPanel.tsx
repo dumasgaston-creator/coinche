@@ -265,6 +265,10 @@ export function AdminRankingAndAccountsPanel(
     directory,
   );
 
+  const disputedGamesCount = games.filter(
+    (g) => g.disputeStatus === "open",
+  ).length;
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
       {/* SOUS-NAVIGATION INTERNE SUBTILE */}
@@ -307,7 +311,7 @@ export function AdminRankingAndAccountsPanel(
             onClick={() => setSubView("history")}
           >
             <span>
-              Parties ({games.length}) &amp; Archives ({archivedTournaments.length})
+              Parties ({games.length}) &amp; Signalements ({disputedGamesCount})
             </span>
           </button>
 
@@ -779,21 +783,23 @@ export function AdminRankingAndAccountsPanel(
           </section>
 
           <section className="card">
-            <span className="eyebrow">Poids BDD : ~0,4 Ko / partie</span>
+            <span className="eyebrow">
+              Signalements anti-triche ({disputedGamesCount}) · Parties BAR ({games.length})
+            </span>
             <h3 className="section-title" style={{ marginTop: "4px" }}>
-              Historique des parties BAR ({games.length})
+              Parties BAR &amp; Contestations de points
             </h3>
             <p style={{ fontSize: "12.5px", color: "var(--ink-secondary)", margin: "4px 0 10px" }}>
-              Note technique : 2 000 parties sur toute l&apos;année pèsent moins
-              de 1 Mo sur les 500 Mo gratuits de Supabase. Tu peux supprimer
-              toute partie erronée ici.
+              Les parties signalées par un joueur (triche ou perte de points
+              injuste) apparaissent en rouge. Supprime la partie pour rendre
+              automatiquement les points perdus.
             </p>
             <div
               style={{
                 display: "flex",
                 flexDirection: "column",
-                gap: "6px",
-                maxHeight: "360px",
+                gap: "8px",
+                maxHeight: "420px",
                 overflowY: "auto",
               }}
             >
@@ -802,43 +808,116 @@ export function AdminRankingAndAccountsPanel(
                   Aucune partie libre enregistrée pour le moment.
                 </p>
               )}
-              {games.map((g) => (
-                <div
-                  key={g.id}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    padding: "8px 10px",
-                    borderRadius: "6px",
-                    background: "var(--bg-surface-alt)",
-                    border: "1px solid var(--border-subtle)",
-                  }}
-                >
-                  <div style={{ fontSize: "12.5px" }}>
-                    <strong>
-                      {g.teamA[0]} &amp; {g.teamA[1]}
-                    </strong>{" "}
-                    ({g.scoreA}) vs{" "}
-                    <strong>
-                      {g.teamB[0]} &amp; {g.teamB[1]}
-                    </strong>{" "}
-                    ({g.scoreB})
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-ghost-danger"
-                    onClick={() => {
-                      void postManageAction({
-                        action: "delete_casual_game",
-                        gameId: g.id,
-                      });
+              {games.map((g) => {
+                const isDisputed = g.disputeStatus === "open";
+                let cardBorder = "1px solid var(--border-subtle)";
+                let cardBg = "var(--bg-surface-alt)";
+                if (isDisputed) {
+                  cardBorder = "1.5px solid #C8342B";
+                  cardBg = "rgba(200, 52, 43, 0.07)";
+                }
+
+                return (
+                  <div
+                    key={g.id}
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "6px",
+                      padding: "10px 12px",
+                      borderRadius: "8px",
+                      background: cardBg,
+                      border: cardBorder,
                     }}
                   >
-                    Supprimer
-                  </button>
-                </div>
-              ))}
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: "8px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <div style={{ fontSize: "13px" }}>
+                        <strong>
+                          {g.teamA[0]} &amp; {g.teamA[1]}
+                        </strong>{" "}
+                        ({g.scoreA}) vs{" "}
+                        <strong>
+                          {g.teamB[0]} &amp; {g.teamB[1]}
+                        </strong>{" "}
+                        ({g.scoreB})
+                        {g.createdByPseudo !== undefined &&
+                          g.createdByPseudo !== null && (
+                            <span
+                              style={{
+                                marginLeft: "6px",
+                                fontSize: "11.5px",
+                                color: "var(--ink-muted)",
+                              }}
+                            >
+                              · créée par {g.createdByPseudo}
+                            </span>
+                          )}
+                      </div>
+
+                      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                        {isDisputed &&
+                          g.createdByPseudo !== undefined &&
+                          g.createdByPseudo !== null && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-ghost-danger"
+                              onClick={() => {
+                                void postManageAction({
+                                  action: "adjust_player_stats",
+                                  displayName: g.createdByPseudo ?? "Joueur",
+                                  bonusPoints: -100,
+                                  bonusWins: 0,
+                                  bonusLosses: 0,
+                                  note: "Sanction fausse partie (-100 pts)",
+                                });
+                                void postManageAction({
+                                  action: "delete_casual_game",
+                                  gameId: g.id,
+                                });
+                              }}
+                            >
+                              Sanctionner créateur (-100 pts) &amp; Annuler
+                            </button>
+                          )}
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost-danger"
+                          onClick={() => {
+                            void postManageAction({
+                              action: "delete_casual_game",
+                              gameId: g.id,
+                            });
+                          }}
+                        >
+                          {isDisputed && "Annuler partie (Rendre les points)"}
+                          {!isDisputed && "Supprimer"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isDisputed && (
+                      <div
+                        style={{
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          color: "#C8342B",
+                        }}
+                      >
+                        Signalé par {g.disputeBy ?? "un joueur"} : «{" "}
+                        {g.disputeReason ?? "Score contesté"} »
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </section>
         </div>

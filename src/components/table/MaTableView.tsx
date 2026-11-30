@@ -33,6 +33,7 @@ import { evaluateMatchProgress } from "@/lib/tournament/scoring";
 import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
 import { AnnouncementPanel } from "@/components/table/AnnouncementPanel";
 import { ScoreHistoryList } from "@/components/table/ScoreHistoryList";
+import { MemeBoxView } from "@/components/memes/MemeBoxView";
 import { AbandonModal, RefereeModal } from "@/components/table/ActionModals";
 import { ClashRoyaleSoundboardBar } from "@/components/live/ClashRoyaleSoundboardBar";
 import {
@@ -440,6 +441,9 @@ function QuickFreeTableCounter() {
             </div>
           )}
         </section>
+
+        {/* BOITE A MEMES EN BAS DE MA TABLE */}
+        <MemeBoxView />
       </div>
     </div>
   );
@@ -2418,6 +2422,9 @@ export function MaTableView() {
           onClose={() => setAbandonModalOpen(false)}
           onConfirmForfeit={handleConfirmForfeit}
         />
+
+        {/* BOITE A MEMES EN BAS DE MA TABLE */}
+        <MemeBoxView />
       </div>
     </div>
   );

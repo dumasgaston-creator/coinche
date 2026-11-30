@@ -1,25 +1,19 @@
 /* ==========================================================================
-   Coinch'Eirb · Feuille de style Mode Partie Libre (/jouer · Au BAR)
-   Mobile 375 px parfait, zéro débordement horizontal.
+   Coinch'Eirb · Mode Partie Libre (/jouer · Au BAR)
+   Design fluide, epure, angles doux (18px), zero surcharge visuelle.
    ========================================================================== */
 
 .jouer-shell {
   width: 100%;
-  max-width: 720px;
+  max-width: 660px;
   margin: 0 auto;
-  padding: 16px 14px 40px;
+  padding: 16px 14px 48px;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.jouer-hero {
-  background-color: #161210;
-  color: #f7f2e8;
-  border-radius: 14px;
-  border: 1px solid rgba(232, 166, 40, 0.38);
-  border-top: 3px solid #e8a628;
-  padding: 16px;
+.jouer-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -28,13 +22,72 @@
 }
 
 .jouer-title {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: clamp(26px, 7vw, 36px);
-  line-height: 0.96;
+  font-size: clamp(28px, 6.5vw, 38px);
+  line-height: 0.98;
   text-transform: uppercase;
+  color: var(--ink-primary);
+}
+
+.jouer-tabs-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  background-color: var(--bg-surface-alt);
+  border: 1px solid var(--border-subtle);
+}
+
+.jouer-tab-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.jouer-tab-btn[data-active="true"] {
+  background-color: #161210;
   color: #f7f2e8;
+}
+
+.jouer-notif-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background-color: #c8342b;
+  color: #fffdf8;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.jouer-fluid-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .jouer-teams-grid {
@@ -44,45 +97,119 @@
 }
 
 .jouer-side-card {
-  background-color: var(--bg-surface-alt);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
-  padding: 12px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .jouer-side-card[data-side="a"] {
-  border-left: 3px solid var(--accent-amber);
+  border-color: rgba(232, 166, 40, 0.45);
+  background-color: rgba(232, 166, 40, 0.05);
 }
 
 .jouer-side-card[data-side="b"] {
-  border-left: 3px solid var(--accent-terracotta);
+  border-color: var(--border-subtle);
+}
+
+.jouer-input-soft {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--ink-primary);
+  font-size: 14.5px;
+  font-weight: 600;
+  transition: border-color 0.15s ease;
+}
+
+.jouer-input-soft:focus {
+  outline: none;
+  border-color: var(--accent-amber);
 }
 
 .jouer-target-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px;
+  border-radius: 14px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
 }
 
 .jouer-target-btn {
-  min-height: 38px;
-  border-radius: var(--radius-tag);
-  border: 1px solid var(--border-strong);
-  background-color: var(--bg-surface);
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
   color: var(--ink-secondary);
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 14px;
-  text-transform: uppercase;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .jouer-target-btn[data-active="true"] {
   background-color: var(--accent-amber);
-  color: var(--accent-amber-ink);
-  border-color: var(--accent-amber-hover);
+  color: #161210;
+}
+
+.jouer-live-board {
+  background-color: #161210;
+  color: #f7f2e8;
+  border-radius: 22px;
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.jouer-live-scores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.jouer-live-team {
+  padding: 14px;
+  border-radius: 16px;
+  background-color: rgba(255, 253, 248, 0.05);
+  border: 1.5px solid rgba(255, 253, 248, 0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+}
+
+.jouer-live-team[data-leading="true"] {
+  border-color: #e8a628;
+  background-color: rgba(232, 166, 40, 0.12);
+}
+
+.jouer-live-names {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #f7f2e8;
+}
+
+.jouer-live-pts {
+  font-family: var(--font-display);
+  font-size: clamp(38px, 8vw, 52px);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #e8a628;
 }
 
 .jouer-tag-pills {
@@ -93,29 +220,41 @@
 
 .jouer-tag-pill {
   min-height: 32px;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border-strong);
-  background-color: var(--bg-surface);
-  color: var(--ink-secondary);
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(247, 242, 232, 0.2);
+  background-color: rgba(255, 253, 248, 0.05);
+  color: #d5c7b8;
   font-size: 12px;
   font-weight: 700;
+  cursor: pointer;
 }
 
 .jouer-tag-pill[data-active="true"] {
-  background-color: var(--accent-terracotta);
-  color: #ffffff;
-  border-color: var(--accent-terracotta);
+  background-color: #e8a628;
+  color: #161210;
+  border-color: #e8a628;
 }
 
 .jouer-history-card {
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
-  padding: 12px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
+  transition: border-color 0.15s ease;
+}
+
+.jouer-history-card[data-unseen="true"] {
+  border: 1.5px solid #e8a628;
+  background-color: rgba(232, 166, 40, 0.06);
+}
+
+.jouer-history-card[data-disputed="true"] {
+  border: 1.5px solid #c8342b;
+  background-color: rgba(200, 52, 43, 0.05);
 }
 
 .jouer-history-top {
@@ -123,7 +262,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11.5px;
+  flex-wrap: wrap;
+  font-size: 12px;
   color: var(--ink-muted);
 }
 
@@ -131,15 +271,15 @@
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .jouer-history-side {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 17px;
+  font-size: 18px;
   text-transform: uppercase;
-  line-height: 1.08;
+  line-height: 1.1;
 }
 
 .jouer-history-side[data-winner="true"] {
@@ -152,12 +292,12 @@
   font-size: 22px;
   font-variant-numeric: tabular-nums;
   text-align: center;
-  padding: 2px 8px;
-  border-radius: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
   background-color: var(--bg-surface-alt);
 }
 
-@media (min-width: 640px) {
+@media (min-width: 580px) {
   .jouer-teams-grid {
     grid-template-columns: 1fr 1fr;
   }

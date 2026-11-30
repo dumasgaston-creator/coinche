@@ -65,6 +65,11 @@ export interface CasualGameRecord {
   deals: CasualDealRecord[];
   status: "in_progress" | "completed";
   winnerSide: "team_a" | "team_b" | null;
+  createdByPseudo?: string | null;
+  disputeStatus?: "open" | "resolved" | null;
+  disputeBy?: string | null;
+  disputeReason?: string | null;
+  disputeAt?: string | null;
 }
 
 export interface PlayerAnnualStandingLive {
@@ -362,6 +367,7 @@ export function startCasualGame(params: {
   playerB2: string;
   targetScore: number | null;
   locationLabel?: string;
+  createdByPseudo?: string | null;
 }): CasualGameRecord {
   const pA1 = sanitizePlainName(params.playerA1);
   const pA2 = sanitizePlainName(params.playerA2);
@@ -383,6 +389,15 @@ export function startCasualGame(params: {
     throw new Error("Les 4 joueurs autour de la table doivent être distincts.");
   }
 
+  let creator = pA1;
+  if (
+    params.createdByPseudo !== undefined &&
+    params.createdByPseudo !== null &&
+    params.createdByPseudo.trim().length > 0
+  ) {
+    creator = sanitizePlainName(params.createdByPseudo);
+  }
+
   const game: CasualGameRecord = {
     id: `casual-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     createdAt: new Date().toISOString(),
@@ -396,11 +411,49 @@ export function startCasualGame(params: {
     deals: [],
     status: "in_progress",
     winnerSide: null,
+    createdByPseudo: creator,
+    disputeStatus: null,
+    disputeBy: null,
+    disputeReason: null,
+    disputeAt: null,
   };
 
   const current = readCasualGames();
   writeCasualGames([game, ...current]);
+  pushCasualGameToServer(game);
   return game;
+}
+
+export function reportCasualGameDisputeInStore(params: {
+  gameId: string;
+  reportedBy: string;
+  reason: string;
+}): CasualGameRecord[] {
+  const cleanReporter = sanitizePlainName(params.reportedBy) || "Joueur";
+  const cleanReason =
+    sanitizePlainName(params.reason).slice(0, 240) ||
+    "Contestation de score / perte de points injustifiée";
+  const current = readCasualGames();
+  let changedGame: CasualGameRecord | null = null;
+  const updated = current.map((g) => {
+    if (g.id !== params.gameId) {
+      return g;
+    }
+    const nextG: CasualGameRecord = {
+      ...g,
+      disputeStatus: "open",
+      disputeBy: cleanReporter,
+      disputeReason: cleanReason,
+      disputeAt: new Date().toISOString(),
+    };
+    changedGame = nextG;
+    return nextG;
+  });
+  const saved = writeCasualGames(updated);
+  if (changedGame !== null) {
+    pushCasualGameToServer(changedGame);
+  }
+  return saved;
 }
 
 export function applyDealToCasualGame(
