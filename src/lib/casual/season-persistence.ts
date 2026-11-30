@@ -52,6 +52,16 @@ export interface SiteFeedbackIdeaRecord {
   createdAt: string;
 }
 
+export interface PlayerWarningRecord {
+  id: string;
+  targetPlayerKey: string;
+  targetDisplayName: string;
+  kind: "cheat_warning" | "false_report_warning" | "penalty_notice";
+  title: string;
+  message: string;
+  createdAt: string;
+}
+
 export interface PersistedSeasonState {
   directory: SchoolPlayerDirectoryEntry[];
   games: CasualGameRecord[];
@@ -59,6 +69,7 @@ export interface PersistedSeasonState {
   adjustments: AdminPlayerAdjustmentRecord[];
   feedbackIdeas?: SiteFeedbackIdeaRecord[];
   communityMemes?: CommunityMemeItem[];
+  playerWarnings?: PlayerWarningRecord[];
   resetAt?: string;
 }
 
@@ -68,6 +79,7 @@ const serverArchivedTournaments = new Map<string, ArchivedTournamentRecord>();
 const serverAdjustmentsByKey = new Map<string, AdminPlayerAdjustmentRecord>();
 const serverFeedbackIdeasById = new Map<string, SiteFeedbackIdeaRecord>();
 const serverCommunityMemesById = new Map<string, CommunityMemeItem>();
+const serverPlayerWarningsById = new Map<string, PlayerWarningRecord>();
 let serverLastResetAt = "2026-11-30T00:00:00.000Z";
 let hydratedFromSupabase = false;
 
@@ -144,6 +156,14 @@ export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> 
             }
           }
         }
+        serverPlayerWarningsById.clear();
+        if (Array.isArray(raw.playerWarnings)) {
+          for (const warn of raw.playerWarnings) {
+            if (warn && typeof warn.id === "string") {
+              serverPlayerWarningsById.set(warn.id, warn);
+            }
+          }
+        }
         if (typeof raw.resetAt === "string" && raw.resetAt.length > 0) {
           serverLastResetAt = raw.resetAt;
         }
@@ -169,6 +189,9 @@ export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> 
     communityMemes: Array.from(serverCommunityMemesById.values()).sort((a, b) =>
       b.createdAt.localeCompare(a.createdAt),
     ),
+    playerWarnings: Array.from(serverPlayerWarningsById.values()).sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt),
+    ),
     resetAt: serverLastResetAt,
   };
 }
@@ -181,6 +204,7 @@ export async function savePersistedSeasonState(
     adjustments: Map<string, AdminPlayerAdjustmentRecord>;
     feedbackIdeas: Map<string, SiteFeedbackIdeaRecord>;
     communityMemes: Map<string, CommunityMemeItem>;
+    playerWarnings: Map<string, PlayerWarningRecord>;
     markAdminPurge: () => void;
   }) => void,
 ): Promise<PersistedSeasonState> {
@@ -195,6 +219,7 @@ export async function savePersistedSeasonState(
     adjustments: serverAdjustmentsByKey,
     feedbackIdeas: serverFeedbackIdeasById,
     communityMemes: serverCommunityMemesById,
+    playerWarnings: serverPlayerWarningsById,
     markAdminPurge: () => {
       serverLastResetAt = new Date().toISOString();
     },
@@ -213,6 +238,9 @@ export async function savePersistedSeasonState(
       b.createdAt.localeCompare(a.createdAt),
     ),
     communityMemes: Array.from(serverCommunityMemesById.values()).sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt),
+    ),
+    playerWarnings: Array.from(serverPlayerWarningsById.values()).sort((a, b) =>
       b.createdAt.localeCompare(a.createdAt),
     ),
     resetAt: serverLastResetAt,

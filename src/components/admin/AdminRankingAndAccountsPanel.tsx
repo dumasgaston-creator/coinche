@@ -193,6 +193,24 @@ export function AdminRankingAndAccountsPanel(
           JSON.stringify(filteredGames),
         );
         window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
+      } else if (
+        payload.action === "resolve_dispute" ||
+        payload.action === "send_player_warning"
+      ) {
+        const gId = String(payload.gameId ?? payload.resolveGameId ?? "");
+        if (gId.length > 0) {
+          const updatedGames = readCasualGames().map((g) => {
+            if (g.id === gId) {
+              return { ...g, disputeStatus: "resolved" as const };
+            }
+            return g;
+          });
+          window.localStorage.setItem(
+            CASUAL_STORE_KEY,
+            JSON.stringify(updatedGames),
+          );
+          window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
+        }
       } else if (payload.action === "adjust_player_stats") {
         window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
       }
@@ -885,27 +903,87 @@ export function AdminRankingAndAccountsPanel(
                         {isDisputed &&
                           g.createdByPseudo !== undefined &&
                           g.createdByPseudo !== null && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-secondary"
+                                title="Envoyer un pop-up d'avertissement sans perte de points cette fois (prochaine fois -100 pts)"
+                                onClick={() => {
+                                  void postManageAction({
+                                    action: "send_player_warning",
+                                    targetName: g.createdByPseudo ?? "Joueur",
+                                    kind: "cheat_warning",
+                                    resolveGameId: g.id,
+                                  });
+                                }}
+                              >
+                                Avertir créateur (0 pt · prochaine fois -100)
+                              </button>
+
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-ghost-danger"
+                                onClick={() => {
+                                  void postManageAction({
+                                    action: "adjust_player_stats",
+                                    displayName: g.createdByPseudo ?? "Joueur",
+                                    bonusPoints: -100,
+                                    bonusWins: 0,
+                                    bonusLosses: 0,
+                                    note: "Sanction fausse partie (-100 pts)",
+                                  });
+                                  void postManageAction({
+                                    action: "send_player_warning",
+                                    targetName: g.createdByPseudo ?? "Joueur",
+                                    kind: "penalty_notice",
+                                  });
+                                  void postManageAction({
+                                    action: "delete_casual_game",
+                                    gameId: g.id,
+                                  });
+                                }}
+                              >
+                                Sanctionner créateur (-100 pts) &amp; Annuler
+                              </button>
+                            </>
+                          )}
+
+                        {isDisputed &&
+                          g.disputeBy !== undefined &&
+                          g.disputeBy !== null && (
                             <button
                               type="button"
-                              className="btn btn-sm btn-ghost-danger"
+                              className="btn btn-sm btn-secondary"
+                              style={{ borderColor: "#C8342B", color: "#C8342B" }}
+                              title="Envoyer le pop-up ATTENTION au joueur qui a fait un faux signalement et clore le signalement"
                               onClick={() => {
                                 void postManageAction({
-                                  action: "adjust_player_stats",
-                                  displayName: g.createdByPseudo ?? "Joueur",
-                                  bonusPoints: -100,
-                                  bonusWins: 0,
-                                  bonusLosses: 0,
-                                  note: "Sanction fausse partie (-100 pts)",
-                                });
-                                void postManageAction({
-                                  action: "delete_casual_game",
-                                  gameId: g.id,
+                                  action: "send_player_warning",
+                                  targetName: g.disputeBy ?? "Joueur",
+                                  kind: "false_report_warning",
+                                  resolveGameId: g.id,
                                 });
                               }}
                             >
-                              Sanctionner créateur (-100 pts) &amp; Annuler
+                              Faux signalement (Pop-up ATTENTION)
                             </button>
                           )}
+
+                        {isDisputed && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-secondary"
+                            onClick={() => {
+                              void postManageAction({
+                                action: "resolve_dispute",
+                                gameId: g.id,
+                              });
+                            }}
+                          >
+                            Enlever le signalement
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           className="btn btn-sm btn-ghost-danger"

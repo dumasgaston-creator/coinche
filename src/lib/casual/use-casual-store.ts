@@ -47,11 +47,22 @@ export interface PlayerAdjustmentItem {
   updatedAt: string;
 }
 
+export interface PlayerWarningItem {
+  id: string;
+  targetPlayerKey: string;
+  targetDisplayName: string;
+  kind: "cheat_warning" | "false_report_warning" | "penalty_notice";
+  title: string;
+  message: string;
+  createdAt: string;
+}
+
 export function useCasualGamesStore(): {
   games: CasualGameRecord[];
   directory: SchoolPlayerDirectoryEntry[];
   archivedTournaments: ArchivedTournamentItem[];
   adjustments: PlayerAdjustmentItem[];
+  playerWarnings: PlayerWarningItem[];
   hydrated: boolean;
 } {
   const [games, setGames] = useState<CasualGameRecord[]>(() =>
@@ -62,6 +73,7 @@ export function useCasualGamesStore(): {
     ArchivedTournamentItem[]
   >([]);
   const [adjustments, setAdjustments] = useState<PlayerAdjustmentItem[]>([]);
+  const [playerWarnings, setPlayerWarnings] = useState<PlayerWarningItem[]>([]);
   const [hydrated, setHydrated] = useState<boolean>(false);
 
   useEffect(() => {
@@ -80,6 +92,7 @@ export function useCasualGamesStore(): {
             games?: CasualGameRecord[];
             archivedTournaments?: ArchivedTournamentItem[];
             adjustments?: PlayerAdjustmentItem[];
+            playerWarnings?: PlayerWarningItem[];
             resetAt?: string;
           } | null;
           if (payload === null) {
@@ -204,6 +217,9 @@ export function useCasualGamesStore(): {
           if (Array.isArray(payload.adjustments)) {
             setAdjustments(payload.adjustments);
           }
+          if (Array.isArray(payload.playerWarnings)) {
+            setPlayerWarnings(payload.playerWarnings);
+          }
         })
         .catch(() => {});
     }
@@ -261,6 +277,7 @@ export function useCasualGamesStore(): {
     directory,
     archivedTournaments,
     adjustments,
+    playerWarnings,
     hydrated,
   };
 }

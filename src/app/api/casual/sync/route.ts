@@ -118,6 +118,10 @@ const casualSyncActionSchema = z.discriminatedUnion("action", [
       createdAt: z.string().max(60),
     }),
   }),
+  z.object({
+    action: z.literal("ack_warning"),
+    warningId: z.string().min(2).max(120),
+  }),
 ]);
 
 export async function GET(): Promise<NextResponse> {
@@ -426,6 +430,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { ok: true, message: "Meme envoyé ! L'admin est notifié pour validation." },
         { status: 201 },
       );
+    }
+
+    if (parsed.data.action === "ack_warning") {
+      const targetWarnId = parsed.data.warningId;
+      await savePersistedSeasonState(({ playerWarnings }) => {
+        playerWarnings.delete(targetWarnId);
+      });
+      return NextResponse.json({ ok: true }, { status: 200 });
     }
 
     const g = parsed.data.game;

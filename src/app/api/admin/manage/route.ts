@@ -121,6 +121,16 @@ const adminManageActionSchema = z.discriminatedUnion("action", [
     memeId: z.string().min(2).max(120),
   }),
   z.object({
+    action: z.literal("resolve_dispute"),
+    gameId: z.string().min(2).max(120),
+  }),
+  z.object({
+    action: z.literal("send_player_warning"),
+    targetName: z.string().trim().min(1).max(80),
+    kind: z.enum(["cheat_warning", "false_report_warning", "penalty_notice"]),
+    resolveGameId: z.string().max(120).optional(),
+  }),
+  z.object({
     action: z.literal("unblock_all_ips"),
   }),
   z.object({
@@ -395,6 +405,88 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       });
       return NextResponse.json(
         { ok: true, message: "Meme supprimé.", season },
+        { status: 200 },
+      );
+    }
+
+    if (data.action === "resolve_dispute") {
+      const season = await savePersistedSeasonState(
+        ({ games, markAdminPurge }) => {
+          const existing = games.get(data.gameId);
+          if (existing !== undefined) {
+            games.set(data.gameId, {
+              ...existing,
+              disputeStatus: "resolved",
+            });
+            markAdminPurge();
+          }
+        },
+      );
+      return NextResponse.json(
+        { ok: true, message: "Signalement enlevé (partie conservée).", season },
+        { status: 200 },
+      );
+    }
+
+    if (data.action === "send_player_warning") {
+      // Extrait le pseudo s'il y a un format "Prenom (@Pseudo)"
+      let extractedTarget = data.targetName.trim();
+      const atMatch = extractedTarget.match(/@([a-zA-Z0-9._-]+)/);
+      if (atMatch !== null && atMatch[1] !== undefined) {
+        extractedTarget = atMatch[1];
+      }
+      const cleanTarget = sanitizePlainName(extractedTarget);
+      const targetKey = normalizeComparisonKey(cleanTarget);
+
+      let title = "AVERTISSEMENT BUREAU COINCH'EIRB";
+      let message =
+        "Tu ne perds pas de points cette fois-ci, mais la prochaine fois c'est -100 points directement au classement !";
+
+      if (data.kind === "false_report_warning") {
+        title = "ATTENTION · SIGNALEMENT FAUX";
+        message =
+          "Fais attention, ton signalement est faux ! ATTENTION : les faux signalements abusifs seront sanctionnés par une perte de points.";
+      } else if (data.kind === "penalty_notice") {
+        title = "SANCTION APPLIQUÉE (-100 PTS)";
+        message =
+          "Le Bureau Coinch'Eirb t'a retiré 100 points au classement suite à une triche ou fausse partie confirmée.";
+      }
+
+      const warnId = `warn-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const season = await savePersistedSeasonState(
+        ({ games, playerWarnings, markAdminPurge }) => {
+          playerWarnings.set(warnId, {
+            id: warnId,
+            targetPlayerKey: targetKey,
+            targetDisplayName: cleanTarget,
+            kind: data.kind,
+            title,
+            message,
+            createdAt: new Date().toISOString(),
+          });
+
+          if (
+            data.resolveGameId !== undefined &&
+            data.resolveGameId.length > 0
+          ) {
+            const g = games.get(data.resolveGameId);
+            if (g !== undefined) {
+              games.set(data.resolveGameId, {
+                ...g,
+                disputeStatus: "resolved",
+              });
+              markAdminPurge();
+            }
+          }
+        },
+      );
+
+      return NextResponse.json(
+        {
+          ok: true,
+          message: `Pop-up d'avertissement envoyé à « ${cleanTarget} » !`,
+          season,
+        },
         { status: 200 },
       );
     }

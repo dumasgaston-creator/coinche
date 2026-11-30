@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ClubAccountGateCard } from "@/components/auth/ClubAccountGateCard";
 import { InstallAppGuideCard } from "@/components/layout/InstallAppGuideModal";
+import { PlayerWarningModal } from "@/components/layout/PlayerWarningModal";
 import { useClubAccount } from "@/lib/auth/use-club-account";
 import { CheckIcon, LockIcon, UsersIcon, XIcon } from "@/components/icons/Icons";
 
@@ -129,6 +130,8 @@ export function AppHeader() {
           <InstallAppGuideCard onClose={() => setAppGuideOpen(false)} />
         </div>
       )}
+
+      <PlayerWarningModal />
     </header>
   );
 }
