@@ -13,6 +13,8 @@ export const CASUAL_STORE_KEY = "coincheirb-casual-games-v2";
 export const PLAYER_DIRECTORY_STORE_KEY = "coincheirb-player-directory-v1";
 export const CASUAL_BROADCAST_CHANNEL = "coincheirb-casual-sync";
 export const CASUAL_LOCAL_EVENT = "coincheirb-casual-updated";
+export const INITIAL_ELO_RATING = 1000;
+export const PLACEMENT_MIN_GAMES = 3;
 
 export type CasualSpecialTag =
   | "capot"
@@ -74,6 +76,7 @@ export interface CasualGameRecord {
 
 export interface PlayerAnnualStandingLive {
   rank: number;
+  isPlaced: boolean;
   playerKey: string;
   displayName: string;
   department: EnseirbDepartment;
@@ -104,6 +107,7 @@ export interface PlayerAnnualStandingLive {
 
 export interface TeamAnnualStandingLive {
   rank: number;
+  isPlaced: boolean;
   teamKey: string;
   player1Name: string;
   player2Name: string;
@@ -808,7 +812,102 @@ interface InternalPlayerAcc {
 }
 
 /**
- * Calcule le classement general INDIVIDUEL annuel combine (Parties Libres au BAR + Tournois Officiels + Annuaire ENSEIRB).
+ * Probabilite de victoire attendue selon la formule Elo standard (base 400).
+ */
+function computeExpectedEloScore(
+  ratingSelf: number,
+  ratingOpponent: number,
+): number {
+  return 1 / (1 + Math.pow(10, (ratingOpponent - ratingSelf) / 400));
+}
+
+/**
+ * Calcule les variations Elo 2v2 d'un match :
+ * - BAR < 500 pts : goal-average seul (0 Elo, pas de V/D)
+ * - BAR 500 a 999 pts : demi-Elo (K = 16)
+ * - BAR >= 1000 pts : plein Elo (K = 32)
+ * - Tournoi officiel : compte double (K = 64, Finale K = 80)
+ * - Leger bonus d'ecart : jusqu'a +20 % max (plafonne anti-triche)
+ * - Anti-alliance BAR : 3e match meme quatuor le meme jour = gain / 2, 4e+ = 0 gain.
+ */
+function computeEloMatchDeltas(params: {
+  teamAElo: number;
+  teamBElo: number;
+  scoreA: number;
+  scoreB: number;
+  winnerSide: "team_a" | "team_b";
+  isTournament: boolean;
+  isFinal: boolean;
+  sameQuartetGameNumber?: number;
+}): {
+  countsWinLoss: boolean;
+  deltaA: number;
+  deltaB: number;
+} {
+  const maxScore = Math.max(params.scoreA, params.scoreB);
+  const countsWinLoss = params.isTournament || maxScore >= 500;
+  if (!countsWinLoss) {
+    return { countsWinLoss: false, deltaA: 0, deltaB: 0 };
+  }
+
+  let kFactor = 32;
+  if (params.isTournament) {
+    if (params.isFinal) {
+      kFactor = 80;
+    } else {
+      kFactor = 64;
+    }
+  } else if (maxScore < 1000) {
+    kFactor = 16;
+  }
+
+  const absDiff = Math.abs(params.scoreA - params.scoreB);
+  const marginMultiplier = 1 + Math.min(0.2, absDiff / 2500);
+
+  const expectedA = computeExpectedEloScore(params.teamAElo, params.teamBElo);
+  const expectedB = 1 - expectedA;
+
+  const repeatIndex = params.sameQuartetGameNumber ?? 1;
+
+  if (params.winnerSide === "team_a") {
+    let gainA = Math.max(
+      1,
+      Math.round(kFactor * (1 - expectedA) * marginMultiplier),
+    );
+    const lossB = Math.max(
+      1,
+      Math.round(kFactor * expectedB * marginMultiplier),
+    );
+    if (!params.isTournament) {
+      if (repeatIndex === 3) {
+        gainA = Math.round(gainA / 2);
+      } else if (repeatIndex >= 4) {
+        gainA = 0;
+      }
+    }
+    return { countsWinLoss: true, deltaA: gainA, deltaB: -lossB };
+  }
+
+  let gainB = Math.max(
+    1,
+    Math.round(kFactor * (1 - expectedB) * marginMultiplier),
+  );
+  const lossA = Math.max(
+    1,
+    Math.round(kFactor * expectedA * marginMultiplier),
+  );
+  if (!params.isTournament) {
+    if (repeatIndex === 3) {
+      gainB = Math.round(gainB / 2);
+    } else if (repeatIndex >= 4) {
+      gainB = 0;
+    }
+  }
+  return { countsWinLoss: true, deltaA: -lossA, deltaB: gainB };
+}
+
+/**
+ * Calcule le classement general INDIVIDUEL annuel combine (Elo 2v2 depart 1000, mode placement 3 parties).
  */
 export function computeCombinedAnnualLeaderboard(
   casualGames: readonly CasualGameRecord[],
@@ -857,7 +956,7 @@ export function computeCombinedAnnualLeaderboard(
       tournamentGames: 0,
       pointsScored: 0,
       pointsConceded: 0,
-      annualPoints: 0,
+      annualPoints: INITIAL_ELO_RATING,
       tournamentPoints: 0,
       casualWinPoints: 0,
       casualLossPenaltyPoints: 0,
@@ -966,14 +1065,54 @@ export function computeCombinedAnnualLeaderboard(
       return;
     }
 
-    const repeatIndex = params.sameQuartetGameNumber ?? 1;
-    // Bareme progressif au BAR selon la taille de la partie :
-    // - < 500 pts : goal-average seul (pas de V/D ni points de classement)
-    // - 500 a 999 pts : demi-enjeu (+12 a +18 pts / -8 a -13 pts)
-    // - >= 1000 pts : plein enjeu (+25 a +35 pts / -15 a -25 pts)
-    const maxScore = Math.max(params.scoreA, params.scoreB);
-    const countsWinLoss = params.isTournament || maxScore >= 500;
-    const isShortBarGame = !params.isTournament && maxScore >= 500 && maxScore < 1000;
+    // Recupere les profils avant le match pour calculer l'Elo moyen de chaque duo
+    let accA0: InternalPlayerAcc | null = null;
+    if (params.sideA[0].length > 0) {
+      accA0 = ensurePlayer(params.sideA[0]);
+    }
+    let accA1: InternalPlayerAcc | null = null;
+    if (params.sideA[1].length > 0) {
+      accA1 = ensurePlayer(params.sideA[1]);
+    }
+    let accB0: InternalPlayerAcc | null = null;
+    if (params.sideB[0].length > 0) {
+      accB0 = ensurePlayer(params.sideB[0]);
+    }
+    let accB1: InternalPlayerAcc | null = null;
+    if (params.sideB[1].length > 0) {
+      accB1 = ensurePlayer(params.sideB[1]);
+    }
+
+    let eloA0 = INITIAL_ELO_RATING;
+    if (accA0 !== null) {
+      eloA0 = accA0.annualPoints;
+    }
+    let eloA1 = INITIAL_ELO_RATING;
+    if (accA1 !== null) {
+      eloA1 = accA1.annualPoints;
+    }
+    let eloB0 = INITIAL_ELO_RATING;
+    if (accB0 !== null) {
+      eloB0 = accB0.annualPoints;
+    }
+    let eloB1 = INITIAL_ELO_RATING;
+    if (accB1 !== null) {
+      eloB1 = accB1.annualPoints;
+    }
+
+    const teamAElo = (eloA0 + eloA1) / 2;
+    const teamBElo = (eloB0 + eloB1) / 2;
+
+    const eloResult = computeEloMatchDeltas({
+      teamAElo,
+      teamBElo,
+      scoreA: params.scoreA,
+      scoreB: params.scoreB,
+      winnerSide: params.winnerSide,
+      isTournament: params.isTournament,
+      isFinal: params.isFinal,
+      sameQuartetGameNumber: params.sameQuartetGameNumber,
+    });
 
     const sides: Array<{
       players: [string, string];
@@ -981,6 +1120,7 @@ export function computeCombinedAnnualLeaderboard(
       scored: number;
       conceded: number;
       won: boolean;
+      eloDelta: number;
     }> = [
       {
         players: params.sideA,
@@ -988,6 +1128,7 @@ export function computeCombinedAnnualLeaderboard(
         scored: params.scoreA,
         conceded: params.scoreB,
         won: params.winnerSide === "team_a",
+        eloDelta: eloResult.deltaA,
       },
       {
         players: params.sideB,
@@ -995,11 +1136,11 @@ export function computeCombinedAnnualLeaderboard(
         scored: params.scoreB,
         conceded: params.scoreA,
         won: params.winnerSide === "team_b",
+        eloDelta: eloResult.deltaB,
       },
     ];
 
     for (const side of sides) {
-      const diff = side.scored - side.conceded;
       for (let i = 0; i < 2; i += 1) {
         const playerName = side.players[i] ?? "";
         const partnerName = side.players[1 - i] ?? "";
@@ -1010,7 +1151,7 @@ export function computeCombinedAnnualLeaderboard(
         acc.pointsScored += side.scored;
         acc.pointsConceded += side.conceded;
 
-        if (!countsWinLoss) {
+        if (!eloResult.countsWinLoss) {
           continue;
         }
 
@@ -1022,60 +1163,25 @@ export function computeCombinedAnnualLeaderboard(
           acc.casualGames += 1;
         }
 
+        acc.annualPoints = Math.max(100, acc.annualPoints + side.eloDelta);
+
+        if (params.isTournament) {
+          acc.tournamentPoints += side.eloDelta;
+        } else if (side.eloDelta >= 0) {
+          acc.casualWinPoints += side.eloDelta;
+        } else {
+          acc.casualLossPenaltyPoints += Math.abs(side.eloDelta);
+        }
+
         if (side.won) {
           acc.gamesWon += 1;
           acc.currentStreak += 1;
           acc.capotsCount += params.capots;
           acc.generalesCount += params.generales;
           acc.coinchesCount += params.coinches;
-          if (params.isTournament) {
-            let matchWinPts = 100;
-            if (params.isFinal) {
-              matchWinPts = 250;
-            }
-            acc.annualPoints += matchWinPts;
-            acc.tournamentPoints += matchWinPts;
-          } else {
-            // Anti-triche & Anti-alliance au BAR :
-            // - Plafond strict de +35 pts max (>= 1000) ou +18 pts max (500-999)
-            // - Decote anti-farming : au-dela de 2 parties avec le meme quatuor le meme jour, gain divise par 2 puis bloque a 0 pt
-            const cappedBonus = Math.min(
-              10,
-              Math.max(0, Math.round(diff / 25)),
-            );
-            let casualWinPts = 25 + cappedBonus;
-            if (isShortBarGame) {
-              casualWinPts = Math.round(casualWinPts / 2);
-            }
-            if (repeatIndex === 3) {
-              casualWinPts = Math.round(casualWinPts / 2);
-            } else if (repeatIndex >= 4) {
-              casualWinPts = 0;
-            }
-            acc.annualPoints += casualWinPts;
-            acc.casualWinPoints += casualWinPts;
-          }
         } else {
           acc.gamesLost += 1;
           acc.currentStreak = 0;
-          if (!params.isTournament) {
-            // Perte de points proportionnelle a la taille de la partie :
-            // - >= 1000 pts : -15 a -25 pts
-            // - 500-999 pts : -8 a -13 pts (demi-enjeu)
-            const lossMarginPenalty = Math.min(
-              10,
-              Math.max(0, Math.round(Math.abs(diff) / 30)),
-            );
-            let lossPenalty = 15 + lossMarginPenalty;
-            if (repeatIndex >= 4) {
-              lossPenalty = 25;
-            }
-            if (isShortBarGame) {
-              lossPenalty = Math.round(lossPenalty / 2);
-            }
-            acc.annualPoints -= lossPenalty;
-            acc.casualLossPenaltyPoints += lossPenalty;
-          }
         }
 
         const partnerKey = normalizeComparisonKey(partnerName);
@@ -1115,9 +1221,13 @@ export function computeCombinedAnnualLeaderboard(
     }
   };
 
-  // 1. Parties libres terminees au BAR (avec suivi anti-alliance par quatuor et par jour)
+  // 1. Parties libres terminees au BAR triees chronologiquement (pour le calcul Elo exact)
   const quartetDayCounter = new Map<string, number>();
-  const orderedCasual = [...casualGames].reverse();
+  const orderedCasual = [...casualGames].sort((a, b) => {
+    const timeA = a.completedAt ?? a.createdAt ?? "";
+    const timeB = b.completedAt ?? b.createdAt ?? "";
+    return timeA.localeCompare(timeB);
+  });
   for (const game of orderedCasual) {
     if (game.status !== "completed") {
       continue;
@@ -1277,6 +1387,7 @@ export function computeCombinedAnnualLeaderboard(
 
     list.push({
       rank: 0,
+      isPlaced: acc.gamesPlayed >= PLACEMENT_MIN_GAMES,
       playerKey: acc.key,
       displayName: acc.displayName,
       department: acc.department,
@@ -1307,6 +1418,16 @@ export function computeCombinedAnnualLeaderboard(
   }
 
   list.sort((a, b) => {
+    // Les joueurs classes (>= 3 parties) passent toujours avant les joueurs en placement (< 3 parties)
+    if (a.isPlaced !== b.isPlaced) {
+      if (a.isPlaced) {
+        return -1;
+      }
+      return 1;
+    }
+    if (!a.isPlaced && b.gamesPlayed !== a.gamesPlayed) {
+      return b.gamesPlayed - a.gamesPlayed;
+    }
     if (b.annualPoints !== a.annualPoints) {
       return b.annualPoints - a.annualPoints;
     }
@@ -1322,10 +1443,20 @@ export function computeCombinedAnnualLeaderboard(
     return a.displayName.localeCompare(b.displayName, "fr");
   });
 
-  return list.map((item, idx) => ({
-    ...item,
-    rank: idx + 1,
-  }));
+  let placedRank = 0;
+  return list.map((item) => {
+    if (item.isPlaced) {
+      placedRank += 1;
+      return {
+        ...item,
+        rank: placedRank,
+      };
+    }
+    return {
+      ...item,
+      rank: 0,
+    };
+  });
 }
 
 interface InternalTeamAcc {
@@ -1426,7 +1557,7 @@ export function computeEnseirbTeamLeaderboard(
       player2Name: canonical.ordered[1],
       teamNickname: optionalNickname ?? null,
       promotionLabel: promoLabel,
-      teamPoints: 0,
+      teamPoints: INITIAL_ELO_RATING,
       matchesPlayed: 0,
       matchesWon: 0,
       matchesLost: 0,
@@ -1491,15 +1622,31 @@ export function computeEnseirbTeamLeaderboard(
   }) => {
     const accA = ensureTeam(params.pairA[0], params.pairA[1], params.nickA);
     const accB = ensureTeam(params.pairB[0], params.pairB[1], params.nickB);
-    const maxScore = Math.max(params.scoreA, params.scoreB);
-    const countsWinLoss = params.isTournament || maxScore >= 500;
-    const isShortBarGame = !params.isTournament && maxScore >= 500 && maxScore < 1000;
+    let teamAElo = INITIAL_ELO_RATING;
+    if (accA !== null) {
+      teamAElo = accA.teamPoints;
+    }
+    let teamBElo = INITIAL_ELO_RATING;
+    if (accB !== null) {
+      teamBElo = accB.teamPoints;
+    }
+
+    const eloResult = computeEloMatchDeltas({
+      teamAElo,
+      teamBElo,
+      scoreA: params.scoreA,
+      scoreB: params.scoreB,
+      winnerSide: params.winnerSide,
+      isTournament: params.isTournament,
+      isFinal: params.isFinal,
+    });
 
     const applySide = (
       acc: InternalTeamAcc | null,
       scored: number,
       conceded: number,
       won: boolean,
+      eloDelta: number,
       capots: number,
       generales: number,
       coinches: number,
@@ -1507,11 +1654,10 @@ export function computeEnseirbTeamLeaderboard(
       if (acc === null) {
         return;
       }
-      const diff = scored - conceded;
       acc.pointsScored += scored;
       acc.pointsConceded += conceded;
 
-      if (!countsWinLoss) {
+      if (!eloResult.countsWinLoss) {
         return;
       }
 
@@ -1519,6 +1665,7 @@ export function computeEnseirbTeamLeaderboard(
       acc.capotsCount += capots;
       acc.generalesCount += generales;
       acc.coinchesCount += coinches;
+      acc.teamPoints = Math.max(100, acc.teamPoints + eloDelta);
 
       if (params.isTournament) {
         acc.tournamentMatchesPlayed += 1;
@@ -1534,36 +1681,15 @@ export function computeEnseirbTeamLeaderboard(
         }
         if (params.isTournament) {
           acc.tournamentMatchesWon += 1;
-          let matchWinPts = 100;
           if (params.isFinal) {
-            matchWinPts = 250;
             acc.tournamentsFinalWon += 1;
           }
-          acc.teamPoints += matchWinPts;
         } else {
           acc.casualMatchesWon += 1;
-          const cappedBonus = Math.min(
-            10,
-            Math.max(0, Math.round(diff / 25)),
-          );
-          let winPts = 25 + cappedBonus;
-          if (isShortBarGame) {
-            winPts = Math.round(winPts / 2);
-          }
-          acc.teamPoints += winPts;
         }
       } else {
         acc.matchesLost += 1;
         acc.currentWinStreak = 0;
-        if (!params.isTournament) {
-          let lossPenalty =
-            15 +
-            Math.min(10, Math.max(0, Math.round(Math.abs(diff) / 30)));
-          if (isShortBarGame) {
-            lossPenalty = Math.round(lossPenalty / 2);
-          }
-          acc.teamPoints -= lossPenalty;
-        }
       }
     };
 
@@ -1572,6 +1698,7 @@ export function computeEnseirbTeamLeaderboard(
       params.scoreA,
       params.scoreB,
       params.winnerSide === "team_a",
+      eloResult.deltaA,
       params.capotsA,
       params.generalesA,
       params.coinchesA,
@@ -1581,14 +1708,19 @@ export function computeEnseirbTeamLeaderboard(
       params.scoreB,
       params.scoreA,
       params.winnerSide === "team_b",
+      eloResult.deltaB,
       params.capotsB,
       params.generalesB,
       params.coinchesB,
     );
   };
 
-  // 2. Parties libres au BAR
-  const orderedCasual = [...casualGames].reverse();
+  // 2. Parties libres au BAR triees chronologiquement
+  const orderedCasual = [...casualGames].sort((a, b) => {
+    const timeA = a.completedAt ?? a.createdAt ?? "";
+    const timeB = b.completedAt ?? b.createdAt ?? "";
+    return timeA.localeCompare(timeB);
+  });
   for (const game of orderedCasual) {
     if (game.status !== "completed") {
       continue;
@@ -1751,6 +1883,7 @@ export function computeEnseirbTeamLeaderboard(
     }
     out.push({
       rank: 0,
+      isPlaced: acc.matchesPlayed >= PLACEMENT_MIN_GAMES,
       teamKey: acc.teamKey,
       player1Name: acc.player1Name,
       player2Name: acc.player2Name,
@@ -1779,6 +1912,15 @@ export function computeEnseirbTeamLeaderboard(
   }
 
   out.sort((a, b) => {
+    if (a.isPlaced !== b.isPlaced) {
+      if (a.isPlaced) {
+        return -1;
+      }
+      return 1;
+    }
+    if (!a.isPlaced && b.matchesPlayed !== a.matchesPlayed) {
+      return b.matchesPlayed - a.matchesPlayed;
+    }
     if (b.teamPoints !== a.teamPoints) {
       return b.teamPoints - a.teamPoints;
     }
@@ -1794,10 +1936,20 @@ export function computeEnseirbTeamLeaderboard(
     return a.pairLabel.localeCompare(b.pairLabel, "fr");
   });
 
-  return out.map((item, index) => ({
-    ...item,
-    rank: index + 1,
-  }));
+  let placedTeamRank = 0;
+  return out.map((item) => {
+    if (item.isPlaced) {
+      placedTeamRank += 1;
+      return {
+        ...item,
+        rank: placedTeamRank,
+      };
+    }
+    return {
+      ...item,
+      rank: 0,
+    };
+  });
 }
 
 /**

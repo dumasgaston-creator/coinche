@@ -1199,12 +1199,12 @@ export function PartieLibreView() {
                     <TrophyIcon size={15} />
                     <span>
                       {Math.max(activeGame.scoreA, activeGame.scoreB) >= 1000 &&
-                        "Partie complète (≥ 1000 pts) : plein enjeu (+25 à +35 / -15 à -25) !"}
+                        "Partie complète (≥ 1000 pts) : plein Elo (K=32) calculé au Classement !"}
                       {Math.max(activeGame.scoreA, activeGame.scoreB) >= 500 &&
                         Math.max(activeGame.scoreA, activeGame.scoreB) < 1000 &&
-                        "Partie courte (500–999 pts) : demi-enjeu (+12 à +18 / -8 à -13) !"}
+                        "Partie courte (500–999 pts) : demi-Elo (K=16) calculé au Classement !"}
                       {Math.max(activeGame.scoreA, activeGame.scoreB) < 500 &&
-                        "Partie express (< 500 pts) : seul le goal-average (+/-) est compté."}
+                        "Partie express (< 500 pts) : seul le goal-average (+/-) est compté (0 Elo)."}
                     </span>
                   </span>
 

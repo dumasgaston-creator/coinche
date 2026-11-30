@@ -18,6 +18,8 @@ import {
   type ExportResultFeedback,
 } from "@/lib/export/exporters";
 import {
+  INITIAL_ELO_RATING,
+  PLACEMENT_MIN_GAMES,
   claimGuestProfileForConnectedAccount,
   computeCombinedAnnualLeaderboard,
   computeEnseirbTeamLeaderboard,
@@ -303,10 +305,14 @@ export function ClassementView() {
     for (const adj of adjustments) {
       const existing = map.get(adj.playerKey);
       if (existing !== undefined) {
-        existing.annualPoints = existing.annualPoints + adj.bonusPoints;
+        existing.annualPoints = Math.max(
+          100,
+          existing.annualPoints + adj.bonusPoints,
+        );
         existing.gamesWon = Math.max(0, existing.gamesWon + adj.bonusWins);
         existing.gamesLost = Math.max(0, existing.gamesLost + adj.bonusLosses);
         existing.gamesPlayed = existing.gamesWon + existing.gamesLost;
+        existing.isPlaced = existing.gamesPlayed >= PLACEMENT_MIN_GAMES;
         if (existing.gamesPlayed > 0) {
           existing.winRatePercent = Math.round(
             (existing.gamesWon * 100) / existing.gamesPlayed,
@@ -321,15 +327,16 @@ export function ClassementView() {
           wr = Math.round((wins * 100) / totalG);
         }
         map.set(adj.playerKey, {
-          rank: 1,
+          rank: 0,
+          isPlaced: totalG >= PLACEMENT_MIN_GAMES,
           playerKey: adj.playerKey,
           displayName: adj.displayName,
           department: "ENSEIRB",
           promoYear: "2A",
           playStyle: "Complet",
           addedByPseudo: "Bureau",
-          annualPoints: adj.bonusPoints,
-          netBalance: adj.bonusPoints,
+          annualPoints: Math.max(100, INITIAL_ELO_RATING + adj.bonusPoints),
+          netBalance: 0,
           gamesPlayed: totalG,
           gamesWon: wins,
           gamesLost: losses,
@@ -337,7 +344,7 @@ export function ClassementView() {
           currentStreak: 0,
           casualGames: totalG,
           tournamentGames: 0,
-          pointsScored: Math.max(0, adj.bonusPoints),
+          pointsScored: 0,
           pointsConceded: 0,
           capotsCount: 0,
           generalesCount: 0,
@@ -353,6 +360,15 @@ export function ClassementView() {
     }
 
     const sorted = Array.from(map.values()).sort((a, b) => {
+      if (a.isPlaced !== b.isPlaced) {
+        if (a.isPlaced) {
+          return -1;
+        }
+        return 1;
+      }
+      if (!a.isPlaced && b.gamesPlayed !== a.gamesPlayed) {
+        return b.gamesPlayed - a.gamesPlayed;
+      }
       if (b.annualPoints !== a.annualPoints) {
         return b.annualPoints - a.annualPoints;
       }
@@ -362,10 +378,20 @@ export function ClassementView() {
       return b.netBalance - a.netBalance;
     });
 
-    return sorted.map((item, idx) => ({
-      ...item,
-      rank: idx + 1,
-    }));
+    let placedRank = 0;
+    return sorted.map((item) => {
+      if (item.isPlaced) {
+        placedRank += 1;
+        return {
+          ...item,
+          rank: placedRank,
+        };
+      }
+      return {
+        ...item,
+        rank: 0,
+      };
+    });
   }, [state, casualGames, playerDirectory, adjustments, archivedSnapshots]);
 
   const liveTeamLeaderboard = useMemo(() => {
@@ -892,33 +918,36 @@ export function ClassementView() {
               {
                 place: 2,
                 name: "Place à prendre",
-                subLabel: "2e du classement",
-                points: 0,
+                subLabel: "2e du classement (min. 3 parties)",
+                points: INITIAL_ELO_RATING,
                 recordLabel: "0V – 0D",
                 isEmpty: true,
               },
               {
                 place: 1,
                 name: "Place à prendre",
-                subLabel: "Champion Coinch'Eirb",
-                points: 0,
+                subLabel: "Champion Coinch'Eirb (min. 3 parties)",
+                points: INITIAL_ELO_RATING,
                 recordLabel: "0V – 0D",
                 isEmpty: true,
               },
               {
                 place: 3,
                 name: "Place à prendre",
-                subLabel: "3e du classement",
-                points: 0,
+                subLabel: "3e du classement (min. 3 parties)",
+                points: INITIAL_ELO_RATING,
                 recordLabel: "0V – 0D",
                 isEmpty: true,
               },
             ];
 
             if (seasonTab === "individual") {
-              const p1 = filteredIndividuals[0];
-              const p2 = filteredIndividuals[1];
-              const p3 = filteredIndividuals[2];
+              const placedIndividuals = filteredIndividuals.filter(
+                (p) => p.isPlaced,
+              );
+              const p1 = placedIndividuals[0];
+              const p2 = placedIndividuals[1];
+              const p3 = placedIndividuals[2];
               if (p1 !== undefined) {
                 slots[1] = {
                   place: 1,
@@ -950,9 +979,10 @@ export function ClassementView() {
                 };
               }
             } else {
-              const t1 = filteredTeams[0];
-              const t2 = filteredTeams[1];
-              const t3 = filteredTeams[2];
+              const placedTeams = filteredTeams.filter((t) => t.isPlaced);
+              const t1 = placedTeams[0];
+              const t2 = placedTeams[1];
+              const t3 = placedTeams[2];
               if (t1 !== undefined) {
                 slots[1] = {
                   place: 1,
@@ -1043,25 +1073,25 @@ export function ClassementView() {
                           color: "#A64622",
                         }}
                       >
-                        1. En Tournoi Officiel Coinch&apos;Eirb
+                        1. Système Elo 2v2 (Départ 1000) &amp; Placement
                       </strong>
                       <div>
-                        • <strong>Victoire de match</strong> (Poule, 8e, Quart, Demi) :{" "}
+                        • <strong>Départ à 1000 Elo</strong> : comme aux échecs, on compare la{" "}
+                        <strong>moyenne Elo de ton duo</strong> à celle de tes adversaires. Battre plus fort rapporte gros, perdre contre moins fort coûte plus cher.
+                      </div>
+                      <div>
+                        • <strong>Mode placement (3 parties)</strong> : il faut au moins{" "}
+                        <strong className="tabular-nums">3 parties classées</strong> (≥ 500 pts ou tournoi) pour entrer sur le Podium et obtenir un rang officiel.
+                      </div>
+                      <div>
+                        • <strong>Tournois officiels (×2)</strong> : chaque match de tournoi a un coefficient{" "}
                         <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>
-                          +100 pts
+                          K = 64
                         </strong>{" "}
-                        fixes (peu importe le score de la table).
-                      </div>
-                      <div>
-                        • <strong>Victoire en Grande Finale</strong> :{" "}
+                        et la Grande Finale{" "}
                         <strong className="tabular-nums" style={{ color: "#E8A628" }}>
-                          +250 pts
-                        </strong>{" "}
-                        (100 pts du match + 150 pts Trophée Champion).
-                      </div>
-                      <div>
-                        • <strong>Défaite en tournoi</strong> :{" "}
-                        <strong className="tabular-nums">0 pt</strong> (aller en finale sans la gagner ne donne pas de bonus).
+                          K = 80
+                        </strong>.
                       </div>
                     </div>
 
@@ -1074,37 +1104,24 @@ export function ClassementView() {
                           color: "#A64622",
                         }}
                       >
-                        2. En Partie Libre au BAR (Anti-Triche)
+                        2. Paliers BAR, Écart &amp; Anti-Triche
                       </strong>
                       <div>
-                        • <strong>&lt; 500 pts (partie coupée / express)</strong> :{" "}
-                        <strong>goal-average (+/-) seul</strong>, pas de victoire/défaite ni de points au classement.
+                        • <strong>&lt; 500 pts (partie express / coupée)</strong> :{" "}
+                        <strong>goal-average (+/-) seul</strong> (0 Elo, ne compte pas dans le placement).
                       </div>
                       <div>
-                        • <strong>500 à 999 pts (partie courte)</strong> : demi-enjeu —{" "}
-                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>
-                          +12 à +18 pts
-                        </strong>{" "}
-                        en victoire,{" "}
-                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>
-                          -8 à -13 pts
-                        </strong>{" "}
-                        en défaite.
+                        • <strong>500 à 999 pts (partie courte)</strong> : demi-Elo (
+                        <strong className="tabular-nums">K = 16</strong>, env. ±8 à ±16 Elo).
                       </div>
                       <div>
-                        • <strong>≥ 1000 pts (partie complète)</strong> : plein enjeu —{" "}
-                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>
-                          +25 à +35 pts max
-                        </strong>{" "}
-                        en victoire,{" "}
-                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>
-                          -15 à -25 pts
-                        </strong>{" "}
-                        en défaite.
+                        • <strong>≥ 1000 pts (partie complète)</strong> : plein Elo (
+                        <strong className="tabular-nums">K = 32</strong>, env. ±16 à ±32 Elo).
                       </div>
                       <div>
-                        • <strong>Anti-Alliance</strong> : au-delà de 2 parties (≥ 500 pts) le même jour entre les 4 mêmes joueurs, la 3e est divisée par 2 et la 4e+ rapporte{" "}
-                        <strong>0 pt</strong> en victoire (défaite toujours pénalisée).
+                        • <strong>Bonus d&apos;écart &amp; Anti-Alliance</strong> : une large victoire ajoute jusqu&apos;à{" "}
+                        <strong>+20 % max</strong> (plafonné anti-triche). Au-delà de 2 parties le même jour entre les 4 mêmes joueurs, la 3e est divisée par 2 et la 4e+ rapporte{" "}
+                        <strong>0 Elo</strong> en victoire.
                       </div>
                     </div>
                   </div>
@@ -1251,7 +1268,7 @@ export function ClassementView() {
                                 color: "var(--ink-muted)",
                               }}
                             >
-                              PTS
+                              ELO
                             </span>
                           </div>
 
@@ -1383,7 +1400,8 @@ export function ClassementView() {
                             flexShrink: 0,
                           }}
                         >
-                          {player.rank}
+                          {player.isPlaced && player.rank}
+                          {!player.isPlaced && "—"}
                         </span>
 
                         <div style={{ minWidth: 0 }}>
@@ -1404,6 +1422,14 @@ export function ClassementView() {
                             >
                               {player.displayName}
                             </strong>
+                            {!player.isPlaced && (
+                              <span
+                                className="badge badge-neutral"
+                                style={{ fontSize: "10px", padding: "1px 6px" }}
+                              >
+                                Placement {player.gamesPlayed}/{PLACEMENT_MIN_GAMES}
+                              </span>
+                            )}
                             {isVerified && (
                               <span
                                 className="badge badge-pass"
@@ -1417,7 +1443,7 @@ export function ClassementView() {
                                 className="badge badge-fail"
                                 style={{ fontSize: "10px", padding: "1px 6px" }}
                               >
-                                Malus {adminBonusPts} pts
+                                Malus {adminBonusPts} Elo
                               </span>
                             )}
                           </div>
@@ -1526,7 +1552,7 @@ export function ClassementView() {
                             fontSize: "24px",
                             fontWeight: 800,
                             color: "var(--ink-primary)",
-                            minWidth: "68px",
+                            minWidth: "74px",
                           }}
                         >
                           {player.annualPoints}{" "}
@@ -1537,7 +1563,7 @@ export function ClassementView() {
                               color: "var(--ink-muted)",
                             }}
                           >
-                            pts
+                            Elo
                           </span>
                         </span>
                       </div>
@@ -1619,8 +1645,19 @@ export function ClassementView() {
                               color: "var(--ink-primary)",
                             }}
                           >
-                            Détail du calcul ({player.annualPoints} pts)
+                            Détail Elo ({player.annualPoints} Elo)
                           </strong>
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                            }}
+                          >
+                            <span>Base de départ :</span>
+                            <strong className="tabular-nums">
+                              {INITIAL_ELO_RATING} Elo
+                            </strong>
+                          </div>
                           <div
                             style={{
                               display: "flex",
@@ -1634,7 +1671,7 @@ export function ClassementView() {
                               className="tabular-nums"
                               style={{ color: "#2D7D4E" }}
                             >
-                              +{player.tournamentPoints} pts
+                              {formatSignedDiff(player.tournamentPoints)} Elo
                             </strong>
                           </div>
                           <div
@@ -1644,13 +1681,13 @@ export function ClassementView() {
                             }}
                           >
                             <span>
-                              Victoires au BAR ({player.casualGames} parties) :
+                              Gains au BAR ({player.casualGames} parties) :
                             </span>
                             <strong
                               className="tabular-nums"
                               style={{ color: "#2D7D4E" }}
                             >
-                              +{player.casualWinPoints} pts
+                              +{player.casualWinPoints} Elo
                             </strong>
                           </div>
                           <div
@@ -1659,12 +1696,12 @@ export function ClassementView() {
                               justifyContent: "space-between",
                             }}
                           >
-                            <span>Défaites au BAR (malus défaites) :</span>
+                            <span>Pertes au BAR :</span>
                             <strong
                               className="tabular-nums"
                               style={{ color: "#C8342B" }}
                             >
-                              -{player.casualLossPenaltyPoints} pts
+                              -{player.casualLossPenaltyPoints} Elo
                             </strong>
                           </div>
                           {adminBonusPts !== 0 && (
@@ -1676,7 +1713,7 @@ export function ClassementView() {
                             >
                               <span>Ajustement / Sanction Admin :</span>
                               <strong className="tabular-nums">
-                                {formatSignedDiff(adminBonusPts)} pts
+                                {formatSignedDiff(adminBonusPts)} Elo
                               </strong>
                             </div>
                           )}
@@ -1897,12 +1934,12 @@ export function ClassementView() {
                           <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                             {g.status === "completed" && reachesFull && (
                               <span className="badge badge-pass" style={{ fontSize: "10px", padding: "1px 7px" }}>
-                                Plein enjeu (≥ 1000)
+                                Plein Elo (≥ 1000)
                               </span>
                             )}
                             {g.status === "completed" && isHalfStake && (
                               <span className="badge badge-amber" style={{ fontSize: "10px", padding: "1px 7px" }}>
-                                Demi-enjeu (500–999)
+                                Demi-Elo (500–999)
                               </span>
                             )}
                             {g.status === "completed" && !countsWinLoss && (
@@ -2063,7 +2100,8 @@ export function ClassementView() {
                           flexShrink: 0,
                         }}
                       >
-                        {team.rank}
+                        {team.isPlaced && team.rank}
+                        {!team.isPlaced && "—"}
                       </span>
 
                       <div style={{ minWidth: 0 }}>
@@ -2084,6 +2122,14 @@ export function ClassementView() {
                           >
                             {team.pairLabel}
                           </strong>
+                          {!team.isPlaced && (
+                            <span
+                              className="badge badge-neutral"
+                              style={{ fontSize: "10px", padding: "1px 6px" }}
+                            >
+                              Placement {team.matchesPlayed}/{PLACEMENT_MIN_GAMES}
+                            </span>
+                          )}
                           {team.teamNickname !== null && (
                             <span
                               style={{
@@ -2134,7 +2180,7 @@ export function ClassementView() {
                           fontSize: "24px",
                           fontWeight: 800,
                           color: "var(--ink-primary)",
-                          minWidth: "68px",
+                          minWidth: "74px",
                         }}
                       >
                         {team.teamPoints}{" "}
@@ -2145,7 +2191,7 @@ export function ClassementView() {
                             color: "var(--ink-muted)",
                           }}
                         >
-                          pts
+                          Elo
                         </span>
                       </span>
                     </div>

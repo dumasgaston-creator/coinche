@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   CASUAL_LOCAL_EVENT,
   CASUAL_STORE_KEY,
+  INITIAL_ELO_RATING,
   PLAYER_DIRECTORY_STORE_KEY,
   computeCombinedAnnualLeaderboard,
   readCasualGames,
@@ -531,7 +532,10 @@ export function AdminRankingAndAccountsPanel(
                 const adj = adjustments.find(
                   (a) => a.playerKey === p.playerKey,
                 );
-                const effectivePts = p.annualPoints + (adj?.bonusPoints ?? 0);
+                const effectivePts = Math.max(
+                  100,
+                  p.annualPoints + (adj?.bonusPoints ?? 0),
+                );
                 const effectiveWins = Math.max(
                   0,
                   p.gamesWon + (adj?.bonusWins ?? 0),
@@ -546,7 +550,11 @@ export function AdminRankingAndAccountsPanel(
                   if (adj.bonusPoints > 0) {
                     sign = "+";
                   }
-                  adjText = ` (Malus/Bonus: ${sign}${adj.bonusPoints} pts)`;
+                  adjText = ` (Malus/Bonus: ${sign}${adj.bonusPoints} Elo)`;
+                }
+                let rankBadgeText = `#${p.rank}`;
+                if (!p.isPlaced) {
+                  rankBadgeText = `Placement (${p.gamesPlayed}/3)`;
                 }
                 return (
                   <div
@@ -565,11 +573,11 @@ export function AdminRankingAndAccountsPanel(
                   >
                     <div>
                       <strong>
-                        #{p.rank} {p.displayName}
+                        {rankBadgeText} · {p.displayName}
                       </strong>
                       <div style={{ fontSize: "12px", color: "var(--ink-muted)" }}>
                         <strong style={{ color: "var(--ink-primary)" }}>
-                          {effectivePts} pts
+                          {effectivePts} Elo
                         </strong>{" "}
                         · {effectiveWins}V–{effectiveLosses}D
                         {adjText}
@@ -580,7 +588,7 @@ export function AdminRankingAndAccountsPanel(
                       <button
                         type="button"
                         className="btn btn-sm btn-ghost-danger"
-                        title="Infliger un malus de -50 pts à ce joueur"
+                        title="Infliger un malus de -50 Elo à ce joueur"
                         onClick={() => {
                           const currentBonus = adj?.bonusPoints ?? 0;
                           void postManageAction({
@@ -589,28 +597,28 @@ export function AdminRankingAndAccountsPanel(
                             bonusPoints: currentBonus - 50,
                             bonusWins: adj?.bonusWins ?? 0,
                             bonusLosses: adj?.bonusLosses ?? 0,
-                            note: "Sanction anti-triche (-50 pts)",
+                            note: "Sanction anti-triche (-50 Elo)",
                           });
                         }}
                       >
-                        -50 pts
+                        -50 Elo
                       </button>
                       <button
                         type="button"
                         className="btn btn-sm btn-ghost-danger"
-                        title="Remettre le total de points de ce joueur à 0 pt"
+                        title="Remettre l'Elo de ce joueur à 1000 (neutre)"
                         onClick={() => {
                           void postManageAction({
                             action: "adjust_player_stats",
                             displayName: p.displayName,
-                            bonusPoints: -p.annualPoints,
+                            bonusPoints: INITIAL_ELO_RATING - p.annualPoints,
                             bonusWins: adj?.bonusWins ?? 0,
                             bonusLosses: adj?.bonusLosses ?? 0,
-                            note: "Remise à 0 pt par l'Admin",
+                            note: "Remise à 1000 Elo par l'Admin",
                           });
                         }}
                       >
-                        0 pt
+                        1000 Elo
                       </button>
                       <button
                         type="button"
