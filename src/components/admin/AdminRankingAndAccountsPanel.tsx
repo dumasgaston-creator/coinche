@@ -6,6 +6,8 @@ import {
   CASUAL_STORE_KEY,
   PLAYER_DIRECTORY_STORE_KEY,
   computeCombinedAnnualLeaderboard,
+  readCasualGames,
+  readPlayerDirectory,
   type CasualGameRecord,
   type SchoolPlayerDirectoryEntry,
 } from "@/lib/casual/casual-store";
@@ -94,8 +96,29 @@ export function AdminRankingAndAccountsPanel(
         };
         setAccounts(data.accounts ?? []);
         setBlockedBuckets(data.blockedBuckets ?? []);
-        setDirectory(data.season?.directory ?? []);
-        setGames(data.season?.games ?? []);
+
+        const remoteDir = data.season?.directory ?? [];
+        const localDir = readPlayerDirectory();
+        const dirMap = new Map<string, SchoolPlayerDirectoryEntry>();
+        for (const item of localDir) {
+          dirMap.set(item.normalizedKey, item);
+        }
+        for (const item of remoteDir) {
+          dirMap.set(item.normalizedKey, item);
+        }
+        setDirectory(Array.from(dirMap.values()));
+
+        const remoteGames = data.season?.games ?? [];
+        const localGames = readCasualGames();
+        const gamesMap = new Map<string, CasualGameRecord>();
+        for (const g of localGames) {
+          gamesMap.set(g.id, g);
+        }
+        for (const g of remoteGames) {
+          gamesMap.set(g.id, g);
+        }
+        setGames(Array.from(gamesMap.values()));
+
         setArchivedTournaments(data.season?.archivedTournaments ?? []);
         setAdjustments(data.season?.adjustments ?? []);
       }
@@ -129,6 +152,41 @@ export function AdminRankingAndAccountsPanel(
         );
         return;
       }
+      if (payload.action === "delete_directory_player") {
+        const keyToDelete = String(payload.playerKey ?? "").toLowerCase();
+        const filteredDir = readPlayerDirectory().filter(
+          (d) => d.normalizedKey !== keyToDelete,
+        );
+        const filteredGames = readCasualGames().filter((g) => {
+          const names = [
+            g.teamA[0].toLowerCase(),
+            g.teamA[1].toLowerCase(),
+            g.teamB[0].toLowerCase(),
+            g.teamB[1].toLowerCase(),
+          ];
+          return !names.includes(keyToDelete);
+        });
+        window.localStorage.setItem(
+          PLAYER_DIRECTORY_STORE_KEY,
+          JSON.stringify(filteredDir),
+        );
+        window.localStorage.setItem(
+          CASUAL_STORE_KEY,
+          JSON.stringify(filteredGames),
+        );
+        window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
+      } else if (payload.action === "delete_casual_game") {
+        const gId = String(payload.gameId ?? "");
+        const filteredGames = readCasualGames().filter((g) => g.id !== gId);
+        window.localStorage.setItem(
+          CASUAL_STORE_KEY,
+          JSON.stringify(filteredGames),
+        );
+        window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
+      } else if (payload.action === "adjust_player_stats") {
+        window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
+      }
+
       props.onFeedback(json?.message ?? "Modification enregistrée.", "ok");
       await loadAdminData();
     } catch {
@@ -432,13 +490,22 @@ export function AdminRankingAndAccountsPanel(
                 const adj = adjustments.find(
                   (a) => a.playerKey === p.playerKey,
                 );
+                const effectivePts = p.annualPoints + (adj?.bonusPoints ?? 0);
+                const effectiveWins = Math.max(
+                  0,
+                  p.gamesWon + (adj?.bonusWins ?? 0),
+                );
+                const effectiveLosses = Math.max(
+                  0,
+                  p.gamesLost + (adj?.bonusLosses ?? 0),
+                );
                 let adjText = "";
-                if (adj !== undefined) {
+                if (adj !== undefined && adj.bonusPoints !== 0) {
                   let sign = "";
-                  if (adj.bonusPoints >= 0) {
+                  if (adj.bonusPoints > 0) {
                     sign = "+";
                   }
-                  adjText = ` (Ajusté: ${sign}${adj.bonusPoints} pts)`;
+                  adjText = ` (Malus/Bonus: ${sign}${adj.bonusPoints} pts)`;
                 }
                 return (
                   <div
@@ -448,6 +515,7 @@ export function AdminRankingAndAccountsPanel(
                       justifyContent: "space-between",
                       alignItems: "center",
                       gap: "8px",
+                      flexWrap: "wrap",
                       padding: "8px 10px",
                       borderRadius: "8px",
                       background: "var(--bg-surface-alt)",
@@ -459,7 +527,10 @@ export function AdminRankingAndAccountsPanel(
                         #{p.rank} {p.displayName}
                       </strong>
                       <div style={{ fontSize: "12px", color: "var(--ink-muted)" }}>
-                        {p.annualPoints} pts · {p.gamesWon}V–{p.gamesLost}D
+                        <strong style={{ color: "var(--ink-primary)" }}>
+                          {effectivePts} pts
+                        </strong>{" "}
+                        · {effectiveWins}V–{effectiveLosses}D
                         {adjText}
                       </div>
                     </div>
@@ -482,6 +553,23 @@ export function AdminRankingAndAccountsPanel(
                         }}
                       >
                         -50 pts
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost-danger"
+                        title="Remettre le total de points de ce joueur à 0 pt"
+                        onClick={() => {
+                          void postManageAction({
+                            action: "adjust_player_stats",
+                            displayName: p.displayName,
+                            bonusPoints: -p.annualPoints,
+                            bonusWins: adj?.bonusWins ?? 0,
+                            bonusLosses: adj?.bonusLosses ?? 0,
+                            note: "Remise à 0 pt par l'Admin",
+                          });
+                        }}
+                      >
+                        0 pt
                       </button>
                       <button
                         type="button"

@@ -276,21 +276,36 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (data.action === "delete_directory_player") {
       const norm = normalizeComparisonKey(data.playerKey);
       const season = await savePersistedSeasonState(
-        ({ directory, adjustments }) => {
+        ({ directory, games, adjustments, markAdminPurge }) => {
           directory.delete(norm);
           adjustments.delete(norm);
+          for (const [gId, g] of games.entries()) {
+            const keys = [
+              normalizeComparisonKey(g.teamA[0]),
+              normalizeComparisonKey(g.teamA[1]),
+              normalizeComparisonKey(g.teamB[0]),
+              normalizeComparisonKey(g.teamB[1]),
+            ];
+            if (keys.includes(norm)) {
+              games.delete(gId);
+            }
+          }
+          markAdminPurge();
         },
       );
       return NextResponse.json(
-        { ok: true, message: "Joueur retiré de l'annuaire.", season },
+        { ok: true, message: "Joueur et ses parties retirés du classement.", season },
         { status: 200 },
       );
     }
 
     if (data.action === "delete_casual_game") {
-      const season = await savePersistedSeasonState(({ games }) => {
-        games.delete(data.gameId);
-      });
+      const season = await savePersistedSeasonState(
+        ({ games, markAdminPurge }) => {
+          games.delete(data.gameId);
+          markAdminPurge();
+        },
+      );
       return NextResponse.json(
         { ok: true, message: "Partie supprimée de l'historique.", season },
         { status: 200 },
@@ -338,11 +353,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     if (data.action === "reset_all_season") {
       const season = await savePersistedSeasonState(
-        ({ directory, games, archivedTournaments, adjustments }) => {
+        ({
+          directory,
+          games,
+          archivedTournaments,
+          adjustments,
+          markAdminPurge,
+        }) => {
           directory.clear();
           games.clear();
           archivedTournaments.clear();
           adjustments.clear();
+          markAdminPurge();
         },
       );
       return NextResponse.json(

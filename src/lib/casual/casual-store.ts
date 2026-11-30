@@ -89,8 +89,12 @@ export interface PlayerAnnualStandingLive {
   capotsCount: number;
   generalesCount: number;
   coinchesCount: number;
+  tournamentPoints: number;
+  casualWinPoints: number;
+  casualLossPenaltyPoints: number;
   bestPartner: { name: string; wins: number; games: number } | null;
   nemesis: { name: string; losses: number; games: number } | null;
+  favoriteVictim: { name: string; wins: number; games: number } | null;
 }
 
 export interface TeamAnnualStandingLive {
@@ -450,6 +454,17 @@ export function applyDealToCasualGame(
   };
 }
 
+function pushCasualGameToServer(game: CasualGameRecord): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  void fetch("/api/casual/sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "upsert_game", game }),
+  }).catch(() => {});
+}
+
 export function addDealToCasualGameInStore(params: {
   gameId: string;
   pointsTeamA: number;
@@ -457,24 +472,32 @@ export function addDealToCasualGameInStore(params: {
   specialTag: CasualSpecialTag;
 }): CasualGameRecord[] {
   const current = readCasualGames();
+  let changedGame: CasualGameRecord | null = null;
   const updated = current.map((g) => {
     if (g.id !== params.gameId) {
       return g;
     }
-    return applyDealToCasualGame(
+    const nextG = applyDealToCasualGame(
       g,
       params.pointsTeamA,
       params.pointsTeamB,
       params.specialTag,
     );
+    changedGame = nextG;
+    return nextG;
   });
-  return writeCasualGames(updated);
+  const saved = writeCasualGames(updated);
+  if (changedGame !== null) {
+    pushCasualGameToServer(changedGame);
+  }
+  return saved;
 }
 
 export function undoLastDealInCasualGameStore(
   gameId: string,
 ): CasualGameRecord[] {
   const current = readCasualGames();
+  let changedGame: CasualGameRecord | null = null;
   const updated = current.map((g) => {
     if (g.id !== gameId || g.deals.length === 0) {
       return g;
@@ -486,7 +509,7 @@ export function undoLastDealInCasualGameStore(
       sumA += d.pointsTeamA;
       sumB += d.pointsTeamB;
     }
-    return {
+    const nextG: CasualGameRecord = {
       ...g,
       deals: nextDeals,
       scoreA: sumA,
@@ -495,8 +518,14 @@ export function undoLastDealInCasualGameStore(
       winnerSide: null,
       completedAt: null,
     };
+    changedGame = nextG;
+    return nextG;
   });
-  return writeCasualGames(updated);
+  const saved = writeCasualGames(updated);
+  if (changedGame !== null) {
+    pushCasualGameToServer(changedGame);
+  }
+  return saved;
 }
 
 export function finishCasualGameInStore(params: {
@@ -505,6 +534,7 @@ export function finishCasualGameInStore(params: {
   scoreB?: number;
 }): CasualGameRecord[] {
   const current = readCasualGames();
+  let changedGame: CasualGameRecord | null = null;
   const updated = current.map((g) => {
     if (g.id !== params.gameId) {
       return g;
@@ -518,7 +548,7 @@ export function finishCasualGameInStore(params: {
     if (finalB > finalA) {
       winnerSide = "team_b";
     }
-    return {
+    const nextG: CasualGameRecord = {
       ...g,
       scoreA: finalA,
       scoreB: finalB,
@@ -526,8 +556,14 @@ export function finishCasualGameInStore(params: {
       winnerSide,
       completedAt: new Date().toISOString(),
     };
+    changedGame = nextG;
+    return nextG;
   });
-  return writeCasualGames(updated);
+  const saved = writeCasualGames(updated);
+  if (changedGame !== null) {
+    pushCasualGameToServer(changedGame);
+  }
+  return saved;
 }
 
 export function deleteCasualGameFromStore(gameId: string): CasualGameRecord[] {
@@ -609,11 +645,14 @@ interface InternalPlayerAcc {
   pointsScored: number;
   pointsConceded: number;
   annualPoints: number;
+  tournamentPoints: number;
+  casualWinPoints: number;
+  casualLossPenaltyPoints: number;
   capotsCount: number;
   generalesCount: number;
   coinchesCount: number;
   partners: Map<string, { name: string; wins: number; games: number }>;
-  opponentsLostTo: Map<string, { name: string; losses: number; games: number }>;
+  opponentsLostTo: Map<string, { name: string; losses: number; wins: number; games: number }>;
 }
 
 /**
@@ -667,6 +706,9 @@ export function computeCombinedAnnualLeaderboard(
       pointsScored: 0,
       pointsConceded: 0,
       annualPoints: 0,
+      tournamentPoints: 0,
+      casualWinPoints: 0,
+      casualLossPenaltyPoints: 0,
       capotsCount: 0,
       generalesCount: 0,
       coinchesCount: 0,
@@ -828,6 +870,7 @@ export function computeCombinedAnnualLeaderboard(
               matchWinPts = 250;
             }
             acc.annualPoints += matchWinPts;
+            acc.tournamentPoints += matchWinPts;
           } else {
             // Anti-triche & Anti-alliance au BAR :
             // - Plafond strict de +35 pts max par partie (impossible de gonfler les scores en mettant 3000 - 0)
@@ -843,6 +886,7 @@ export function computeCombinedAnnualLeaderboard(
               casualWinPts = 0;
             }
             acc.annualPoints += casualWinPts;
+            acc.casualWinPoints += casualWinPts;
           }
         } else {
           acc.gamesLost += 1;
@@ -858,6 +902,7 @@ export function computeCombinedAnnualLeaderboard(
               lossPenalty = 25;
             }
             acc.annualPoints -= lossPenalty;
+            acc.casualLossPenaltyPoints += lossPenalty;
           }
         }
 
@@ -883,10 +928,13 @@ export function computeCombinedAnnualLeaderboard(
           const oStat = acc.opponentsLostTo.get(oppKey) ?? {
             name: sanitizePlainName(oppName),
             losses: 0,
+            wins: 0,
             games: 0,
           };
           oStat.games += 1;
-          if (!side.won) {
+          if (side.won) {
+            oStat.wins += 1;
+          } else {
             oStat.losses += 1;
           }
           acc.opponentsLostTo.set(oppKey, oStat);
@@ -1016,16 +1064,26 @@ export function computeCombinedAnnualLeaderboard(
     }
 
     let nemesis: { name: string; losses: number; games: number } | null = null;
+    let favoriteVictim: { name: string; wins: number; games: number } | null =
+      null;
     for (const o of acc.opponentsLostTo.values()) {
-      if (o.losses === 0) {
-        continue;
+      if (o.losses > 0) {
+        if (
+          nemesis === null ||
+          o.losses > nemesis.losses ||
+          (o.losses === nemesis.losses && o.games < nemesis.games)
+        ) {
+          nemesis = { name: o.name, losses: o.losses, games: o.games };
+        }
       }
-      if (
-        nemesis === null ||
-        o.losses > nemesis.losses ||
-        (o.losses === nemesis.losses && o.games < nemesis.games)
-      ) {
-        nemesis = o;
+      if (o.wins > 0) {
+        if (
+          favoriteVictim === null ||
+          o.wins > favoriteVictim.wins ||
+          (o.wins === favoriteVictim.wins && o.games < favoriteVictim.games)
+        ) {
+          favoriteVictim = { name: o.name, wins: o.wins, games: o.games };
+        }
       }
     }
 
@@ -1056,8 +1114,12 @@ export function computeCombinedAnnualLeaderboard(
       capotsCount: acc.capotsCount,
       generalesCount: acc.generalesCount,
       coinchesCount: acc.coinchesCount,
+      tournamentPoints: acc.tournamentPoints,
+      casualWinPoints: acc.casualWinPoints,
+      casualLossPenaltyPoints: acc.casualLossPenaltyPoints,
       bestPartner,
       nemesis,
+      favoriteVictim,
     });
   }
 

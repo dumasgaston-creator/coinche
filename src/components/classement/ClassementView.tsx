@@ -213,6 +213,11 @@ export function ClassementView() {
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportFeedback, setExportFeedback] =
     useState<ExportResultFeedback | null>(null);
+  const [expandedPlayerKey, setExpandedPlayerKey] = useState<string | null>(
+    null,
+  );
+  const [showScoringRulesModal, setShowScoringRulesModal] =
+    useState<boolean>(false);
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -331,8 +336,12 @@ export function ClassementView() {
           capotsCount: 0,
           generalesCount: 0,
           coinchesCount: 0,
+          tournamentPoints: 0,
+          casualWinPoints: 0,
+          casualLossPenaltyPoints: 0,
           bestPartner: null,
           nemesis: null,
+          favoriteVictim: null,
         });
       }
     }
@@ -983,16 +992,95 @@ export function ClassementView() {
                     <TrophyIcon size={13} />
                     <span>Podium Coinch&apos;Eirb · Saison 2026-2027</span>
                   </span>
-                  <span
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    style={{ minHeight: "30px", padding: "3px 10px", fontSize: "11.5px" }}
+                    onClick={() => setShowScoringRulesModal((prev) => !prev)}
+                  >
+                    <span>
+                      {showScoringRulesModal && "Masquer le barème"}
+                      {!showScoringRulesModal && "Comment sont comptés les points ?"}
+                    </span>
+                  </button>
+                </div>
+
+                {showScoringRulesModal && (
+                  <div
                     style={{
-                      fontSize: "11px",
-                      fontWeight: 700,
-                      color: "var(--ink-muted)",
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                      gap: "10px",
+                      padding: "12px",
+                      borderRadius: "10px",
+                      backgroundColor: "var(--bg-elevated)",
+                      border: "1px solid var(--border-strong)",
+                      fontSize: "12.5px",
                     }}
                   >
-                    Barème sécurisé : Victoire BAR +25..35 pts · Défaite -15..25 pts · Anti-alliance actif
-                  </span>
-                </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                      <strong
+                        className="font-display"
+                        style={{
+                          fontSize: "16px",
+                          textTransform: "uppercase",
+                          color: "#A64622",
+                        }}
+                      >
+                        1. En Tournoi Officiel Coinch&apos;Eirb
+                      </strong>
+                      <div>
+                        • <strong>Victoire de match</strong> (Poule, 8e, Quart, Demi) :{" "}
+                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>
+                          +100 pts
+                        </strong>{" "}
+                        fixes (peu importe le score de la table).
+                      </div>
+                      <div>
+                        • <strong>Victoire en Grande Finale</strong> :{" "}
+                        <strong className="tabular-nums" style={{ color: "#E8A628" }}>
+                          +250 pts
+                        </strong>{" "}
+                        (100 pts du match + 150 pts Trophée Champion).
+                      </div>
+                      <div>
+                        • <strong>Défaite en tournoi</strong> :{" "}
+                        <strong className="tabular-nums">0 pt</strong> (aller en finale sans la gagner ne donne pas de bonus).
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                      <strong
+                        className="font-display"
+                        style={{
+                          fontSize: "16px",
+                          textTransform: "uppercase",
+                          color: "#A64622",
+                        }}
+                      >
+                        2. En Partie Libre au BAR (Anti-Triche)
+                      </strong>
+                      <div>
+                        • <strong>Victoire au BAR</strong> :{" "}
+                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>
+                          +25 à +35 pts max
+                        </strong>{" "}
+                        (+25 pts de base + jusqu&apos;à +10 pts selon l&apos;écart, plafonné contre les scores gonflés).
+                      </div>
+                      <div>
+                        • <strong>Défaite au BAR</strong> :{" "}
+                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>
+                          -15 à -25 pts
+                        </strong>{" "}
+                        (chaque défaite fait perdre des points).
+                      </div>
+                      <div>
+                        • <strong>Anti-Alliance</strong> : au-delà de 2 parties le même jour entre les 4 mêmes joueurs, la 3e est divisée par 2 (+12 pts) et la 4e+ rapporte{" "}
+                        <strong>0 pt</strong> (défaite : -25 pts).
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <div
                   style={{
@@ -1200,121 +1288,360 @@ export function ClassementView() {
                   rowBorder = "none";
                 }
 
+                const isExpanded = expandedPlayerKey === player.playerKey;
+                const playerAdj =
+                  adjustments.find((a) => a.playerKey === player.playerKey) ??
+                  null;
+                const adminBonusPts = playerAdj?.bonusPoints ?? 0;
+
                 return (
                   <div
                     key={player.playerKey}
                     style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "12px",
-                      padding: "13px 16px",
                       borderBottom: rowBorder,
                     }}
                   >
-                    <div
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isExpanded) {
+                          setExpandedPlayerKey(null);
+                        } else {
+                          setExpandedPlayerKey(player.playerKey);
+                        }
+                      }}
                       style={{
+                        width: "100%",
+                        background: "transparent",
+                        border: "none",
+                        textAlign: "left",
+                        cursor: "pointer",
                         display: "flex",
                         alignItems: "center",
+                        justifyContent: "space-between",
                         gap: "12px",
-                        minWidth: 0,
+                        padding: "13px 16px",
                       }}
                     >
-                      <span
-                        className="font-display tabular-nums"
+                      <div
                         style={{
-                          width: "28px",
-                          fontSize: "22px",
-                          fontWeight: 800,
-                          color: rankColor,
-                          textAlign: "right",
-                          flexShrink: 0,
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "12px",
+                          minWidth: 0,
                         }}
                       >
-                        {player.rank}
-                      </span>
-
-                      <div style={{ minWidth: 0 }}>
-                        <div
+                        <span
+                          className="font-display tabular-nums"
                           style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "6px",
-                            flexWrap: "wrap",
+                            width: "28px",
+                            fontSize: "22px",
+                            fontWeight: 800,
+                            color: rankColor,
+                            textAlign: "right",
+                            flexShrink: 0,
                           }}
                         >
-                          <strong
+                          {player.rank}
+                        </span>
+
+                        <div style={{ minWidth: 0 }}>
+                          <div
                             style={{
-                              fontSize: "16px",
-                              fontWeight: 700,
-                              color: "var(--ink-primary)",
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "6px",
+                              flexWrap: "wrap",
                             }}
                           >
-                            {player.displayName}
-                          </strong>
-                          {isVerified && (
-                            <span
-                              className="badge badge-pass"
-                              style={{ fontSize: "10px", padding: "1px 6px" }}
+                            <strong
+                              style={{
+                                fontSize: "16px",
+                                fontWeight: 700,
+                                color: "var(--ink-primary)",
+                              }}
                             >
-                              Vérifié
+                              {player.displayName}
+                            </strong>
+                            {isVerified && (
+                              <span
+                                className="badge badge-pass"
+                                style={{ fontSize: "10px", padding: "1px 6px" }}
+                              >
+                                Vérifié
+                              </span>
+                            )}
+                            {adminBonusPts < 0 && (
+                              <span
+                                className="badge badge-fail"
+                                style={{ fontSize: "10px", padding: "1px 6px" }}
+                              >
+                                Malus {adminBonusPts} pts
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: "12px",
+                              color: "var(--ink-muted)",
+                              marginTop: "1px",
+                            }}
+                          >
+                            {player.promoYear} · {player.department} ·{" "}
+                            {player.gamesWon}V–{player.gamesLost}D (
+                            {player.winRatePercent}%)
+                          </div>
+
+                          {/* PILLS DE SUIVI RAPIDE : PROIE / PIRE ENNEMI / ALLIE */}
+                          <div
+                            style={{
+                              display: "flex",
+                              gap: "6px",
+                              flexWrap: "wrap",
+                              marginTop: "5px",
+                            }}
+                          >
+                            {player.favoriteVictim !== null && (
+                              <span
+                                style={{
+                                  fontSize: "10.5px",
+                                  fontWeight: 700,
+                                  padding: "2px 7px",
+                                  borderRadius: "999px",
+                                  backgroundColor: "rgba(45, 125, 78, 0.12)",
+                                  color: "#2D7D4E",
+                                }}
+                              >
+                                Fort contre : {player.favoriteVictim.name} (
+                                {player.favoriteVictim.wins}V)
+                              </span>
+                            )}
+                            {player.nemesis !== null && (
+                              <span
+                                style={{
+                                  fontSize: "10.5px",
+                                  fontWeight: 700,
+                                  padding: "2px 7px",
+                                  borderRadius: "999px",
+                                  backgroundColor: "rgba(200, 52, 43, 0.12)",
+                                  color: "#C8342B",
+                                }}
+                              >
+                                Pire ennemi : {player.nemesis.name} (
+                                {player.nemesis.losses}D)
+                              </span>
+                            )}
+                            {player.bestPartner !== null && (
+                              <span
+                                style={{
+                                  fontSize: "10.5px",
+                                  fontWeight: 700,
+                                  padding: "2px 7px",
+                                  borderRadius: "999px",
+                                  backgroundColor: "rgba(232, 166, 40, 0.16)",
+                                  color: "#A64622",
+                                }}
+                              >
+                                Allié : {player.bestPartner.name} (
+                                {player.bestPartner.wins}V)
+                              </span>
+                            )}
+                            <span
+                              style={{
+                                fontSize: "10.5px",
+                                fontWeight: 600,
+                                color: "var(--ink-muted)",
+                              }}
+                            >
+                              {isExpanded && "▲ Masquer suivi"}
+                              {!isExpanded && "▼ Suivi & détail des points"}
                             </span>
-                          )}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: "12px",
-                            color: "var(--ink-muted)",
-                            marginTop: "1px",
-                          }}
-                        >
-                          {player.promoYear} · {player.department} ·{" "}
-                          {player.gamesWon}V–{player.gamesLost}D (
-                          {player.winRatePercent}%)
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "baseline",
-                        gap: "10px",
-                        flexShrink: 0,
-                        textAlign: "right",
-                      }}
-                    >
-                      <span
-                        className="tabular-nums"
+                      <div
                         style={{
-                          fontSize: "12px",
-                          fontWeight: 600,
-                          color: "var(--ink-muted)",
+                          display: "flex",
+                          alignItems: "baseline",
+                          gap: "10px",
+                          flexShrink: 0,
+                          textAlign: "right",
                         }}
                       >
-                        {formatSignedDiff(player.netBalance)}
-                      </span>
-                      <span
-                        className="font-display tabular-nums"
-                        style={{
-                          fontSize: "24px",
-                          fontWeight: 800,
-                          color: "var(--ink-primary)",
-                          minWidth: "68px",
-                        }}
-                      >
-                        {player.annualPoints}{" "}
                         <span
+                          className="tabular-nums"
                           style={{
                             fontSize: "12px",
                             fontWeight: 600,
                             color: "var(--ink-muted)",
                           }}
                         >
-                          pts
+                          {formatSignedDiff(player.netBalance)}
                         </span>
-                      </span>
-                    </div>
+                        <span
+                          className="font-display tabular-nums"
+                          style={{
+                            fontSize: "24px",
+                            fontWeight: 800,
+                            color: "var(--ink-primary)",
+                            minWidth: "68px",
+                          }}
+                        >
+                          {player.annualPoints}{" "}
+                          <span
+                            style={{
+                              fontSize: "12px",
+                              fontWeight: 600,
+                              color: "var(--ink-muted)",
+                            }}
+                          >
+                            pts
+                          </span>
+                        </span>
+                      </div>
+                    </button>
+
+                    {/* FICHE DE SUIVI DETAILLEE DU JOUEUR (RIVALITES + CALCUL EXACT DES POINTS) */}
+                    {isExpanded && (
+                      <div
+                        style={{
+                          padding: "0 16px 14px 48px",
+                          display: "grid",
+                          gridTemplateColumns:
+                            "repeat(auto-fit, minmax(220px, 1fr))",
+                          gap: "10px",
+                        }}
+                      >
+                        <div
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: "8px",
+                            backgroundColor: "var(--bg-elevated)",
+                            border: "1px solid var(--border-subtle)",
+                            fontSize: "12px",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "5px",
+                          }}
+                        >
+                          <strong
+                            className="font-display"
+                            style={{
+                              fontSize: "14px",
+                              textTransform: "uppercase",
+                              color: "var(--ink-primary)",
+                            }}
+                          >
+                            Suivi Rivalités &amp; Partenaire
+                          </strong>
+                          <div>
+                            • <strong>Plus fort contre (Proie)</strong> :{" "}
+                            {player.favoriteVictim !== null &&
+                              `${player.favoriteVictim.name} (${player.favoriteVictim.wins} victoire(s) sur ${player.favoriteVictim.games} duel(s))`}
+                            {player.favoriteVictim === null &&
+                              "Aucune victoire enregistrée pour l'instant"}
+                          </div>
+                          <div>
+                            • <strong>Pire ennemi (Bête noire)</strong> :{" "}
+                            {player.nemesis !== null &&
+                              `${player.nemesis.name} (${player.nemesis.losses} défaite(s) sur ${player.nemesis.games} duel(s))`}
+                            {player.nemesis === null &&
+                              "Invaincu (aucune défaite enregistrée)"}
+                          </div>
+                          <div>
+                            • <strong>Meilleur allié</strong> :{" "}
+                            {player.bestPartner !== null &&
+                              `${player.bestPartner.name} (${player.bestPartner.wins}V / ${player.bestPartner.games} matchs ensemble)`}
+                            {player.bestPartner === null &&
+                              "Aucun partenaire régulier"}
+                          </div>
+                        </div>
+
+                        <div
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: "8px",
+                            backgroundColor: "var(--bg-elevated)",
+                            border: "1px solid var(--border-subtle)",
+                            fontSize: "12px",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "5px",
+                          }}
+                        >
+                          <strong
+                            className="font-display"
+                            style={{
+                              fontSize: "14px",
+                              textTransform: "uppercase",
+                              color: "var(--ink-primary)",
+                            }}
+                          >
+                            Détail du calcul ({player.annualPoints} pts)
+                          </strong>
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                            }}
+                          >
+                            <span>
+                              Tournois ({player.tournamentGames} matchs) :
+                            </span>
+                            <strong
+                              className="tabular-nums"
+                              style={{ color: "#2D7D4E" }}
+                            >
+                              +{player.tournamentPoints} pts
+                            </strong>
+                          </div>
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                            }}
+                          >
+                            <span>
+                              Victoires au BAR ({player.casualGames} parties) :
+                            </span>
+                            <strong
+                              className="tabular-nums"
+                              style={{ color: "#2D7D4E" }}
+                            >
+                              +{player.casualWinPoints} pts
+                            </strong>
+                          </div>
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                            }}
+                          >
+                            <span>Défaites au BAR (malus défaites) :</span>
+                            <strong
+                              className="tabular-nums"
+                              style={{ color: "#C8342B" }}
+                            >
+                              -{player.casualLossPenaltyPoints} pts
+                            </strong>
+                          </div>
+                          {adminBonusPts !== 0 && (
+                            <div
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                              }}
+                            >
+                              <span>Ajustement / Sanction Admin :</span>
+                              <strong className="tabular-nums">
+                                {formatSignedDiff(adminBonusPts)} pts
+                              </strong>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}

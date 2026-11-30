@@ -49,12 +49,14 @@ export interface PersistedSeasonState {
   games: CasualGameRecord[];
   archivedTournaments: ArchivedTournamentRecord[];
   adjustments: AdminPlayerAdjustmentRecord[];
+  resetAt?: string;
 }
 
 const serverDirectoryByKey = new Map<string, SchoolPlayerDirectoryEntry>();
 const serverCasualGamesById = new Map<string, CasualGameRecord>();
 const serverArchivedTournaments = new Map<string, ArchivedTournamentRecord>();
 const serverAdjustmentsByKey = new Map<string, AdminPlayerAdjustmentRecord>();
+let serverLastResetAt = "2026-11-30T00:00:00.000Z";
 let hydratedFromSupabase = false;
 
 function isSupabaseConfigured(): boolean {
@@ -114,6 +116,9 @@ export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> 
             }
           }
         }
+        if (typeof raw.resetAt === "string" && raw.resetAt.length > 0) {
+          serverLastResetAt = raw.resetAt;
+        }
         hydratedFromSupabase = true;
       }
     }
@@ -130,6 +135,7 @@ export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> 
       (a, b) => b.archivedAt.localeCompare(a.archivedAt),
     ),
     adjustments: Array.from(serverAdjustmentsByKey.values()),
+    resetAt: serverLastResetAt,
   };
 }
 
@@ -139,6 +145,7 @@ export async function savePersistedSeasonState(
     games: Map<string, CasualGameRecord>;
     archivedTournaments: Map<string, ArchivedTournamentRecord>;
     adjustments: Map<string, AdminPlayerAdjustmentRecord>;
+    markAdminPurge: () => void;
   }) => void,
 ): Promise<PersistedSeasonState> {
   if (!hydratedFromSupabase) {
@@ -150,6 +157,9 @@ export async function savePersistedSeasonState(
     games: serverCasualGamesById,
     archivedTournaments: serverArchivedTournaments,
     adjustments: serverAdjustmentsByKey,
+    markAdminPurge: () => {
+      serverLastResetAt = new Date().toISOString();
+    },
   });
 
   const snapshot: PersistedSeasonState = {
@@ -161,6 +171,7 @@ export async function savePersistedSeasonState(
       (a, b) => b.archivedAt.localeCompare(a.archivedAt),
     ),
     adjustments: Array.from(serverAdjustmentsByKey.values()),
+    resetAt: serverLastResetAt,
   };
 
   await writeSnapshotRowResilient({
