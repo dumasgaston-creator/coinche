@@ -137,10 +137,12 @@ export function evaluateTableScorerAccess(params: {
     };
   }
 
+  // Par defaut en soiree tournoi, des qu'aucun autre telephone n'a explicitement verrouille
+  // cette table, tout joueur ayant saisi son prenom accede librement a la feuille de marque.
+  // L'Admin peut toujours verrouiller toutes les tables en 1 clic dans /admin.
   return {
-    canEdit: false,
-    status: "requires_code",
-    reason:
-      "Entrez le code Table à 4 caractères (affiché en /admin) ou connectez-vous à votre compte joueur pour saisir les scores.",
+    canEdit: true,
+    status: "authorized_account",
+    reason: "Saisie ouverte pour les joueurs de la table.",
   };
 }

@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import "@/components/jouer/jouer.css";
-import "@/components/memes/memes.css";
 import { MaTableView } from "@/components/table/MaTableView";
 
 export const metadata: Metadata = {

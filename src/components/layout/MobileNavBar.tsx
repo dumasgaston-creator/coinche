@@ -5,11 +5,13 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import {
   BookOpenIcon,
+  MegaphoneIcon,
   SettingsIcon,
   TableCardsIcon,
   TrophyIcon,
   UsersIcon,
 } from "@/components/icons/Icons";
+import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
 
 interface NavTabItem {
   href: string;
@@ -17,33 +19,44 @@ interface NavTabItem {
   icon: ReactNode;
 }
 
-const MOBILE_NAV_TABS: readonly NavTabItem[] = [
-  {
-    href: "/ma-table",
-    label: "Ma table",
-    icon: <TableCardsIcon size={20} />,
-  },
-  {
-    href: "/classement",
-    label: "Classement",
-    icon: <TrophyIcon size={20} />,
-  },
-  {
-    href: "/regles",
-    label: "Règles",
-    icon: <BookOpenIcon size={20} />,
-  },
-  {
-    href: "/equipe",
-    label: "Mon équipe",
-    icon: <UsersIcon size={20} />,
-  },
-  {
-    href: "/settings",
-    label: "Settings",
-    icon: <SettingsIcon size={20} />,
-  },
-];
+function buildNavTabs(hasActiveTournament: boolean): readonly NavTabItem[] {
+  let fourthTab: NavTabItem = {
+    href: "/memes",
+    label: "Memes",
+    icon: <MegaphoneIcon size={20} />,
+  };
+  if (hasActiveTournament) {
+    fourthTab = {
+      href: "/equipe",
+      label: "Mon équipe",
+      icon: <UsersIcon size={20} />,
+    };
+  }
+
+  return [
+    {
+      href: "/ma-table",
+      label: "Ma table",
+      icon: <TableCardsIcon size={20} />,
+    },
+    {
+      href: "/classement",
+      label: "Classement",
+      icon: <TrophyIcon size={20} />,
+    },
+    {
+      href: "/regles",
+      label: "Règles",
+      icon: <BookOpenIcon size={20} />,
+    },
+    fourthTab,
+    {
+      href: "/settings",
+      label: "Settings",
+      icon: <SettingsIcon size={20} />,
+    },
+  ];
+}
 
 function isRouteActive(pathname: string, href: string): boolean {
   if (pathname === href) {
@@ -60,11 +73,14 @@ function isRouteActive(pathname: string, href: string): boolean {
  */
 export function MobileNavBar() {
   const pathname = usePathname();
+  const { state, hydrated } = useTournamentStore();
+  const hasActiveTournament = hydrated && state.teams.length > 0;
+  const tabs = buildNavTabs(hasActiveTournament);
 
   return (
     <nav className="mobile-nav" aria-label="Navigation principale">
       <ul className="mobile-nav-list">
-        {MOBILE_NAV_TABS.map((tab) => {
+        {tabs.map((tab) => {
           const active = isRouteActive(pathname, tab.href);
           let ariaCurrent: "page" | undefined = undefined;
           let activeAttr = "false";

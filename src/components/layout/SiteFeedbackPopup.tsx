@@ -104,15 +104,15 @@ export function SiteFeedbackPopup(props: SiteFeedbackPopupProps) {
         style={{
           width: "100%",
           maxWidth: "430px",
-          backgroundColor: "var(--bg-card)",
-          color: "var(--ink-primary)",
+          backgroundColor: "var(--bg-surface, #fffdf8)",
+          color: "var(--ink-primary, #181310)",
           borderRadius: "20px",
-          border: "1.5px solid #e8a628",
-          padding: "20px",
+          border: "2px solid #e8a628",
+          padding: "22px",
           display: "flex",
           flexDirection: "column",
           gap: "14px",
-          boxShadow: "0 18px 46px rgba(0, 0, 0, 0.35)",
+          boxShadow: "0 22px 54px rgba(0, 0, 0, 0.52)",
         }}
       >
         <div

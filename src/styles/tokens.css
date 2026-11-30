@@ -8,6 +8,8 @@
   /* Surfaces & fonds papier cartonné */
   --bg-page: #f3ece0;
   --bg-surface: #fbf7ef;
+  --bg-card: #fffdf8;
+  --bg-elevated: #f5eee1;
   --bg-surface-alt: #eae0ce;
   --bg-surface-pressed: #dfd2bc;
   --bg-header: rgba(243, 236, 224, 0.96);
@@ -78,6 +80,8 @@
 [data-theme="dark"] {
   --bg-page: #14100e;
   --bg-surface: #1e1815;
+  --bg-card: #221b17;
+  --bg-elevated: #2c231e;
   --bg-surface-alt: #28201c;
   --bg-surface-pressed: #332924;
   --bg-header: rgba(20, 16, 14, 0.96);
