@@ -1,5 +1,8 @@
 import "server-only";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import {
+  readSnapshotRowResilient,
+  writeSnapshotRowResilient,
+} from "@/lib/supabase/vault-fallback";
 import type {
   CasualGameRecord,
   SchoolPlayerDirectoryEntry,
@@ -73,59 +76,49 @@ function isSupabaseConfigured(): boolean {
 }
 
 export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> {
-  if (isSupabaseConfigured()) {
-    try {
-      const adminClient = createSupabaseAdminClient();
-      const { data, error } = await adminClient
-        .from("tournament_live_snapshots")
-        .select("state_json")
-        .eq("id", SEASON_SNAPSHOT_ID)
-        .maybeSingle();
+  try {
+    const data = await readSnapshotRowResilient(SEASON_SNAPSHOT_ID);
+    if (data !== null) {
+      const raw = data.state_json as Partial<PersistedSeasonState> | undefined;
+      if (raw !== undefined && raw !== null) {
+        serverDirectoryByKey.clear();
+        serverCasualGamesById.clear();
+        serverArchivedTournaments.clear();
+        serverAdjustmentsByKey.clear();
 
-      if (error === null && data !== null) {
-        const raw = (data as { state_json?: unknown }).state_json as
-          | Partial<PersistedSeasonState>
-          | undefined;
-        if (raw !== undefined && raw !== null) {
-          serverDirectoryByKey.clear();
-          serverCasualGamesById.clear();
-          serverArchivedTournaments.clear();
-          serverAdjustmentsByKey.clear();
-
-          if (Array.isArray(raw.directory)) {
-            for (const entry of raw.directory) {
-              if (entry && typeof entry.normalizedKey === "string") {
-                serverDirectoryByKey.set(entry.normalizedKey, entry);
-              }
+        if (Array.isArray(raw.directory)) {
+          for (const entry of raw.directory) {
+            if (entry && typeof entry.normalizedKey === "string") {
+              serverDirectoryByKey.set(entry.normalizedKey, entry);
             }
           }
-          if (Array.isArray(raw.games)) {
-            for (const g of raw.games) {
-              if (g && typeof g.id === "string") {
-                serverCasualGamesById.set(g.id, g);
-              }
-            }
-          }
-          if (Array.isArray(raw.archivedTournaments)) {
-            for (const t of raw.archivedTournaments) {
-              if (t && typeof t.id === "string") {
-                serverArchivedTournaments.set(t.id, t);
-              }
-            }
-          }
-          if (Array.isArray(raw.adjustments)) {
-            for (const adj of raw.adjustments) {
-              if (adj && typeof adj.playerKey === "string") {
-                serverAdjustmentsByKey.set(adj.playerKey, adj);
-              }
-            }
-          }
-          hydratedFromSupabase = true;
         }
+        if (Array.isArray(raw.games)) {
+          for (const g of raw.games) {
+            if (g && typeof g.id === "string") {
+              serverCasualGamesById.set(g.id, g);
+            }
+          }
+        }
+        if (Array.isArray(raw.archivedTournaments)) {
+          for (const t of raw.archivedTournaments) {
+            if (t && typeof t.id === "string") {
+              serverArchivedTournaments.set(t.id, t);
+            }
+          }
+        }
+        if (Array.isArray(raw.adjustments)) {
+          for (const adj of raw.adjustments) {
+            if (adj && typeof adj.playerKey === "string") {
+              serverAdjustmentsByKey.set(adj.playerKey, adj);
+            }
+          }
+        }
+        hydratedFromSupabase = true;
       }
-    } catch {
-      // Fallback memoire
     }
+  } catch {
+    // Fallback memoire
   }
 
   return {
@@ -170,22 +163,13 @@ export async function savePersistedSeasonState(
     adjustments: Array.from(serverAdjustmentsByKey.values()),
   };
 
-  if (isSupabaseConfigured()) {
-    try {
-      const adminClient = createSupabaseAdminClient();
-      await adminClient.from("tournament_live_snapshots").upsert(
-        {
-          id: SEASON_SNAPSHOT_ID,
-          revision: Date.now(),
-          state_json: snapshot,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "id" },
-      );
-    } catch (err) {
-      console.error("[casual-sync] Erreur sauvegarde Supabase:", err);
-    }
-  }
+  await writeSnapshotRowResilient({
+    id: SEASON_SNAPSHOT_ID,
+    revision: Date.now(),
+    state_json: snapshot,
+    last_event_json: null,
+    updated_at: new Date().toISOString(),
+  });
 
   return snapshot;
 }

@@ -292,10 +292,7 @@ export function ClassementView() {
     for (const adj of adjustments) {
       const existing = map.get(adj.playerKey);
       if (existing !== undefined) {
-        existing.annualPoints = Math.max(
-          0,
-          existing.annualPoints + adj.bonusPoints,
-        );
+        existing.annualPoints = existing.annualPoints + adj.bonusPoints;
         existing.gamesWon = Math.max(0, existing.gamesWon + adj.bonusWins);
         existing.gamesLost = Math.max(0, existing.gamesLost + adj.bonusLosses);
         existing.gamesPlayed = existing.gamesWon + existing.gamesLost;
@@ -320,7 +317,7 @@ export function ClassementView() {
           promoYear: "2A",
           playStyle: "Complet",
           addedByPseudo: "Bureau",
-          annualPoints: Math.max(0, adj.bonusPoints),
+          annualPoints: adj.bonusPoints,
           netBalance: adj.bonusPoints,
           gamesPlayed: totalG,
           gamesWon: wins,
@@ -854,6 +851,312 @@ export function ClassementView() {
               )}
             </div>
           </div>
+
+          {/* PODIUM VISUEL TOP 3 COINCH'EIRB + BAREME ANTI-TRICHE */}
+          {(() => {
+            interface PodiumSlotView {
+              place: 1 | 2 | 3;
+              name: string;
+              subLabel: string;
+              points: number;
+              recordLabel: string;
+              isEmpty: boolean;
+            }
+
+            const slots: [PodiumSlotView, PodiumSlotView, PodiumSlotView] = [
+              {
+                place: 2,
+                name: "Place à prendre",
+                subLabel: "2e du classement",
+                points: 0,
+                recordLabel: "0V – 0D",
+                isEmpty: true,
+              },
+              {
+                place: 1,
+                name: "Place à prendre",
+                subLabel: "Champion Coinch'Eirb",
+                points: 0,
+                recordLabel: "0V – 0D",
+                isEmpty: true,
+              },
+              {
+                place: 3,
+                name: "Place à prendre",
+                subLabel: "3e du classement",
+                points: 0,
+                recordLabel: "0V – 0D",
+                isEmpty: true,
+              },
+            ];
+
+            if (seasonTab === "individual") {
+              const p1 = filteredIndividuals[0];
+              const p2 = filteredIndividuals[1];
+              const p3 = filteredIndividuals[2];
+              if (p1 !== undefined) {
+                slots[1] = {
+                  place: 1,
+                  name: p1.displayName,
+                  subLabel: `${p1.promoYear} · ${p1.department}`,
+                  points: p1.annualPoints,
+                  recordLabel: `${p1.gamesWon}V – ${p1.gamesLost}D (${p1.winRatePercent}%)`,
+                  isEmpty: false,
+                };
+              }
+              if (p2 !== undefined) {
+                slots[0] = {
+                  place: 2,
+                  name: p2.displayName,
+                  subLabel: `${p2.promoYear} · ${p2.department}`,
+                  points: p2.annualPoints,
+                  recordLabel: `${p2.gamesWon}V – ${p2.gamesLost}D (${p2.winRatePercent}%)`,
+                  isEmpty: false,
+                };
+              }
+              if (p3 !== undefined) {
+                slots[2] = {
+                  place: 3,
+                  name: p3.displayName,
+                  subLabel: `${p3.promoYear} · ${p3.department}`,
+                  points: p3.annualPoints,
+                  recordLabel: `${p3.gamesWon}V – ${p3.gamesLost}D (${p3.winRatePercent}%)`,
+                  isEmpty: false,
+                };
+              }
+            } else {
+              const t1 = filteredTeams[0];
+              const t2 = filteredTeams[1];
+              const t3 = filteredTeams[2];
+              if (t1 !== undefined) {
+                slots[1] = {
+                  place: 1,
+                  name: t1.pairLabel,
+                  subLabel: t1.promotionLabel,
+                  points: t1.teamPoints,
+                  recordLabel: `${t1.matchesWon}V – ${t1.matchesLost}D (${t1.winRatePercent}%)`,
+                  isEmpty: false,
+                };
+              }
+              if (t2 !== undefined) {
+                slots[0] = {
+                  place: 2,
+                  name: t2.pairLabel,
+                  subLabel: t2.promotionLabel,
+                  points: t2.teamPoints,
+                  recordLabel: `${t2.matchesWon}V – ${t2.matchesLost}D (${t2.winRatePercent}%)`,
+                  isEmpty: false,
+                };
+              }
+              if (t3 !== undefined) {
+                slots[2] = {
+                  place: 3,
+                  name: t3.pairLabel,
+                  subLabel: t3.promotionLabel,
+                  points: t3.teamPoints,
+                  recordLabel: `${t3.matchesWon}V – ${t3.matchesLost}D (${t3.winRatePercent}%)`,
+                  isEmpty: false,
+                };
+              }
+            }
+
+            return (
+              <div
+                className="card-ruled"
+                style={{
+                  padding: "16px 14px 14px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "12px",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <span className="eyebrow">
+                    <TrophyIcon size={13} />
+                    <span>Podium Coinch&apos;Eirb · Saison 2026-2027</span>
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "11px",
+                      fontWeight: 700,
+                      color: "var(--ink-muted)",
+                    }}
+                  >
+                    Barème sécurisé : Victoire BAR +25..35 pts · Défaite -15..25 pts · Anti-alliance actif
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1.15fr 1fr",
+                    gap: "10px",
+                    alignItems: "end",
+                    paddingTop: "6px",
+                  }}
+                >
+                  {slots.map((slot) => {
+                    let pedestalHeight = "96px";
+                    let borderColor = "var(--border-strong)";
+                    let badgeBg = "var(--bg-elevated)";
+                    let badgeColor = "var(--ink-primary)";
+                    let cardBg = "var(--bg-card)";
+
+                    if (slot.place === 1) {
+                      pedestalHeight = "128px";
+                      borderColor = "#E8A628";
+                      badgeBg = "#E8A628";
+                      badgeColor = "#161210";
+                      cardBg = "rgba(232, 166, 40, 0.1)";
+                    } else if (slot.place === 2) {
+                      pedestalHeight = "106px";
+                      borderColor = "var(--ink-secondary)";
+                      badgeBg = "var(--ink-primary)";
+                      badgeColor = "var(--bg-card)";
+                    } else if (slot.place === 3) {
+                      pedestalHeight = "92px";
+                      borderColor = "#A64622";
+                      badgeBg = "#A64622";
+                      badgeColor = "#FFFDF8";
+                    }
+
+                    let nameOpacity = 1;
+                    if (slot.isEmpty) {
+                      nameOpacity = 0.55;
+                    }
+
+                    return (
+                      <div
+                        key={slot.place}
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          textAlign: "center",
+                          gap: "6px",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "center",
+                            gap: "2px",
+                            opacity: nameOpacity,
+                            minWidth: 0,
+                            width: "100%",
+                          }}
+                        >
+                          <span
+                            className="font-display"
+                            style={{
+                              fontSize: "clamp(15px, 2.8vw, 19px)",
+                              fontWeight: 800,
+                              color: "var(--ink-primary)",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                              maxWidth: "100%",
+                            }}
+                          >
+                            {slot.name}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: "10.5px",
+                              color: "var(--ink-muted)",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                              maxWidth: "100%",
+                            }}
+                          >
+                            {slot.subLabel}
+                          </span>
+                        </div>
+
+                        <div
+                          style={{
+                            width: "100%",
+                            minHeight: pedestalHeight,
+                            padding: "10px 8px",
+                            borderRadius: "10px 10px 6px 6px",
+                            border: `2px solid ${borderColor}`,
+                            backgroundColor: cardBg,
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "4px",
+                          }}
+                        >
+                          <span
+                            className="font-display tabular-nums"
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              gap: "4px",
+                              padding: "2px 10px",
+                              borderRadius: "999px",
+                              backgroundColor: badgeBg,
+                              color: badgeColor,
+                              fontSize: "13px",
+                              fontWeight: 800,
+                            }}
+                          >
+                            {slot.place === 1 && <TrophyIcon size={12} />}
+                            <span>#{slot.place}</span>
+                          </span>
+
+                          <div
+                            className="font-display tabular-nums"
+                            style={{
+                              fontSize: "clamp(20px, 3.6vw, 26px)",
+                              fontWeight: 800,
+                              lineHeight: 1,
+                              color: "var(--ink-primary)",
+                            }}
+                          >
+                            {slot.points}
+                            <span
+                              style={{
+                                fontSize: "11px",
+                                fontWeight: 700,
+                                marginLeft: "2px",
+                                color: "var(--ink-muted)",
+                              }}
+                            >
+                              PTS
+                            </span>
+                          </div>
+
+                          <span
+                            className="tabular-nums"
+                            style={{
+                              fontSize: "10.5px",
+                              fontWeight: 700,
+                              color: "var(--ink-secondary)",
+                            }}
+                          >
+                            {slot.recordLabel}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* SOUS-VUE 1A : CLASSEMENT INDIVIDUEL */}
           {seasonTab === "individual" && (

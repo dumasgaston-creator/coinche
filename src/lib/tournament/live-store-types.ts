@@ -257,11 +257,11 @@ function buildDefaultTournamentMeta(
 }
 
 /**
- * Construit par defaut le tournoi de test complet importe depuis
- * `Tournoi_Coincheirb_avec_huitiemes.xlsx` (23 equipes, 6 poules A-F et arbre final avec Huitiemes).
+ * Construit par defaut un etat vierge remis a zero (0 equipe, 0 match, 0 point)
+ * pour garantir un comptage securise sans donnees de test parasites.
  */
 export function createDefaultUnifiedTournamentState(): UnifiedTournamentState {
-  return createExcelTestTournamentWithHuitiemesState();
+  return createCleanCheckinTournamentState();
 }
 
 /**

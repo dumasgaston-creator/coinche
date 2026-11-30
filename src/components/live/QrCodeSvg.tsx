@@ -222,16 +222,20 @@ function writeFormatInfo(
   const format = computeFormatBits(maskId);
   for (let i = 0; i < 15; i += 1) {
     const bit = ((format >> i) & 1) === 1;
-    // Copie 1 : autour du motif haut-gauche
+    // Copie 1 : autour du motif haut-gauche (saute la ligne 6 et la colonne 6 du timing pattern)
     if (i < 6) {
       setModule(grid, reserved, i, 8, bit);
-    } else if (i < 8) {
-      setModule(grid, reserved, i + 1, 8, bit);
+    } else if (i === 6) {
+      setModule(grid, reserved, 7, 8, bit);
+    } else if (i === 7) {
+      setModule(grid, reserved, 8, 8, bit);
+    } else if (i === 8) {
+      setModule(grid, reserved, 8, 7, bit);
     } else {
       setModule(grid, reserved, 8, 14 - i, bit);
     }
 
-    // Copie 2 : bas-gauche et haut-droit
+    // Copie 2 : haut-droit (bits 0..7) et bas-gauche (bits 8..14)
     if (i < 8) {
       setModule(grid, reserved, 8, QR_SIZE - 1 - i, bit);
     } else {

@@ -13,6 +13,11 @@ import {
 } from "@/lib/security/sanitize";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
+  deleteClubAccountByIdResilient,
+  loadAllClubAccountsResilient,
+  updateClubAccountPasswordByIdResilient,
+} from "@/lib/supabase/vault-fallback";
+import {
   loadPersistedSeasonState,
   savePersistedSeasonState,
   type ArchivedTournamentRecord,
@@ -107,6 +112,9 @@ const adminManageActionSchema = z.discriminatedUnion("action", [
     action: z.literal("unblock_all_ips"),
   }),
   z.object({
+    action: z.literal("reset_all_season"),
+  }),
+  z.object({
     action: z.literal("block_ip_label"),
     ipOrIdentifier: z.string().trim().min(2).max(120),
   }),
@@ -123,43 +131,26 @@ export async function GET(): Promise<NextResponse> {
       blockedUntil: string | null;
     }> = [];
 
+    const allClubAccounts = await loadAllClubAccountsResilient();
+    for (const r of allClubAccounts) {
+      if (
+        r.normalizedPseudo.startsWith("passkey:") ||
+        r.normalizedPseudo.startsWith("sys:")
+      ) {
+        continue;
+      }
+      accounts.push({
+        id: r.id,
+        pseudo: r.pseudo,
+        firstName: r.firstName,
+        schoolYear: r.schoolYear,
+        createdAt: r.createdAt,
+      });
+    }
+
     if (isSupabaseConfigured()) {
       try {
         const adminClient = createSupabaseAdminClient();
-        const { data } = await adminClient
-          .from("club_accounts")
-          .select("id, pseudo, normalized_pseudo, first_name, school_year, created_at")
-          .not("normalized_pseudo", "like", "passkey:%")
-          .not("normalized_pseudo", "like", "sys:%")
-          .order("created_at", { ascending: false })
-          .limit(300);
-
-        if (Array.isArray(data)) {
-          for (const row of data) {
-            const r = row as {
-              id: string;
-              pseudo: string;
-              normalized_pseudo: string;
-              first_name: string;
-              school_year: string;
-              created_at: string;
-            };
-            if (
-              r.normalized_pseudo.startsWith("passkey:") ||
-              r.normalized_pseudo.startsWith("sys:")
-            ) {
-              continue;
-            }
-            accounts.push({
-              id: r.id,
-              pseudo: r.pseudo,
-              firstName: r.first_name,
-              schoolYear: r.school_year,
-              createdAt: r.created_at,
-            });
-          }
-        }
-
         const { data: rlData } = await adminClient
           .from("rate_limit_buckets")
           .select("bucket_key, attempts, blocked_until")
@@ -217,13 +208,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const data = parsed.data;
 
     if (data.action === "delete_account") {
-      if (isSupabaseConfigured()) {
-        const adminClient = createSupabaseAdminClient();
-        await adminClient
-          .from("club_accounts")
-          .delete()
-          .eq("id", data.accountId);
-      }
+      await deleteClubAccountByIdResilient(data.accountId);
       return NextResponse.json(
         { ok: true, message: "Compte supprimé." },
         { status: 200 },
@@ -232,13 +217,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     if (data.action === "reset_account_password") {
       const passwordHash = await hashSecret(data.newPassword);
-      if (isSupabaseConfigured()) {
-        const adminClient = createSupabaseAdminClient();
-        await adminClient
-          .from("club_accounts")
-          .update({ password_hash: passwordHash })
-          .eq("id", data.accountId);
-      }
+      await updateClubAccountPasswordByIdResilient(
+        data.accountId,
+        passwordHash,
+      );
       return NextResponse.json(
         { ok: true, message: "Mot de passe du compte mis à jour." },
         { status: 200 },
@@ -350,6 +332,26 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       });
       return NextResponse.json(
         { ok: true, message: "Archive de tournoi supprimée.", season },
+        { status: 200 },
+      );
+    }
+
+    if (data.action === "reset_all_season") {
+      const season = await savePersistedSeasonState(
+        ({ directory, games, archivedTournaments, adjustments }) => {
+          directory.clear();
+          games.clear();
+          archivedTournaments.clear();
+          adjustments.clear();
+        },
+      );
+      return NextResponse.json(
+        {
+          ok: true,
+          message:
+            "Classement annuel, parties libres et historique remis intégralement à zéro !",
+          season,
+        },
         { status: 200 },
       );
     }

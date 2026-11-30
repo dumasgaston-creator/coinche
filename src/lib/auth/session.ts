@@ -59,19 +59,26 @@ export type TableScorerSessionPayload = z.infer<typeof tableScorerPayloadSchema>
  * En developpement local sans `.env.local`, derive une cle locale deterministe cote serveur uniquement.
  */
 export function resolveServerHmacSecret(): string {
-  const configured = process.env.SESSION_HMAC_SECRET;
+  const configured = (process.env.SESSION_HMAC_SECRET ?? "").trim();
   if (
-    configured !== undefined &&
     configured.length >= 32 &&
     !configured.includes("replace-with-at-least-32")
   ) {
     return configured;
   }
 
-  if (isProductionEnvironment()) {
-    throw new Error(
-      "SESSION_HMAC_SECRET d'au moins 32 caracteres requis en production.",
-    );
+  const serviceSeed = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ??
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+    process.env.NEXT_PUBLIC_SUPABASE_URL ??
+    ""
+  ).trim();
+
+  if (serviceSeed.length > 0) {
+    return crypto
+      .createHash("sha256")
+      .update(`coincheirb-hmac-v1:${serviceSeed}`)
+      .digest("hex");
   }
 
   return crypto

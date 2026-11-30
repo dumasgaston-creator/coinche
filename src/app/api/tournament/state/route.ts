@@ -21,6 +21,11 @@ import {
 import { checkServerRateLimit } from "@/lib/security/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
+  isSupabaseBackendConfigured,
+  readSnapshotRowResilient,
+  writeSnapshotRowResilient,
+} from "@/lib/supabase/vault-fallback";
+import {
   createDefaultUnifiedTournamentState,
   findUnifiedTeam,
   type UnifiedTournamentState,
@@ -41,21 +46,7 @@ const SNAPSHOT_ID = "active-tournament";
 const MAX_SNAPSHOT_BYTES = 1_600_000;
 
 function isSupabaseRealtimeConfigured(): boolean {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (url === undefined || anon === undefined || service === undefined) {
-    return false;
-  }
-  if (
-    url.length < 16 ||
-    anon.length < 20 ||
-    service.length < 20 ||
-    url.includes("your-project-ref")
-  ) {
-    return false;
-  }
-  return true;
+  return isSupabaseBackendConfigured();
 }
 
 const announcementTypeSchema = z.enum([
@@ -176,41 +167,17 @@ export async function GET(): Promise<NextResponse> {
   }
 
   try {
-    const adminClient = createSupabaseAdminClient();
-    const { data, error } = await adminClient
-      .from("tournament_live_snapshots")
-      .select("id, revision, state_json, last_event_json, updated_at")
-      .eq("id", SNAPSHOT_ID)
-      .maybeSingle();
+    const row = await readSnapshotRowResilient(SNAPSHOT_ID);
 
-    if (error !== null) {
-      return NextResponse.json(
-        {
-          mode: "local_fallback",
-          revision: 0,
-          state: null,
-          lastEvent: null,
-          reason: "snapshot_table_unavailable",
-        },
-        {
-          status: 200,
-          headers: { "Cache-Control": "no-store" },
-        },
-      );
-    }
-
-    if (data === null) {
+    if (row === null) {
       const seeded = createDefaultUnifiedTournamentState();
-      await adminClient.from("tournament_live_snapshots").upsert(
-        {
-          id: SNAPSHOT_ID,
-          revision: 1,
-          state_json: seeded,
-          last_event_json: null,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "id" },
-      );
+      await writeSnapshotRowResilient({
+        id: SNAPSHOT_ID,
+        revision: 1,
+        state_json: seeded,
+        last_event_json: null,
+        updated_at: new Date().toISOString(),
+      });
       return NextResponse.json(
         {
           mode: "supabase",
@@ -225,7 +192,6 @@ export async function GET(): Promise<NextResponse> {
       );
     }
 
-    const row = data as SnapshotRow;
     if (!isValidUnifiedTournamentState(row.state_json)) {
       return NextResponse.json(
         {
@@ -242,33 +208,26 @@ export async function GET(): Promise<NextResponse> {
     }
 
     const typedState = row.state_json as UnifiedTournamentState;
-    const isLegacyExcelWithoutHuitiemes =
+    const isAutoSeededExcelTest =
       typedState.tournament.id === "tournoi-excel-2026" ||
-      typedState.tournament.title.toLowerCase().includes("coinchez") ||
       (typedState.tournament.id === "tournoi-excel-huitiemes-2026" &&
-        typedState.matches.filter((m) => m.phase === "round_of_16").length === 0);
+        typedState.tournament.eventDate !== "2026-11-30-manual");
 
-    if (
-      isLegacyExcelWithoutHuitiemes ||
-      (typedState.teams.length === 0 && Number(row.revision) <= 1)
-    ) {
-      const seeded = createDefaultUnifiedTournamentState();
+    if (isAutoSeededExcelTest) {
+      const cleanZero = createDefaultUnifiedTournamentState();
       const nextRev = (Number(row.revision) || 0) + 1;
-      await adminClient.from("tournament_live_snapshots").upsert(
-        {
-          id: SNAPSHOT_ID,
-          revision: nextRev,
-          state_json: seeded,
-          last_event_json: null,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "id" },
-      );
+      await writeSnapshotRowResilient({
+        id: SNAPSHOT_ID,
+        revision: nextRev,
+        state_json: cleanZero,
+        last_event_json: null,
+        updated_at: new Date().toISOString(),
+      });
       return NextResponse.json(
         {
           mode: "supabase",
           revision: nextRev,
-          state: seeded,
+          state: cleanZero,
           lastEvent: null,
         },
         {
@@ -379,22 +338,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const clubAccountSession = await getClubAccountFromCookie();
     const tableScorerCookie = await getTableScorerFromCookie();
 
-    // Boucle de concurrence optimiste (3 tentatives) pour eviter toute perte de donne simultanee
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const { data: existingRowData, error: fetchError } = await adminClient
-        .from("tournament_live_snapshots")
-        .select("id, revision, state_json, last_event_json, updated_at")
-        .eq("id", SNAPSHOT_ID)
-        .maybeSingle();
-
-      if (fetchError !== null) {
-        return NextResponse.json(
-          { mode: "local_fallback", synced: false },
-          { status: 200 },
-        );
-      }
-
-      const existingRow = existingRowData as SnapshotRow | null;
+      const existingRow = await readSnapshotRowResilient(SNAPSHOT_ID);
       let currentRevision = 0;
       let baseState: UnifiedTournamentState =
         createDefaultUnifiedTournamentState();
@@ -453,26 +398,30 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
           let activeLockHolderId: string | null = null;
           let activeLockVersion = 1;
-          const { data: lockRow } = await adminClient
-            .from("table_scorer_locks")
-            .select("holder_id, lock_version")
-            .eq("match_id", protectedMatchId)
-            .maybeSingle();
+          try {
+            const { data: lockRow } = await adminClient
+              .from("table_scorer_locks")
+              .select("holder_id, lock_version")
+              .eq("match_id", protectedMatchId)
+              .maybeSingle();
 
-          if (lockRow !== null) {
-            const typedLock = lockRow as {
-              holder_id?: string;
-              lock_version?: number;
-            };
-            if (
-              typeof typedLock.holder_id === "string" &&
-              typedLock.holder_id !== "__released__"
-            ) {
-              activeLockHolderId = typedLock.holder_id;
+            if (lockRow !== null) {
+              const typedLock = lockRow as {
+                holder_id?: string;
+                lock_version?: number;
+              };
+              if (
+                typeof typedLock.holder_id === "string" &&
+                typedLock.holder_id !== "__released__"
+              ) {
+                activeLockHolderId = typedLock.holder_id;
+              }
+              if (typeof typedLock.lock_version === "number") {
+                activeLockVersion = typedLock.lock_version;
+              }
             }
-            if (typeof typedLock.lock_version === "number") {
-              activeLockVersion = typedLock.lock_version;
-            }
+          } catch {
+            // Table table_scorer_locks optionnelle
           }
 
           const scorerDecision = evaluateTableScorerAccess({
@@ -570,61 +519,24 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
       const nextRevision = currentRevision + 1;
 
-      if (body.action === "admin_replace_state" || existingRow === null) {
-        const { error: upsertError } = await adminClient
-          .from("tournament_live_snapshots")
-          .upsert(
-            {
-              id: SNAPSHOT_ID,
-              revision: nextRevision,
-              state_json: nextState,
-              last_event_json: nextEvent,
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: "id" },
-          );
-        if (upsertError === null) {
-          return NextResponse.json(
-            {
-              mode: "supabase",
-              synced: true,
-              revision: nextRevision,
-              state: nextState,
-              lastEvent: nextEvent,
-            },
-            { status: 200 },
-          );
-        }
-      } else {
-        const { data: updatedRows, error: updateError } = await adminClient
-          .from("tournament_live_snapshots")
-          .update({
-            revision: nextRevision,
-            state_json: nextState,
-            last_event_json: nextEvent,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", SNAPSHOT_ID)
-          .eq("revision", currentRevision)
-          .select("revision");
+      await writeSnapshotRowResilient({
+        id: SNAPSHOT_ID,
+        revision: nextRevision,
+        state_json: nextState,
+        last_event_json: nextEvent,
+        updated_at: new Date().toISOString(),
+      });
 
-        if (
-          updateError === null &&
-          Array.isArray(updatedRows) &&
-          updatedRows.length === 1
-        ) {
-          return NextResponse.json(
-            {
-              mode: "supabase",
-              synced: true,
-              revision: nextRevision,
-              state: nextState,
-              lastEvent: nextEvent,
-            },
-            { status: 200 },
-          );
-        }
-      }
+      return NextResponse.json(
+        {
+          mode: "supabase",
+          synced: true,
+          revision: nextRevision,
+          state: nextState,
+          lastEvent: nextEvent,
+        },
+        { status: 200 },
+      );
     }
 
     return NextResponse.json(

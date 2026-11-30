@@ -14,7 +14,10 @@ import {
   getHashedRequestClientKey,
 } from "@/lib/security/http";
 import { checkServerRateLimit } from "@/lib/security/rate-limit";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import {
+  findClubAccountResilient,
+  upsertClubAccountResilient,
+} from "@/lib/supabase/vault-fallback";
 
 export const dynamic = "force-dynamic";
 
@@ -104,76 +107,44 @@ function verifyChallengeToken(
 
 async function savePasskeyRecord(record: StoredPasskeyRecord): Promise<void> {
   memoryPasskeys.set(record.credentialId, record);
-  if (!isSupabaseConfigured()) {
-    return;
-  }
-  try {
-    const adminClient = createSupabaseAdminClient();
-    const packedHash = `webauthn$${record.algorithm}$${record.publicKeySpkiB64}$${record.accountId}$${record.schoolYear}`;
-    await adminClient.from("club_accounts").upsert(
-      {
-        id: `pk-${record.credentialId.slice(0, 72)}`,
-        pseudo: record.pseudo,
-        normalized_pseudo: `passkey:${record.credentialId}`,
-        first_name: record.firstName,
-        password_hash: packedHash,
-        school_year: record.targetType,
-        created_at: record.createdAt,
-      },
-      { onConflict: "normalized_pseudo" },
-    );
-  } catch (err) {
-    console.error("[passkey] Erreur sauvegarde Supabase:", err);
-  }
+  const packedHash = `webauthn$${record.algorithm}$${record.publicKeySpkiB64}$${record.accountId}$${record.schoolYear}`;
+  await upsertClubAccountResilient({
+    id: `pk-${record.credentialId.slice(0, 72)}`,
+    pseudo: record.pseudo,
+    normalizedPseudo: `passkey:${record.credentialId}`,
+    firstName: record.firstName,
+    passwordHash: packedHash,
+    schoolYear: record.targetType,
+    createdAt: record.createdAt,
+  });
 }
 
 async function findPasskeyRecord(
   credentialId: string,
 ): Promise<StoredPasskeyRecord | null> {
-  if (isSupabaseConfigured()) {
-    try {
-      const adminClient = createSupabaseAdminClient();
-      const { data, error } = await adminClient
-        .from("club_accounts")
-        .select(
-          "id, pseudo, normalized_pseudo, first_name, password_hash, school_year, created_at",
-        )
-        .eq("normalized_pseudo", `passkey:${credentialId}`)
-        .maybeSingle();
-
-      if (error === null && data !== null) {
-        const row = data as {
-          pseudo: string;
-          first_name: string;
-          password_hash: string;
-          school_year: string;
-          created_at: string;
-        };
-        const parts = row.password_hash.split("$");
-        if (parts[0] === "webauthn" && parts.length >= 5) {
-          const alg = Number.parseInt(parts[1] ?? "-7", 10);
-          const spki = parts[2] ?? "";
-          const accountId = parts[3] ?? `acc-${row.pseudo}`;
-          const schoolYear = parts[4] ?? "2026-2027";
-          let targetType: "player" | "admin" = "player";
-          if (row.school_year === "admin") {
-            targetType = "admin";
-          }
-          return {
-            credentialId,
-            targetType,
-            accountId,
-            pseudo: row.pseudo,
-            firstName: row.first_name,
-            schoolYear,
-            algorithm: alg,
-            publicKeySpkiB64: spki,
-            createdAt: row.created_at,
-          };
-        }
+  const row = await findClubAccountResilient(`passkey:${credentialId}`);
+  if (row !== null) {
+    const parts = row.passwordHash.split("$");
+    if (parts[0] === "webauthn" && parts.length >= 5) {
+      const alg = Number.parseInt(parts[1] ?? "-7", 10);
+      const spki = parts[2] ?? "";
+      const accountId = parts[3] ?? `acc-${row.pseudo}`;
+      const schoolYear = parts[4] ?? "2026-2027";
+      let targetType: "player" | "admin" = "player";
+      if (row.schoolYear === "admin") {
+        targetType = "admin";
       }
-    } catch {
-      // Fallback memoire
+      return {
+        credentialId,
+        targetType,
+        accountId,
+        pseudo: row.pseudo,
+        firstName: row.firstName,
+        schoolYear,
+        algorithm: alg,
+        publicKeySpkiB64: spki,
+        createdAt: row.createdAt,
+      };
     }
   }
   return memoryPasskeys.get(credentialId) ?? null;

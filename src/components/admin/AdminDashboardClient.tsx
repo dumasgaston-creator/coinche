@@ -950,7 +950,14 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
             className="btn btn-sm btn-secondary"
             onClick={() => {
               const excelState = createExcelTestTournamentWithHuitiemesState();
-              updateUnifiedTournamentState(() => excelState);
+              const manualExcelState = {
+                ...excelState,
+                tournament: {
+                  ...excelState.tournament,
+                  eventDate: "2026-11-30-manual",
+                },
+              };
+              updateUnifiedTournamentState(() => manualExcelState);
               setFeedback({
                 message:
                   "Tournoi Excel (23 équipes, 6 poules A-F + Huitièmes) chargé en base !",
@@ -958,7 +965,29 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
               });
             }}
           >
-            <span>Recharger Tournoi Excel (8es)</span>
+            <span>Charger Tournoi Excel (Test 8es)</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost-danger"
+            onClick={() => {
+              handleResetTournament();
+              void fetch("/api/admin/manage", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "reset_all_season" }),
+              }).then(() => {
+                window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
+              });
+              setFeedback({
+                message:
+                  "Tournoi ET Classement intégralement vidés et remis à zéro (0 équipe, 0 match, 0 point) !",
+                tone: "ok",
+              });
+            }}
+          >
+            <span>Tout vider &amp; Remettre à zéro</span>
           </button>
 
           {faceIdSupported && (

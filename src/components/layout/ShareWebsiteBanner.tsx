@@ -26,17 +26,22 @@ export function ShareWebsiteBanner(props: ShareWebsiteBannerProps) {
   const [showAppGuide, setShowAppGuide] = useState<boolean>(false);
 
   useEffect(() => {
+    if (
+      typeof window !== "undefined" &&
+      window.location.origin.length > 0 &&
+      !window.location.origin.includes("localhost")
+    ) {
+      setSiteUrl(window.location.origin.replace(/\/+$/, ""));
+      return;
+    }
     const configured = process.env.NEXT_PUBLIC_SITE_URL;
     if (
       configured !== undefined &&
       configured.trim().length > 8 &&
-      !configured.includes("localhost")
+      !configured.includes("localhost") &&
+      !configured.includes("example.com")
     ) {
       setSiteUrl(configured.trim().replace(/\/+$/, ""));
-      return;
-    }
-    if (typeof window !== "undefined" && window.location.origin.length > 0) {
-      setSiteUrl(window.location.origin);
     }
   }, []);
 
@@ -187,12 +192,12 @@ export function ShareWebsiteBanner(props: ShareWebsiteBannerProps) {
         >
           <div
             style={{
-              padding: "8px",
+              padding: "10px",
               borderRadius: "8px",
               backgroundColor: "#fffdf8",
             }}
           >
-            <QrCodeSvg value={partnerInviteUrl} size={136} />
+            <QrCodeSvg value={siteUrl} size={148} />
           </div>
           <div style={{ flex: "1 1 180px" }}>
             <strong
@@ -207,7 +212,7 @@ export function ShareWebsiteBanner(props: ShareWebsiteBannerProps) {
             </strong>
             <p
               style={{
-                margin: "4px 0 0",
+                margin: "4px 0 6px",
                 fontSize: "13px",
                 color: "#d5c7b8",
               }}
@@ -215,6 +220,20 @@ export function ShareWebsiteBanner(props: ShareWebsiteBannerProps) {
               Ouvre l&apos;appareil photo de ton téléphone pour rejoindre
               directement Coinch&apos;Eirb.
             </p>
+            <span
+              className="tabular-nums"
+              style={{
+                display: "inline-block",
+                padding: "3px 8px",
+                borderRadius: "6px",
+                backgroundColor: "rgba(232, 166, 40, 0.16)",
+                color: "#e8a628",
+                fontSize: "11.5px",
+                fontWeight: 700,
+              }}
+            >
+              {siteUrl}
+            </span>
           </div>
         </div>
       )}

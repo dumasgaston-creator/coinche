@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
+  CASUAL_LOCAL_EVENT,
+  CASUAL_STORE_KEY,
+  PLAYER_DIRECTORY_STORE_KEY,
   computeCombinedAnnualLeaderboard,
   type CasualGameRecord,
   type SchoolPlayerDirectoryEntry,
@@ -261,15 +264,34 @@ export function AdminRankingAndAccountsPanel(
           </button>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-sm btn-secondary"
-          onClick={() => {
-            void loadAdminData();
-          }}
-        >
-          Actualiser
-        </button>
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost-danger"
+            onClick={() => {
+              try {
+                window.localStorage.removeItem(CASUAL_STORE_KEY);
+                window.localStorage.removeItem(PLAYER_DIRECTORY_STORE_KEY);
+                window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
+              } catch {
+                // Ignore
+              }
+              void postManageAction({ action: "reset_all_season" });
+            }}
+          >
+            Vider &amp; Remettre le Classement à zéro
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-secondary"
+            onClick={() => {
+              void loadAdminData();
+            }}
+          >
+            Actualiser
+          </button>
+        </div>
       </div>
 
       {/* 1. GESTION DU CLASSEMENT GENERAL */}
@@ -282,13 +304,13 @@ export function AdminRankingAndAccountsPanel(
           }}
         >
           <section className="card-ruled">
-            <span className="eyebrow">Contrôle total Bureau</span>
+            <span className="eyebrow">Contrôle total Bureau &amp; Anti-Triche</span>
             <h2 className="section-title" style={{ marginTop: "4px" }}>
-              Ajouter ou modifier les points d&apos;un joueur
+              Bonus ou Sanction (Malus de points)
             </h2>
             <p style={{ fontSize: "13px", color: "var(--ink-secondary)", margin: "6px 0 12px" }}>
-              Clique sur un joueur dans la liste ou tape son nom pour lui
-              ajouter/retirer des points, des victoires ou des défaites.
+              Clique sur un joueur ou tape son nom pour lui retirer des points
+              en cas de triche / alliance, ou ajuster son score.
             </p>
 
             <form
@@ -305,6 +327,47 @@ export function AdminRankingAndAccountsPanel(
                   onChange={(e) => setTargetPlayerName(e.target.value)}
                   required
                 />
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  gap: "6px",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                }}
+              >
+                <span style={{ fontSize: "11.5px", fontWeight: 700, color: "var(--ink-muted)" }}>
+                  Sanctions rapides :
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost-danger"
+                  onClick={() => setBonusPoints("-50")}
+                >
+                  -50 pts (Avertissement)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost-danger"
+                  onClick={() => setBonusPoints("-100")}
+                >
+                  -100 pts (Alliance)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost-danger"
+                  onClick={() => setBonusPoints("-250")}
+                >
+                  -250 pts (Triche)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  onClick={() => setBonusPoints("0")}
+                >
+                  0 pt (Reset)
+                </button>
               </div>
 
               <div
@@ -401,7 +464,25 @@ export function AdminRankingAndAccountsPanel(
                       </div>
                     </div>
 
-                    <div style={{ display: "flex", gap: "6px" }}>
+                    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost-danger"
+                        title="Infliger un malus de -50 pts à ce joueur"
+                        onClick={() => {
+                          const currentBonus = adj?.bonusPoints ?? 0;
+                          void postManageAction({
+                            action: "adjust_player_stats",
+                            displayName: p.displayName,
+                            bonusPoints: currentBonus - 50,
+                            bonusWins: adj?.bonusWins ?? 0,
+                            bonusLosses: adj?.bonusLosses ?? 0,
+                            note: "Sanction anti-triche (-50 pts)",
+                          });
+                        }}
+                      >
+                        -50 pts
+                      </button>
                       <button
                         type="button"
                         className="btn btn-sm btn-secondary"

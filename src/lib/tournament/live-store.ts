@@ -208,7 +208,7 @@ const LEGACY_TOURNAMENT_STORAGE_KEYS: readonly string[] = [
   "coincheirb-unified-tournament-v1",
   "coincheirb-unified-tournament-v2",
 ];
-const CLEAN_RESET_FLAG_KEY = "coincheirb-excel-huitiemes-v4-done";
+const CLEAN_RESET_FLAG_KEY = "coincheirb-clean-zero-v5-done";
 
 function purgeLegacyFictionalStorageOnce(): void {
   if (typeof window === "undefined") {
@@ -223,6 +223,7 @@ function purgeLegacyFictionalStorageOnce(): void {
     }
     window.localStorage.removeItem(UNIFIED_STORE_STORAGE_KEY);
     window.localStorage.removeItem("coincheirb-casual-games-v1");
+    window.localStorage.removeItem("coincheirb-player-directory-v1");
     window.localStorage.removeItem("coincheirb-my-team-id");
     window.localStorage.removeItem("coincheirb-active-match-id");
     window.localStorage.removeItem("coincheirb-preview-team");

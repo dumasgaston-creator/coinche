@@ -759,7 +759,21 @@ export function computeCombinedAnnualLeaderboard(
     capots: number;
     generales: number;
     coinches: number;
+    sameQuartetGameNumber?: number;
   }) => {
+    const allFourKeys = new Set([
+      normalizeComparisonKey(params.sideA[0]),
+      normalizeComparisonKey(params.sideA[1]),
+      normalizeComparisonKey(params.sideB[0]),
+      normalizeComparisonKey(params.sideB[1]),
+    ]);
+    // Anti-triche : un meme joueur ne peut pas jouer contre lui-meme ou occuper 2 places a la table
+    if (!params.isTournament && allFourKeys.size < 4) {
+      return;
+    }
+
+    const repeatIndex = params.sameQuartetGameNumber ?? 1;
+
     const sides: Array<{
       players: [string, string];
       opponents: [string, string];
@@ -809,21 +823,42 @@ export function computeCombinedAnnualLeaderboard(
           acc.generalesCount += params.generales;
           acc.coinchesCount += params.coinches;
           if (params.isTournament) {
-            // En tournoi : chaque match gagne vaut exactement 100 pts (sans distorsion par le score),
-            // + 150 pts de trophee pour le vainqueur de la Finale afin que le gagnant du tournoi soit toujours 1er.
             let matchWinPts = 100;
             if (params.isFinal) {
               matchWinPts = 250;
             }
             acc.annualPoints += matchWinPts;
           } else {
-            // En partie libre au BAR : les points dependent de la victoire et de l'ecart de score
-            acc.annualPoints += 25 + Math.max(0, Math.round(diff / 15));
+            // Anti-triche & Anti-alliance au BAR :
+            // - Plafond strict de +35 pts max par partie (impossible de gonfler les scores en mettant 3000 - 0)
+            // - Decote anti-farming : au-dela de 2 parties avec le meme quatuor le meme jour, gain divise par 2 puis bloque a 0 pt
+            const cappedBonus = Math.min(
+              10,
+              Math.max(0, Math.round(diff / 25)),
+            );
+            let casualWinPts = 25 + cappedBonus;
+            if (repeatIndex === 3) {
+              casualWinPts = Math.round(casualWinPts / 2);
+            } else if (repeatIndex >= 4) {
+              casualWinPts = 0;
+            }
+            acc.annualPoints += casualWinPts;
           }
         } else {
           acc.gamesLost += 1;
           acc.currentStreak = 0;
-          // En tournoi : 0 point sur une defaite (aller en finale sans la gagner ne donne aucun bonus)
+          if (!params.isTournament) {
+            // Perte de points reelle en cas de defaite au BAR (-15 a -25 pts) pour empecher le spam de parties sans risque
+            const lossMarginPenalty = Math.min(
+              10,
+              Math.max(0, Math.round(Math.abs(diff) / 30)),
+            );
+            let lossPenalty = 15 + lossMarginPenalty;
+            if (repeatIndex >= 4) {
+              lossPenalty = 25;
+            }
+            acc.annualPoints -= lossPenalty;
+          }
         }
 
         const partnerKey = normalizeComparisonKey(partnerName);
@@ -860,12 +895,26 @@ export function computeCombinedAnnualLeaderboard(
     }
   };
 
-  // 1. Parties libres terminees au BAR
+  // 1. Parties libres terminees au BAR (avec suivi anti-alliance par quatuor et par jour)
+  const quartetDayCounter = new Map<string, number>();
   const orderedCasual = [...casualGames].reverse();
   for (const game of orderedCasual) {
     if (game.status !== "completed" || game.winnerSide === null) {
       continue;
     }
+    const dayKey = (game.createdAt ?? "").slice(0, 10);
+    const sortedPlayers = [
+      normalizeComparisonKey(game.teamA[0]),
+      normalizeComparisonKey(game.teamA[1]),
+      normalizeComparisonKey(game.teamB[0]),
+      normalizeComparisonKey(game.teamB[1]),
+    ]
+      .sort()
+      .join("::");
+    const quartetKey = `${dayKey}::${sortedPlayers}`;
+    const nextQuartetCount = (quartetDayCounter.get(quartetKey) ?? 0) + 1;
+    quartetDayCounter.set(quartetKey, nextQuartetCount);
+
     let capots = 0;
     let generales = 0;
     let coinches = 0;
@@ -890,6 +939,7 @@ export function computeCombinedAnnualLeaderboard(
       capots,
       generales,
       coinches,
+      sameQuartetGameNumber: nextQuartetCount,
     });
   }
 
@@ -1239,11 +1289,21 @@ export function computeEnseirbTeamLeaderboard(
           acc.teamPoints += matchWinPts;
         } else {
           acc.casualMatchesWon += 1;
-          acc.teamPoints += 25 + Math.max(0, Math.round(diff / 15));
+          const cappedBonus = Math.min(
+            10,
+            Math.max(0, Math.round(diff / 25)),
+          );
+          acc.teamPoints += 25 + cappedBonus;
         }
       } else {
         acc.matchesLost += 1;
         acc.currentWinStreak = 0;
+        if (!params.isTournament) {
+          const lossPenalty =
+            15 +
+            Math.min(10, Math.max(0, Math.round(Math.abs(diff) / 30)));
+          acc.teamPoints -= lossPenalty;
+        }
       }
     };
 
