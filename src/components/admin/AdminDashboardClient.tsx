@@ -41,6 +41,8 @@ import {
   updateUnifiedTournamentState,
 } from "@/lib/tournament/live-store";
 import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
+import { useMemeBankStore } from "@/lib/memes/use-meme-bank";
+import { useCasualGamesStore } from "@/lib/casual/use-casual-store";
 import type {
   AnnouncementType,
   LivePopupPhase,
@@ -75,6 +77,15 @@ interface AdminDashboardClientProps {
  */
 export function AdminDashboardClient(props: AdminDashboardClientProps) {
   const { state, summary, syncMode, syncRevision } = useTournamentStore();
+  const { bank: memeBank } = useMemeBankStore();
+  const { games: barGames } = useCasualGamesStore();
+
+  const pendingMemesCount = memeBank.items.filter(
+    (m) => !m.isBuiltin && m.status === "pending",
+  ).length;
+  const openDisputesCount = barGames.filter(
+    (g) => g.disputeStatus === "open",
+  ).length;
 
   const [isServerAuthenticated, setIsServerAuthenticated] = useState<boolean>(
     props.initialIsAdmin === true,
@@ -1065,7 +1076,23 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
           style={getBigAdminTabStyle("ranking")}
         >
           <span>3. Classement &amp; Comptes</span>
-          <span style={{ fontSize: "14px", opacity: 0.85 }}>IP / BDD</span>
+          {openDisputesCount > 0 && (
+            <span
+              style={{
+                padding: "3px 9px",
+                borderRadius: "999px",
+                backgroundColor: "#C8342B",
+                color: "#FFFDF8",
+                fontSize: "13px",
+                fontWeight: 800,
+              }}
+            >
+              {openDisputesCount} signalement(s)
+            </span>
+          )}
+          {openDisputesCount === 0 && (
+            <span style={{ fontSize: "14px", opacity: 0.85 }}>IP / BDD</span>
+          )}
         </button>
 
         <button
@@ -1074,9 +1101,53 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
           style={getBigAdminTabStyle("moderation")}
         >
           <span>4. Modération &amp; Sons</span>
-          <span style={{ fontSize: "14px", opacity: 0.85 }}>Affiche</span>
+          {pendingMemesCount > 0 && (
+            <span
+              style={{
+                padding: "3px 9px",
+                borderRadius: "999px",
+                backgroundColor: "#C8342B",
+                color: "#FFFDF8",
+                fontSize: "13px",
+                fontWeight: 800,
+              }}
+            >
+              +{pendingMemesCount} meme(s)
+            </span>
+          )}
+          {pendingMemesCount === 0 && (
+            <span style={{ fontSize: "14px", opacity: 0.85 }}>Affiche</span>
+          )}
         </button>
       </nav>
+
+      {/* ALERTE EN DIRECT SI UN ETUDIANT A AJOUTE UN NOUVEAU MEME */}
+      {pendingMemesCount > 0 && adminTab !== "moderation" && (
+        <div
+          className="banner"
+          style={{
+            borderColor: "#C8342B",
+            backgroundColor: "rgba(200, 52, 43, 0.08)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "10px",
+            flexWrap: "wrap",
+          }}
+        >
+          <span style={{ fontWeight: 700, color: "#C8342B" }}>
+            {pendingMemesCount} nouveau(x) meme(s) ajouté(s) par les étudiants en
+            attente de validation !
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={() => setAdminTab("moderation")}
+          >
+            Modérer maintenant →
+          </button>
+        </div>
+      )}
 
       {feedback !== null && (
         <div

@@ -18,6 +18,7 @@ import {
   normalizeComparisonKey,
   sanitizePlainName,
 } from "@/lib/security/sanitize";
+import { loadAllClubAccountsResilient } from "@/lib/supabase/vault-fallback";
 import type {
   CasualGameRecord,
   EnseirbDepartment,
@@ -85,6 +86,37 @@ const casualSyncActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("upsert_game"),
     game: casualGameSchema,
+  }),
+  z.object({
+    action: z.literal("delete_game"),
+    gameId: z.string().min(2).max(120),
+  }),
+  z.object({
+    action: z.literal("claim_guest_name"),
+    guestName: z.string().trim().min(2).max(40),
+  }),
+  z.object({
+    action: z.literal("submit_feedback"),
+    authorLabel: z.string().trim().max(60).optional(),
+    message: z.string().trim().min(3).max(600),
+  }),
+  z.object({
+    action: z.literal("submit_meme"),
+    meme: z.object({
+      id: z.string().min(2).max(120),
+      imageUrl: z.string().min(10).max(650_000),
+      caption: z.string().max(100),
+      authorName: z.string().max(60),
+      category: z.enum([
+        "coinche",
+        "capot",
+        "generale",
+        "chute",
+        "elimination",
+        "ambiance",
+      ]),
+      createdAt: z.string().max(60),
+    }),
   }),
 ]);
 
@@ -171,6 +203,229 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       });
 
       return NextResponse.json({ ok: true, entry }, { status: 200 });
+    }
+
+    if (parsed.data.action === "delete_game") {
+      const targetId = parsed.data.gameId;
+      await savePersistedSeasonState(({ games, markAdminPurge }) => {
+        const existing = games.get(targetId);
+        // Anti-triche serveur : un joueur ne peut annuler/supprimer une partie que si moins de 2 donnes ont ete jouees
+        if (
+          existing !== undefined &&
+          (existing.deals.length < 2 || adminSession !== null)
+        ) {
+          games.delete(targetId);
+          markAdminPurge();
+        }
+      });
+      return NextResponse.json({ ok: true }, { status: 200 });
+    }
+
+    if (parsed.data.action === "claim_guest_name") {
+      if (clubSession === null) {
+        return NextResponse.json(
+          {
+            error:
+              "Connecte-toi d'abord à ton compte (en haut à droite) pour rallier un prénom sans compte.",
+          },
+          { status: 401 },
+        );
+      }
+
+      const cleanGuest = sanitizePlainName(parsed.data.guestName);
+      const guestKey = normalizeComparisonKey(cleanGuest);
+      const targetPseudo = sanitizePlainName(clubSession.pseudo);
+      const targetKey = normalizeComparisonKey(targetPseudo);
+
+      if (guestKey.length < 2 || guestKey === targetKey) {
+        return NextResponse.json(
+          { error: "Prénom invité invalide ou déjà identique à ton pseudo." },
+          { status: 400 },
+        );
+      }
+
+      // Securite anti-usurpation : impossible de rallier un nom qui appartient deja a un compte verifie
+      const allAccounts = await loadAllClubAccountsResilient();
+      for (const acc of allAccounts) {
+        if (
+          acc.normalizedPseudo.startsWith("passkey:") ||
+          acc.normalizedPseudo.startsWith("sys:")
+        ) {
+          continue;
+        }
+        if (acc.normalizedPseudo === guestKey && acc.id !== clubSession.accountId) {
+          return NextResponse.json(
+            {
+              error:
+                "Ce nom correspond déjà à un compte vérifié existant. Impossible de se rallier au profil d'un autre compte.",
+            },
+            { status: 409 },
+          );
+        }
+      }
+
+      let migratedGamesCount = 0;
+
+      const snapshot = await savePersistedSeasonState(
+        ({ directory, games, adjustments, markAdminPurge }) => {
+          for (const [gId, game] of games.entries()) {
+            let changed = false;
+            const replaceIfGuest = (name: string): string => {
+              if (normalizeComparisonKey(name) === guestKey) {
+                changed = true;
+                return targetPseudo;
+              }
+              return name;
+            };
+            const nextA0 = replaceIfGuest(game.teamA[0]);
+            const nextA1 = replaceIfGuest(game.teamA[1]);
+            const nextB0 = replaceIfGuest(game.teamB[0]);
+            const nextB1 = replaceIfGuest(game.teamB[1]);
+
+            if (changed) {
+              // Evite les doublons si le joueur avait joue contre le nom invite dans la meme partie
+              const uniqueSet = new Set([
+                normalizeComparisonKey(nextA0),
+                normalizeComparisonKey(nextA1),
+                normalizeComparisonKey(nextB0),
+                normalizeComparisonKey(nextB1),
+              ]);
+              if (uniqueSet.size === 4) {
+                migratedGamesCount += 1;
+                games.set(gId, {
+                  ...game,
+                  teamA: [nextA0, nextA1],
+                  teamB: [nextB0, nextB1],
+                });
+              }
+            }
+          }
+
+          const oldDir = directory.get(guestKey);
+          if (oldDir !== undefined) {
+            if (!directory.has(targetKey)) {
+              directory.set(targetKey, {
+                ...oldDir,
+                name: targetPseudo,
+                normalizedKey: targetKey,
+                addedByPseudo: targetPseudo,
+              });
+            }
+            directory.delete(guestKey);
+          }
+
+          const oldAdj = adjustments.get(guestKey);
+          if (oldAdj !== undefined) {
+            const curAdj = adjustments.get(targetKey);
+            if (curAdj !== undefined) {
+              adjustments.set(targetKey, {
+                ...curAdj,
+                bonusPoints: curAdj.bonusPoints + oldAdj.bonusPoints,
+                bonusWins: curAdj.bonusWins + oldAdj.bonusWins,
+                bonusLosses: curAdj.bonusLosses + oldAdj.bonusLosses,
+                updatedAt: new Date().toISOString(),
+              });
+            } else {
+              adjustments.set(targetKey, {
+                ...oldAdj,
+                playerKey: targetKey,
+                displayName: targetPseudo,
+                updatedAt: new Date().toISOString(),
+              });
+            }
+            adjustments.delete(guestKey);
+          }
+
+          markAdminPurge();
+        },
+      );
+
+      return NextResponse.json(
+        {
+          ok: true,
+          migratedGamesCount,
+          message: `Profil « ${cleanGuest} » rallié à ton compte @${targetPseudo} (${migratedGamesCount} partie(s) récupérée(s)) !`,
+          snapshot,
+        },
+        { status: 200 },
+      );
+    }
+
+    if (parsed.data.action === "submit_feedback") {
+      let author = "Anonyme";
+      if (clubSession !== null) {
+        author = `@${clubSession.pseudo} (${clubSession.firstName})`;
+      } else if (
+        parsed.data.authorLabel !== undefined &&
+        parsed.data.authorLabel.trim().length > 0
+      ) {
+        author = sanitizePlainName(parsed.data.authorLabel).slice(0, 50);
+      }
+
+      const cleanMsg = sanitizePlainName(parsed.data.message).slice(0, 600);
+      if (cleanMsg.length < 3) {
+        return NextResponse.json(
+          { error: "Écris au moins quelques mots pour ton idée." },
+          { status: 400 },
+        );
+      }
+
+      const ideaId = `fb-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      await savePersistedSeasonState(({ feedbackIdeas }) => {
+        feedbackIdeas.set(ideaId, {
+          id: ideaId,
+          authorLabel: author,
+          message: cleanMsg,
+          createdAt: new Date().toISOString(),
+        });
+      });
+
+      return NextResponse.json(
+        { ok: true, message: "Merci ! Ton idée a bien été transmise au Bureau." },
+        { status: 201 },
+      );
+    }
+
+    if (parsed.data.action === "submit_meme") {
+      const m = parsed.data.meme;
+      const urlTrimmed = m.imageUrl.trim();
+      const isValidImage =
+        (urlTrimmed.startsWith("/assets/") && !urlTrimmed.includes("..")) ||
+        urlTrimmed.startsWith("data:image/jpeg;base64,") ||
+        urlTrimmed.startsWith("data:image/png;base64,") ||
+        urlTrimmed.startsWith("data:image/webp;base64,");
+      if (!isValidImage) {
+        return NextResponse.json(
+          { error: "Format d'image non autorisé." },
+          { status: 400 },
+        );
+      }
+
+      let author = sanitizePlainName(m.authorName).slice(0, 40) || "Anonyme BAR";
+      if (clubSession !== null) {
+        author = `@${clubSession.pseudo}`;
+      }
+
+      await savePersistedSeasonState(({ communityMemes }) => {
+        if (communityMemes.size >= 40) {
+          return;
+        }
+        communityMemes.set(m.id, {
+          id: m.id,
+          imageUrl: urlTrimmed,
+          caption: sanitizePlainName(m.caption).slice(0, 80) || "Meme Coinch'Eirb",
+          authorName: author,
+          category: m.category,
+          status: "pending",
+          isBuiltin: false,
+          createdAt: m.createdAt || new Date().toISOString(),
+        });
+      });
+
+      return NextResponse.json(
+        { ok: true, message: "Meme envoyé ! L'admin est notifié pour validation." },
+        { status: 201 },
+      );
     }
 
     const g = parsed.data.game;

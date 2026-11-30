@@ -109,6 +109,18 @@ const adminManageActionSchema = z.discriminatedUnion("action", [
     archiveId: z.string().min(2).max(120),
   }),
   z.object({
+    action: z.literal("delete_feedback_idea"),
+    feedbackId: z.string().min(2).max(120),
+  }),
+  z.object({
+    action: z.literal("approve_meme"),
+    memeId: z.string().min(2).max(120),
+  }),
+  z.object({
+    action: z.literal("delete_meme"),
+    memeId: z.string().min(2).max(120),
+  }),
+  z.object({
     action: z.literal("unblock_all_ips"),
   }),
   z.object({
@@ -347,6 +359,42 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       });
       return NextResponse.json(
         { ok: true, message: "Archive de tournoi supprimée.", season },
+        { status: 200 },
+      );
+    }
+
+    if (data.action === "delete_feedback_idea") {
+      const season = await savePersistedSeasonState(({ feedbackIdeas }) => {
+        feedbackIdeas.delete(data.feedbackId);
+      });
+      return NextResponse.json(
+        { ok: true, message: "Suggestion marquée comme traitée.", season },
+        { status: 200 },
+      );
+    }
+
+    if (data.action === "approve_meme") {
+      const season = await savePersistedSeasonState(({ communityMemes }) => {
+        const existing = communityMemes.get(data.memeId);
+        if (existing !== undefined) {
+          communityMemes.set(data.memeId, {
+            ...existing,
+            status: "approved",
+          });
+        }
+      });
+      return NextResponse.json(
+        { ok: true, message: "Meme approuvé et diffusé sur /live !", season },
+        { status: 200 },
+      );
+    }
+
+    if (data.action === "delete_meme") {
+      const season = await savePersistedSeasonState(({ communityMemes }) => {
+        communityMemes.delete(data.memeId);
+      });
+      return NextResponse.json(
+        { ok: true, message: "Meme supprimé.", season },
         { status: 200 },
       );
     }

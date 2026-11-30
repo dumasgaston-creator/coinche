@@ -619,9 +619,108 @@ export function finishCasualGameInStore(params: {
   return saved;
 }
 
+export async function claimGuestProfileForConnectedAccount(params: {
+  guestName: string;
+  targetPseudo: string;
+}): Promise<{ ok: boolean; message: string }> {
+  const cleanGuest = sanitizePlainName(params.guestName);
+  const guestKey = normalizeComparisonKey(cleanGuest);
+  const cleanTarget = sanitizePlainName(params.targetPseudo);
+  const targetKey = normalizeComparisonKey(cleanTarget);
+
+  if (guestKey.length < 2 || targetKey.length < 2 || guestKey === targetKey) {
+    return {
+      ok: false,
+      message: "Nom invité invalide ou déjà rattaché à ton compte.",
+    };
+  }
+
+  try {
+    const res = await fetch("/api/casual/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "claim_guest_name",
+        guestName: cleanGuest,
+      }),
+    });
+    const json = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      message?: string;
+      error?: string;
+    } | null;
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        message:
+          json?.error ?? "Impossible de rallier ce profil sans compte.",
+      };
+    }
+
+    // Met aussi a jour immediatement le localStorage local
+    const localGames = readCasualGames().map((game) => {
+      const replaceIfGuest = (name: string): string => {
+        if (normalizeComparisonKey(name) === guestKey) {
+          return cleanTarget;
+        }
+        return name;
+      };
+      const nextA0 = replaceIfGuest(game.teamA[0]);
+      const nextA1 = replaceIfGuest(game.teamA[1]);
+      const nextB0 = replaceIfGuest(game.teamB[0]);
+      const nextB1 = replaceIfGuest(game.teamB[1]);
+      const uniq = new Set([
+        normalizeComparisonKey(nextA0),
+        normalizeComparisonKey(nextA1),
+        normalizeComparisonKey(nextB0),
+        normalizeComparisonKey(nextB1),
+      ]);
+      if (uniq.size === 4) {
+        return {
+          ...game,
+          teamA: [nextA0, nextA1] as [string, string],
+          teamB: [nextB0, nextB1] as [string, string],
+        };
+      }
+      return game;
+    });
+    writeCasualGames(localGames);
+
+    const localDir = readPlayerDirectory().filter(
+      (d) => d.normalizedKey !== guestKey,
+    );
+    writePlayerDirectory(localDir);
+
+    return {
+      ok: true,
+      message:
+        json?.message ??
+        `Profil « ${cleanGuest} » rallié à ton compte @${cleanTarget} !`,
+    };
+  } catch {
+    return {
+      ok: false,
+      message: "Erreur réseau lors du ralliement du profil.",
+    };
+  }
+}
+
 export function deleteCasualGameFromStore(gameId: string): CasualGameRecord[] {
   const current = readCasualGames();
-  return writeCasualGames(current.filter((g) => g.id !== gameId));
+  const target = current.find((g) => g.id === gameId);
+  if (target !== undefined && target.deals.length >= 2) {
+    return current;
+  }
+  const next = writeCasualGames(current.filter((g) => g.id !== gameId));
+  if (typeof window !== "undefined") {
+    void fetch("/api/casual/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete_game", gameId }),
+    }).catch(() => {});
+  }
+  return next;
 }
 
 /**

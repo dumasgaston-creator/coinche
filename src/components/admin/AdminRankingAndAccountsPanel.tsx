@@ -48,7 +48,7 @@ export function AdminRankingAndAccountsPanel(
   props: AdminRankingAndAccountsPanelProps,
 ) {
   const [subView, setSubView] = useState<
-    "ranking" | "accounts" | "history" | "security"
+    "ranking" | "accounts" | "history" | "ideas" | "security"
   >("ranking");
   const [loading, setLoading] = useState<boolean>(true);
   const [accounts, setAccounts] = useState<AdminClubAccountRow[]>([]);
@@ -59,6 +59,9 @@ export function AdminRankingAndAccountsPanel(
     ArchivedTournamentItem[]
   >([]);
   const [adjustments, setAdjustments] = useState<PlayerAdjustmentItem[]>([]);
+  const [feedbackIdeas, setFeedbackIdeas] = useState<
+    Array<{ id: string; authorLabel: string; message: string; createdAt: string }>
+  >([]);
 
   // Formulaire ajustement points joueur
   const [targetPlayerName, setTargetPlayerName] = useState<string>("");
@@ -92,6 +95,12 @@ export function AdminRankingAndAccountsPanel(
             games?: CasualGameRecord[];
             archivedTournaments?: ArchivedTournamentItem[];
             adjustments?: PlayerAdjustmentItem[];
+            feedbackIdeas?: Array<{
+              id: string;
+              authorLabel: string;
+              message: string;
+              createdAt: string;
+            }>;
           };
         };
         setAccounts(data.accounts ?? []);
@@ -121,6 +130,7 @@ export function AdminRankingAndAccountsPanel(
 
         setArchivedTournaments(data.season?.archivedTournaments ?? []);
         setAdjustments(data.season?.adjustments ?? []);
+        setFeedbackIdeas(data.season?.feedbackIdeas ?? []);
       }
     } catch {
       // Ignore
@@ -313,6 +323,15 @@ export function AdminRankingAndAccountsPanel(
             <span>
               Parties ({games.length}) &amp; Signalements ({disputedGamesCount})
             </span>
+          </button>
+
+          <button
+            type="button"
+            className="pool-pill-btn"
+            data-active={String(subView === "ideas")}
+            onClick={() => setSubView("ideas")}
+          >
+            <span>Idées site ({feedbackIdeas.length})</span>
           </button>
 
           <button
@@ -921,6 +940,66 @@ export function AdminRankingAndAccountsPanel(
             </div>
           </section>
         </div>
+      )}
+
+      {/* 3B. BOITE A IDEES & DEMANDES DE MODIFICATION DU SITE */}
+      {subView === "ideas" && (
+        <section className="card-ruled">
+          <span className="eyebrow">Retours des joueurs · Pop-up de fin de partie</span>
+          <h2 className="section-title" style={{ marginTop: "4px" }}>
+            Idées d&apos;amélioration &amp; demandes ({feedbackIdeas.length})
+          </h2>
+          <p style={{ fontSize: "13px", color: "var(--ink-secondary)", margin: "6px 0 12px" }}>
+            Toutes les suggestions envoyées par les étudiants depuis le pop-up
+            de partie s&apos;affichent ici.
+          </p>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            {feedbackIdeas.length === 0 && (
+              <p style={{ fontSize: "13px", color: "var(--ink-muted)" }}>
+                Aucune idée reçue pour le moment.
+              </p>
+            )}
+            {feedbackIdeas.map((idea) => (
+              <div
+                key={idea.id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "flex-start",
+                  gap: "10px",
+                  flexWrap: "wrap",
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  background: "var(--bg-surface-alt)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
+                <div style={{ flex: "1 1 220px" }}>
+                  <div style={{ fontSize: "11.5px", color: "var(--ink-muted)", fontWeight: 700 }}>
+                    {idea.authorLabel} · {idea.createdAt.slice(0, 16).replace("T", " ")}
+                  </div>
+                  <p style={{ margin: "4px 0 0", fontSize: "13.5px", color: "var(--ink-primary)" }}>
+                    {idea.message}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  onClick={() => {
+                    void postManageAction({
+                      action: "delete_feedback_idea",
+                      feedbackId: idea.id,
+                    });
+                  }}
+                >
+                  Traitée ✓
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* 4. SECURITE & BLOCAGES IP */}

@@ -51,7 +51,6 @@ async function listVerifiedPseudos(): Promise<string[]> {
       continue;
     }
     out.push(acc.pseudo);
-    out.push(acc.firstName);
   }
   return out;
 }

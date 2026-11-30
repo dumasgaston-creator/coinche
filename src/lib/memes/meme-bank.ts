@@ -289,7 +289,7 @@ export function submitCommunityMeme(params: {
     caption: finalCaption,
     authorName: finalAuthor,
     category: params.category,
-    status,
+    status: "pending",
     isBuiltin: false,
     createdAt: new Date().toISOString(),
   };
@@ -298,8 +298,17 @@ export function submitCommunityMeme(params: {
 
   const next = writeMemeBankState({
     ...current,
+    moderationRequired: true,
     items: [item, ...current.items],
   });
+
+  if (typeof window !== "undefined") {
+    void fetch("/api/casual/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "submit_meme", meme: item }),
+    }).catch(() => {});
+  }
 
   return { state: next, item };
 }
@@ -314,7 +323,7 @@ export function setMemeModerationRequired(required: boolean): MemeBankState {
 
 export function approveCommunityMeme(memeId: string): MemeBankState {
   const current = readMemeBankState();
-  return writeMemeBankState({
+  const next = writeMemeBankState({
     ...current,
     items: current.items.map((item) => {
       if (item.id === memeId) {
@@ -323,10 +332,25 @@ export function approveCommunityMeme(memeId: string): MemeBankState {
       return item;
     }),
   });
+  if (typeof window !== "undefined") {
+    void fetch("/api/admin/manage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "approve_meme", memeId }),
+    }).catch(() => {});
+  }
+  return next;
 }
 
 export function deleteCommunityMeme(memeId: string): MemeBankState {
   const current = readMemeBankState();
+  if (typeof window !== "undefined") {
+    void fetch("/api/admin/manage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete_meme", memeId }),
+    }).catch(() => {});
+  }
   return writeMemeBankState({
     ...current,
     items: current.items.filter((item) => item.id !== memeId),

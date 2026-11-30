@@ -34,6 +34,7 @@ import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
 import { AnnouncementPanel } from "@/components/table/AnnouncementPanel";
 import { ScoreHistoryList } from "@/components/table/ScoreHistoryList";
 import { MemeBoxView } from "@/components/memes/MemeBoxView";
+import { PartieLibreView } from "@/components/jouer/PartieLibreView";
 import { AbandonModal, RefereeModal } from "@/components/table/ActionModals";
 import { ClashRoyaleSoundboardBar } from "@/components/live/ClashRoyaleSoundboardBar";
 import {
@@ -833,7 +834,14 @@ export function MaTableView() {
   }, [activeMatchIdForClaim, clubAccount]);
 
   if (activeMatch === null) {
-    return <QuickFreeTableCounter />;
+    return (
+      <div className="container-mobile">
+        <div className="table-stack">
+          <PartieLibreView />
+          <MemeBoxView />
+        </div>
+      </div>
+    );
   }
 
   const teamARecord = findUnifiedTeam(state.teams, activeMatch.teamAId);

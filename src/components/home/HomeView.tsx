@@ -397,103 +397,105 @@ export function HomeView(props: HomeViewProps) {
               </button>
             )}
 
-            <form
-              className="home-firstname-form"
-              onSubmit={handleQuickAccess}
-              noValidate
-            >
-              <label htmlFor="quick-team-input" className="home-firstname-label">
-                Tape ton prénom pour jouer
-              </label>
-              <div className="home-quick-row">
-                <input
-                  id="quick-team-input"
-                  type="text"
-                  className="home-firstname-input"
-                  placeholder="Marque ton prénom ici"
-                  value={firstNameQuery}
-                  onChange={(event) => {
-                    setFirstNameQuery(event.target.value);
-                    if (formError !== null) {
-                      setFormError(null);
-                    }
-                  }}
-                  maxLength={60}
-                  autoComplete="given-name"
-                />
-                <button type="submit" className="btn btn-primary">
-                  Go
-                </button>
-              </div>
-
-              {matchingCandidates.length > 0 && (
-                <div className="home-suggestions-list" role="listbox">
-                  {matchingCandidates.map((cand) => {
-                    const timeline = resolveTeamMatchTimeline(
-                      cand.team.id,
-                      state.matches,
-                      state.teams,
-                    );
-                    let matchSummary = "En attente du tirage";
-                    if (timeline.currentMatch !== null) {
-                      let oppName = "À déterminer";
-                      if (timeline.opponent !== null) {
-                        oppName = formatPlayersPrimaryName(
-                          timeline.opponent.player1Name,
-                          timeline.opponent.player2Name,
-                        );
+            {hydrated && state.teams.length > 0 && (
+              <form
+                className="home-firstname-form"
+                onSubmit={handleQuickAccess}
+                noValidate
+              >
+                <label
+                  htmlFor="quick-team-input"
+                  className="home-firstname-label"
+                >
+                  Tournoi en cours · Tape ton prénom pour rejoindre ta table
+                </label>
+                <div className="home-quick-row">
+                  <input
+                    id="quick-team-input"
+                    type="text"
+                    className="home-firstname-input"
+                    placeholder="Marque ton prénom ici"
+                    value={firstNameQuery}
+                    onChange={(event) => {
+                      setFirstNameQuery(event.target.value);
+                      if (formError !== null) {
+                        setFormError(null);
                       }
-                      matchSummary = `T${timeline.currentMatch.tableNumber ?? "–"} · vs ${oppName} (${formatQuickPhaseLabel(timeline.currentMatch)})`;
-                    }
-
-                    return (
-                      <button
-                        key={cand.team.id}
-                        type="button"
-                        className="home-suggestion-item"
-                        onClick={() => openTeamDirectly(cand.team.id)}
-                      >
-                        <div style={{ minWidth: 0 }}>
-                          <div className="home-suggestion-players">
-                            {cand.playersPrimary}
-                          </div>
-                          {cand.nickname !== null && (
-                            <div className="home-suggestion-nick">
-                              « {cand.nickname} »
-                            </div>
-                          )}
-                          <div className="home-suggestion-meta">
-                            {matchSummary}
-                          </div>
-                        </div>
-                        <ArrowRightIcon size={16} />
-                      </button>
-                    );
-                  })}
+                    }}
+                    maxLength={60}
+                    autoComplete="given-name"
+                  />
+                  <button type="submit" className="btn btn-primary">
+                    Go
+                  </button>
                 </div>
-              )}
 
-              {formError !== null && (
-                <p className="home-firstname-error" role="alert">
-                  {formError}
-                </p>
-              )}
-            </form>
+                {matchingCandidates.length > 0 && (
+                  <div className="home-suggestions-list" role="listbox">
+                    {matchingCandidates.map((cand) => {
+                      const timeline = resolveTeamMatchTimeline(
+                        cand.team.id,
+                        state.matches,
+                        state.teams,
+                      );
+                      let matchSummary = "En attente du tirage";
+                      if (timeline.currentMatch !== null) {
+                        let oppName = "À déterminer";
+                        if (timeline.opponent !== null) {
+                          oppName = formatPlayersPrimaryName(
+                            timeline.opponent.player1Name,
+                            timeline.opponent.player2Name,
+                          );
+                        }
+                        matchSummary = `T${timeline.currentMatch.tableNumber ?? "–"} · vs ${oppName} (${formatQuickPhaseLabel(timeline.currentMatch)})`;
+                      }
+
+                      return (
+                        <button
+                          key={cand.team.id}
+                          type="button"
+                          className="home-suggestion-item"
+                          onClick={() => openTeamDirectly(cand.team.id)}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div className="home-suggestion-players">
+                              {cand.playersPrimary}
+                            </div>
+                            {cand.nickname !== null && (
+                              <div className="home-suggestion-nick">
+                                « {cand.nickname} »
+                              </div>
+                            )}
+                            <div className="home-suggestion-meta">
+                              {matchSummary}
+                            </div>
+                          </div>
+                          <ArrowRightIcon size={16} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {formError !== null && (
+                  <p className="home-firstname-error" role="alert">
+                    {formError}
+                  </p>
+                )}
+              </form>
+            )}
 
             <nav className="home-minimal-links" aria-label="Accès rapides">
               <Link href="/ma-table" className="home-nav-primary">
                 <TableCardsIcon size={16} />
-                <span>Ma table</span>
-              </Link>
-              <Link href="/jouer" className="home-nav-ghost">
-                <span>Partie libre (BAR)</span>
-              </Link>
-              <Link href="/memes" className="home-nav-ghost">
-                <span>Boîte à Memes</span>
+                <span>Ma table (Au BAR)</span>
               </Link>
               <Link href="/classement" className="home-nav-ghost">
                 <TrophyIcon size={15} />
-                <span>Classement</span>
+                <span>Classement &amp; Podium</span>
+              </Link>
+              <Link href="/regles" className="home-nav-ghost">
+                <span>Règles</span>
               </Link>
             </nav>
           </div>

@@ -18,6 +18,7 @@ import {
   type ExportResultFeedback,
 } from "@/lib/export/exporters";
 import {
+  claimGuestProfileForConnectedAccount,
   computeCombinedAnnualLeaderboard,
   computeEnseirbTeamLeaderboard,
   registerOrUpdateDirectoryPlayer,
@@ -45,7 +46,7 @@ import {
 } from "@/components/icons/Icons";
 
 type MainCategory = "season" | "tournament";
-type SeasonSubTab = "individual" | "teams";
+type SeasonSubTab = "individual" | "teams" | "games";
 type TournamentSubTab = "pools" | "knockout" | "podium";
 
 function formatSignedDiff(diff: number): string {
@@ -218,6 +219,11 @@ export function ClassementView() {
   );
   const [showScoringRulesModal, setShowScoringRulesModal] =
     useState<boolean>(false);
+  const [claimBusyKey, setClaimBusyKey] = useState<string | null>(null);
+  const [claimFeedback, setClaimFeedback] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -820,6 +826,16 @@ export function ClassementView() {
                 <TrophyIcon size={14} />
                 <span>Par Équipe ({filteredTeams.length})</span>
               </button>
+
+              <button
+                type="button"
+                className="pool-pill-btn"
+                data-active={String(seasonTab === "games")}
+                onClick={() => setSeasonTab("games")}
+              >
+                <TableCardsIcon size={14} />
+                <span>Parties jouées ({casualGames.length})</span>
+              </button>
             </div>
 
             <div
@@ -1252,6 +1268,19 @@ export function ClassementView() {
               className="card"
               style={{ padding: "0", overflow: "hidden" }}
             >
+              {claimFeedback !== null && (
+                <div
+                  className="banner"
+                  style={{
+                    margin: "12px 14px 0",
+                    borderColor: "var(--accent-amber)",
+                  }}
+                  role="status"
+                >
+                  <span>{claimFeedback.message}</span>
+                </div>
+              )}
+
               {filteredIndividuals.length === 0 && (
                 <div style={{ padding: "28px 20px", textAlign: "center" }}>
                   <p
@@ -1639,6 +1668,56 @@ export function ClassementView() {
                               </strong>
                             </div>
                           )}
+
+                          {/* RALLIEMENT D'UN PROFIL INVITE (SANS COMPTE) VERS SON COMPTE VERIFIE */}
+                          {!isVerified && clubAccount !== null && (
+                            <div
+                              style={{
+                                marginTop: "6px",
+                                paddingTop: "8px",
+                                borderTop: "1px dashed var(--border-strong)",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "6px",
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontSize: "11px",
+                                  color: "var(--ink-muted)",
+                                }}
+                              >
+                                Ce prénom n&apos;a pas encore de compte. C&apos;était
+                                toi avant de créer ton compte ?
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-primary"
+                                disabled={claimBusyKey === player.playerKey}
+                                onClick={() => {
+                                  setClaimBusyKey(player.playerKey);
+                                  setClaimFeedback(null);
+                                  void claimGuestProfileForConnectedAccount({
+                                    guestName: player.displayName,
+                                    targetPseudo: clubAccount.pseudo,
+                                  }).then((res) => {
+                                    setClaimBusyKey(null);
+                                    setClaimFeedback(res);
+                                    if (res.ok) {
+                                      setExpandedPlayerKey(null);
+                                    }
+                                  });
+                                }}
+                              >
+                                <span>
+                                  {claimBusyKey === player.playerKey &&
+                                    "Fusion des parties..."}
+                                  {claimBusyKey !== player.playerKey &&
+                                    `C'est moi · Rallier « ${player.displayName} » à @${clubAccount.pseudo}`}
+                                </span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     )}
@@ -1647,6 +1726,249 @@ export function ClassementView() {
               })}
             </div>
           )}
+
+          {/* SOUS-VUE 1C : VUE D'ENSEMBLE DES PRECEDENTES PARTIES JOUEES AU BAR */}
+          {seasonTab === "games" && (() => {
+            const q = searchQuery.trim().toLowerCase();
+            const matchingGames = casualGames.filter((g) => {
+              if (q.length === 0) {
+                return true;
+              }
+              return (
+                g.teamA[0].toLowerCase().includes(q) ||
+                g.teamA[1].toLowerCase().includes(q) ||
+                g.teamB[0].toLowerCase().includes(q) ||
+                g.teamB[1].toLowerCase().includes(q) ||
+                (g.createdByPseudo ?? "").toLowerCase().includes(q)
+              );
+            });
+
+            let completedCount = 0;
+            let totalDeals = 0;
+            let highestScore = 0;
+            let specialAnns = 0;
+
+            for (const g of casualGames) {
+              if (g.status === "completed") {
+                completedCount += 1;
+              }
+              totalDeals += g.deals.length;
+              if (g.scoreA > highestScore) {
+                highestScore = g.scoreA;
+              }
+              if (g.scoreB > highestScore) {
+                highestScore = g.scoreB;
+              }
+              for (const d of g.deals) {
+                if (
+                  d.specialTag === "capot" ||
+                  d.specialTag === "generale" ||
+                  d.specialTag === "coinche" ||
+                  d.specialTag === "surcoinche"
+                ) {
+                  specialAnns += 1;
+                }
+              }
+            }
+
+            return (
+              <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                {/* BANDEAU SYNTHESE GLOBALE DES PARTIES */}
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+                    gap: "8px",
+                  }}
+                >
+                  <div className="card" style={{ padding: "12px 14px" }}>
+                    <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--ink-muted)", textTransform: "uppercase" }}>
+                      Parties terminées
+                    </span>
+                    <div className="font-display tabular-nums" style={{ fontSize: "26px", fontWeight: 800 }}>
+                      {completedCount}
+                    </div>
+                  </div>
+                  <div className="card" style={{ padding: "12px 14px" }}>
+                    <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--ink-muted)", textTransform: "uppercase" }}>
+                      Donnes jouées
+                    </span>
+                    <div className="font-display tabular-nums" style={{ fontSize: "26px", fontWeight: 800 }}>
+                      {totalDeals}
+                    </div>
+                  </div>
+                  <div className="card" style={{ padding: "12px 14px" }}>
+                    <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--ink-muted)", textTransform: "uppercase" }}>
+                      Record score
+                    </span>
+                    <div className="font-display tabular-nums" style={{ fontSize: "26px", fontWeight: 800, color: "#E8A628" }}>
+                      {highestScore} pts
+                    </div>
+                  </div>
+                  <div className="card" style={{ padding: "12px 14px" }}>
+                    <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--ink-muted)", textTransform: "uppercase" }}>
+                      Coups spéciaux
+                    </span>
+                    <div className="font-display tabular-nums" style={{ fontSize: "26px", fontWeight: 800, color: "#A64622" }}>
+                      {specialAnns}
+                    </div>
+                  </div>
+                </div>
+
+                {/* LISTE DES PARTIES */}
+                <div className="card" style={{ padding: "0", overflow: "hidden" }}>
+                  {matchingGames.length === 0 && (
+                    <div style={{ padding: "28px 20px", textAlign: "center" }}>
+                      <p style={{ margin: 0, fontSize: "14px", color: "var(--ink-secondary)" }}>
+                        Aucune partie jouée pour le moment. Ouvre « Ma table » pour
+                        lancer la première partie au BAR !
+                      </p>
+                    </div>
+                  )}
+
+                  {matchingGames.map((g, idx) => {
+                    const winA = g.winnerSide === "team_a";
+                    const winB = g.winnerSide === "team_b";
+                    let borderBottom = "1px solid var(--border-subtle)";
+                    if (idx === matchingGames.length - 1) {
+                      borderBottom = "none";
+                    }
+                    let dateStr = "Aujourd'hui";
+                    try {
+                      const d = new Date(g.createdAt);
+                      dateStr = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} · ${String(d.getHours()).padStart(2, "0")}h${String(d.getMinutes()).padStart(2, "0")}`;
+                    } catch {
+                      dateStr = "Aujourd'hui";
+                    }
+
+                    let colorA = "var(--ink-primary)";
+                    if (winA) {
+                      colorA = "#2D7D4E";
+                    }
+                    let colorB = "var(--ink-primary)";
+                    if (winB) {
+                      colorB = "#2D7D4E";
+                    }
+
+                    return (
+                      <div
+                        key={g.id}
+                        style={{
+                          padding: "13px 16px",
+                          borderBottom,
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "7px",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: "8px",
+                            flexWrap: "wrap",
+                            fontSize: "11.5px",
+                            color: "var(--ink-muted)",
+                          }}
+                        >
+                          <span>
+                            {dateStr} · {g.deals.length} donne(s)
+                            {g.createdByPseudo !== undefined &&
+                              g.createdByPseudo !== null &&
+                              ` · par ${g.createdByPseudo}`}
+                          </span>
+                          <div style={{ display: "flex", gap: "6px" }}>
+                            {g.status === "completed" && (
+                              <span className="badge badge-pass" style={{ fontSize: "10px", padding: "1px 7px" }}>
+                                Terminée
+                              </span>
+                            )}
+                            {g.status === "in_progress" && (
+                              <span className="badge badge-amber" style={{ fontSize: "10px", padding: "1px 7px" }}>
+                                En cours
+                              </span>
+                            )}
+                            {g.disputeStatus === "open" && (
+                              <span className="badge badge-fail" style={{ fontSize: "10px", padding: "1px 7px" }}>
+                                Signalée
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "1fr auto 1fr",
+                            alignItems: "center",
+                            gap: "10px",
+                          }}
+                        >
+                          <strong
+                            className="font-display"
+                            style={{
+                              fontSize: "18px",
+                              textTransform: "uppercase",
+                              color: colorA,
+                            }}
+                          >
+                            {g.teamA[0]} &amp; {g.teamA[1]}
+                          </strong>
+
+                          <span
+                            className="font-display tabular-nums"
+                            style={{
+                              fontSize: "22px",
+                              fontWeight: 800,
+                              padding: "3px 12px",
+                              borderRadius: "999px",
+                              backgroundColor: "var(--bg-elevated)",
+                            }}
+                          >
+                            {g.scoreA} – {g.scoreB}
+                          </span>
+
+                          <strong
+                            className="font-display"
+                            style={{
+                              fontSize: "18px",
+                              textTransform: "uppercase",
+                              textAlign: "right",
+                              color: colorB,
+                            }}
+                          >
+                            {g.teamB[0]} &amp; {g.teamB[1]}
+                          </strong>
+                        </div>
+
+                        {g.deals.length > 0 && (
+                          <div style={{ display: "flex", gap: "5px", flexWrap: "wrap" }}>
+                            {g.deals.map((d) => (
+                              <span
+                                key={d.id}
+                                className="tabular-nums"
+                                style={{
+                                  fontSize: "11px",
+                                  padding: "2px 7px",
+                                  borderRadius: "999px",
+                                  backgroundColor: "var(--bg-surface-alt)",
+                                  color: "var(--ink-secondary)",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                D{d.dealNumber}: {d.pointsTeamA}–{d.pointsTeamB}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* SOUS-VUE 1B : CLASSEMENT PAR EQUIPE */}
           {seasonTab === "teams" && (

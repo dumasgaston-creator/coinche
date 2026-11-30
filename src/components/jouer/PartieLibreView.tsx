@@ -5,10 +5,15 @@ import {
   playBuiltinSoundPreset,
   playMatchOutcomeSound,
 } from "@/components/live/sound-engine";
+import {
+  SiteFeedbackPopup,
+  isFeedbackPopupPermanentlyDismissed,
+} from "@/components/layout/SiteFeedbackPopup";
 import { useClubAccount } from "@/lib/auth/use-club-account";
 import {
   addDealToCasualGameInStore,
   collectKnownSchoolPlayers,
+  deleteCasualGameFromStore,
   finishCasualGameInStore,
   getCasualGamesForPlayer,
   registerOrUpdateDirectoryPlayer,
@@ -24,11 +29,15 @@ import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
 import {
   AlertTriangleIcon,
   CheckIcon,
+  LockIcon,
   TableCardsIcon,
   TrophyIcon,
+  UsersIcon,
 } from "@/components/icons/Icons";
 
-const QUICK_DEAL_PTS: readonly number[] = [80, 90, 100, 110, 120, 160, 250, 320];
+const QUICK_DEAL_PTS: readonly number[] = [
+  80, 90, 100, 110, 120, 130, 140, 160, 250, 320, 500,
+];
 
 const TARGET_OPTIONS: ReadonlyArray<{ label: string; value: number | null }> = [
   { label: "500", value: 500 },
@@ -54,6 +63,9 @@ const DISPUTE_REASONS: readonly string[] = [
 ];
 
 const SEEN_GAMES_STORAGE_KEY = "coincheirb-seen-bar-games-v1";
+const MY_ACTIVE_GAME_STORAGE_KEY = "coincheirb-my-active-bar-game-id";
+
+type PlayerSlotId = "a1" | "a2" | "b1" | "b2";
 
 function formatDateShort(iso: string): string {
   try {
@@ -100,10 +112,40 @@ function saveSeenGameIds(ids: string[]): void {
   }
 }
 
+function readStoredActiveGameId(): string | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    const val = window.localStorage.getItem(MY_ACTIVE_GAME_STORAGE_KEY);
+    if (val !== null && val.trim().length > 0) {
+      return val.trim();
+    }
+  } catch {
+    // Ignore
+  }
+  return null;
+}
+
+function writeStoredActiveGameId(gameId: string | null): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    if (gameId === null || gameId.trim().length === 0) {
+      window.localStorage.removeItem(MY_ACTIVE_GAME_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(MY_ACTIVE_GAME_STORAGE_KEY, gameId.trim());
+    }
+  } catch {
+    // Ignore
+  }
+}
+
 export function PartieLibreView() {
   const { state: tournamentState } = useTournamentStore();
   const { games, directory } = useCasualGamesStore();
-  const { account } = useClubAccount();
+  const { account, verifiedPseudos } = useClubAccount();
 
   const [activeTab, setActiveTab] = useState<"play" | "history">("play");
 
@@ -111,15 +153,16 @@ export function PartieLibreView() {
   const [playerA2, setPlayerA2] = useState<string>("");
   const [playerB1, setPlayerB1] = useState<string>("");
   const [playerB2, setPlayerB2] = useState<string>("");
+  const [focusedSlot, setFocusedSlot] = useState<PlayerSlotId | null>(null);
   const [targetScore, setTargetScore] = useState<number | null>(1000);
   const [setupError, setSetupError] = useState<string | null>(null);
 
-  const [activeGameId, setActiveGameId] = useState<string | null>(null);
-  const [ptsA, setPtsA] = useState<string>("");
-  const [ptsB, setPtsB] = useState<string>("");
-  const [quickSide, setQuickSide] = useState<"a" | "b">("a");
+  const [activeGameId, setActiveGameIdState] = useState<string | null>(null);
+  const [scoringSide, setScoringSide] = useState<"a" | "b">("a");
+  const [dealPointsInput, setDealPointsInput] = useState<string>("");
   const [specialTag, setSpecialTag] = useState<CasualSpecialTag>(null);
   const [dealError, setDealError] = useState<string | null>(null);
+  const [dealConfirmedMsg, setDealConfirmedMsg] = useState<string | null>(null);
 
   const [historySearch, setHistorySearch] = useState<string>("");
   const [seenGameIds, setSeenGameIds] = useState<string[]>([]);
@@ -129,14 +172,34 @@ export function PartieLibreView() {
   );
   const [reportCustomNote, setReportCustomNote] = useState<string>("");
   const [reportFeedback, setReportFeedback] = useState<string | null>(null);
+  const [feedbackPopupOpen, setFeedbackPopupOpen] = useState<boolean>(false);
+  const [feedbackShownInSession, setFeedbackShownInSession] =
+    useState<boolean>(false);
+
+  function maybeOpenFeedbackPopup() {
+    if (feedbackShownInSession || isFeedbackPopupPermanentlyDismissed()) {
+      return;
+    }
+    setFeedbackShownInSession(true);
+    setFeedbackPopupOpen(true);
+  }
+
+  function setActiveGameId(nextId: string | null) {
+    setActiveGameIdState(nextId);
+    writeStoredActiveGameId(nextId);
+  }
 
   useEffect(() => {
     setSeenGameIds(readSeenGameIds());
+    const savedId = readStoredActiveGameId();
+    if (savedId !== null) {
+      setActiveGameIdState(savedId);
+    }
   }, []);
 
   useEffect(() => {
     if (account !== null && playerA1.trim().length === 0) {
-      setPlayerA1(account.firstName);
+      setPlayerA1(account.pseudo);
     }
     if (typeof window !== "undefined") {
       try {
@@ -151,25 +214,65 @@ export function PartieLibreView() {
     }
   }, [account, playerA1, playerA2]);
 
-  const knownPlayers = useMemo(
-    () => collectKnownSchoolPlayers(tournamentState, games, directory),
-    [tournamentState, games, directory],
-  );
+  const verifiedKeySet = useMemo(() => {
+    const s = new Set<string>();
+    for (const vp of verifiedPseudos) {
+      const k = normalizeComparisonKey(vp);
+      if (k.length > 0) {
+        s.add(k);
+      }
+    }
+    if (account !== null) {
+      s.add(normalizeComparisonKey(account.pseudo));
+    }
+    return s;
+  }, [verifiedPseudos, account]);
 
-  const inProgressGames = useMemo(
-    () => games.filter((g) => g.status === "in_progress"),
-    [games],
-  );
+  // Liste complete des joueurs connus + comptes connectes en base de donnees
+  const allCandidatePlayers = useMemo(() => {
+    const byKey = new Map<string, { name: string; isVerified: boolean }>();
+    const addCandidate = (raw: string, forceVerified: boolean) => {
+      const clean = raw.trim();
+      const k = normalizeComparisonKey(clean);
+      if (k.length < 2) {
+        return;
+      }
+      const existing = byKey.get(k);
+      const isVer = forceVerified || verifiedKeySet.has(k);
+      if (existing === undefined) {
+        byKey.set(k, { name: clean, isVerified: isVer });
+      } else if (isVer && !existing.isVerified) {
+        byKey.set(k, { name: clean, isVerified: true });
+      }
+    };
 
-  let activeGame: CasualGameRecord | null = null;
-  if (activeGameId !== null) {
-    activeGame = games.find((g) => g.id === activeGameId) ?? null;
-  }
-  if (activeGame === null && inProgressGames[0] !== undefined) {
-    activeGame = inProgressGames[0];
-  }
+    for (const vp of verifiedPseudos) {
+      addCandidate(vp, true);
+    }
+    if (account !== null) {
+      addCandidate(account.pseudo, true);
+    }
+    const baseKnown = collectKnownSchoolPlayers(
+      tournamentState,
+      games,
+      directory,
+    );
+    for (const name of baseKnown) {
+      addCandidate(name, false);
+    }
 
-  // Identification du joueur courant pour detecter les parties ou quelqu'un l'a ajoute
+    return Array.from(byKey.values()).sort((a, b) => {
+      if (a.isVerified !== b.isVerified) {
+        if (a.isVerified) {
+          return -1;
+        }
+        return 1;
+      }
+      return a.name.localeCompare(b.name, "fr");
+    });
+  }, [verifiedPseudos, account, tournamentState, games, directory, verifiedKeySet]);
+
+  // Identification du joueur courant pour que sa table ne se melange JAMAIS avec celle d'un autre groupe
   const myIdentityKeys = useMemo(() => {
     const keys = new Set<string>();
     if (account !== null) {
@@ -207,6 +310,25 @@ export function PartieLibreView() {
     return false;
   }
 
+  // Uniquement les parties en cours auxquelles CE joueur participe
+  const myInProgressGames = useMemo(
+    () => games.filter((g) => g.status === "in_progress" && isUserInGame(g)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [games, myIdentityKeys],
+  );
+
+  // Resolution stricte de la partie active :
+  // 1. La partie explicitement ouverte sur ce telephone (`activeGameId` dans localStorage)
+  // 2. Sinon, uniquement une partie en cours ou le joueur connecte joue (`myInProgressGames[0]`)
+  // -> Ne bascule JAMAIS sur la partie d'une autre table (ex. Odin/Chalet) !
+  let activeGame: CasualGameRecord | null = null;
+  if (activeGameId !== null) {
+    activeGame = games.find((g) => g.id === activeGameId) ?? null;
+  }
+  if (activeGame === null && myInProgressGames[0] !== undefined) {
+    activeGame = myInProgressGames[0];
+  }
+
   function wasAddedBySomeoneElse(game: CasualGameRecord): boolean {
     if (!isUserInGame(game)) {
       return false;
@@ -219,7 +341,25 @@ export function PartieLibreView() {
   }
 
   const unseenAddedGames = useMemo(() => {
-    const seenSet = new Set(seenGameIds);
+    let sideABorder = "1px solid rgba(255, 253, 248, 0.18)";
+  let sideABg = "rgba(255, 253, 248, 0.06)";
+  let sideAColor = "#f7f2e8";
+  if (scoringSide === "a") {
+    sideABorder = "2px solid #e8a628";
+    sideABg = "#e8a628";
+    sideAColor = "#161210";
+  }
+
+  let sideBBorder = "1px solid rgba(255, 253, 248, 0.18)";
+  let sideBBg = "rgba(255, 253, 248, 0.06)";
+  let sideBColor = "#f7f2e8";
+  if (scoringSide === "b") {
+    sideBBorder = "2px solid #e8a628";
+    sideBBg = "#e8a628";
+    sideBColor = "#161210";
+  }
+
+  const seenSet = new Set(seenGameIds);
     return games.filter(
       (g) => !seenSet.has(g.id) && wasAddedBySomeoneElse(g),
     );
@@ -230,6 +370,55 @@ export function PartieLibreView() {
     () => getCasualGamesForPlayer(games, historySearch),
     [games, historySearch],
   );
+
+  function getSuggestionsForSlot(
+    slot: PlayerSlotId,
+    currentVal: string,
+  ): Array<{ name: string; isVerified: boolean }> {
+    const usedKeys = new Set<string>();
+    if (slot !== "a1" && playerA1.trim().length > 0) {
+      usedKeys.add(normalizeComparisonKey(playerA1));
+    }
+    if (slot !== "a2" && playerA2.trim().length > 0) {
+      usedKeys.add(normalizeComparisonKey(playerA2));
+    }
+    if (slot !== "b1" && playerB1.trim().length > 0) {
+      usedKeys.add(normalizeComparisonKey(playerB1));
+    }
+    if (slot !== "b2" && playerB2.trim().length > 0) {
+      usedKeys.add(normalizeComparisonKey(playerB2));
+    }
+
+    const q = normalizeComparisonKey(currentVal);
+    return allCandidatePlayers
+      .filter((cand) => {
+        const ck = normalizeComparisonKey(cand.name);
+        if (usedKeys.has(ck)) {
+          return false;
+        }
+        if (q.length === 0) {
+          return true;
+        }
+        return ck.startsWith(q) || ck.includes(q);
+      })
+      .slice(0, 6);
+  }
+
+  function selectPlayerForSlot(slot: PlayerSlotId, chosenName: string) {
+    if (slot === "a1") {
+      setPlayerA1(chosenName);
+      setFocusedSlot("a2");
+    } else if (slot === "a2") {
+      setPlayerA2(chosenName);
+      setFocusedSlot("b1");
+    } else if (slot === "b1") {
+      setPlayerB1(chosenName);
+      setFocusedSlot("b2");
+    } else {
+      setPlayerB2(chosenName);
+      setFocusedSlot(null);
+    }
+  }
 
   function markAllAddedGamesSeen() {
     const nextSet = new Set(seenGameIds);
@@ -260,7 +449,6 @@ export function PartieLibreView() {
         createdByPseudo: creatorLabel,
       });
 
-      // Enregistre automatiquement les 4 joueurs dans l'annuaire sans bloquer ni demander avant
       const allFour = [playerA1, playerA2, playerB1, playerB2];
       for (const pName of allFour) {
         if (pName.trim().length >= 2) {
@@ -280,12 +468,16 @@ export function PartieLibreView() {
       saveSeenGameIds(nextSeen);
 
       setActiveGameId(created.id);
+      setScoringSide("a");
+      setDealPointsInput("");
+      setDealConfirmedMsg(null);
       setPlayerA2("");
       setPlayerB1("");
       setPlayerB2("");
+      setFocusedSlot(null);
       playBuiltinSoundPreset("hog_rider");
     } catch (err) {
-      let msg = "Vérifiez les 4 prénoms de joueurs.";
+      let msg = "Renseigne les 4 joueurs autour de la table.";
       if (err instanceof Error) {
         msg = err.message;
       }
@@ -293,33 +485,34 @@ export function PartieLibreView() {
     }
   }
 
-  function handleAddDeal(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function commitDealPoints(rawPoints: number) {
     if (activeGame === null) {
       return;
     }
     setDealError(null);
+    if (!Number.isFinite(rawPoints) || rawPoints <= 0 || rawPoints > 5000) {
+      setDealError("Choisis ou tape un nombre de points supérieur à 0.");
+      return;
+    }
 
-    const parsedA = Number.parseInt(ptsA.trim() || "0", 10);
-    const parsedB = Number.parseInt(ptsB.trim() || "0", 10);
-    if (
-      Number.isNaN(parsedA) ||
-      Number.isNaN(parsedB) ||
-      parsedA < 0 ||
-      parsedB < 0
-    ) {
-      setDealError("Points invalides.");
-      return;
+    let pointsTeamA = 0;
+    let pointsTeamB = 0;
+    let scoringTeamLabel = `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`;
+    if (scoringSide === "a") {
+      pointsTeamA = rawPoints;
+      pointsTeamB = 0;
+    } else {
+      pointsTeamA = 0;
+      pointsTeamB = rawPoints;
+      scoringTeamLabel = `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`;
     }
-    if (parsedA === 0 && parsedB === 0) {
-      setDealError("Ajoutez les points d'au moins une équipe.");
-      return;
-    }
+
+    const nextDealNum = activeGame.deals.length + 1;
 
     const updatedGames = addDealToCasualGameInStore({
       gameId: activeGame.id,
-      pointsTeamA: parsedA,
-      pointsTeamB: parsedB,
+      pointsTeamA,
+      pointsTeamB,
       specialTag,
     });
 
@@ -330,25 +523,22 @@ export function PartieLibreView() {
       } else {
         playMatchOutcomeSound("lose");
       }
+      maybeOpenFeedbackPopup();
+    } else if (nextDealNum === 3) {
+      maybeOpenFeedbackPopup();
     }
 
-    setPtsA("");
-    setPtsB("");
+    setDealPointsInput("");
     setSpecialTag(null);
+    setDealConfirmedMsg(
+      `Donne #${nextDealNum} enregistrée : +${rawPoints} pts pour ${scoringTeamLabel} !`,
+    );
   }
 
-  function handleQuickChip(val: number) {
-    if (quickSide === "a") {
-      setPtsA(String(val));
-      if (ptsB === "") {
-        setPtsB("0");
-      }
-    } else {
-      setPtsB(String(val));
-      if (ptsA === "") {
-        setPtsA("0");
-      }
-    }
+  function handleAddDealForm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const parsed = Number.parseInt(dealPointsInput.trim() || "0", 10);
+    commitDealPoints(parsed);
   }
 
   function handleSubmitDisputeReport(gameId: string) {
@@ -372,26 +562,147 @@ export function PartieLibreView() {
     );
   }
 
+  function renderPlayerSlotInput(params: {
+    slot: PlayerSlotId;
+    placeholder: string;
+    value: string;
+    onChange: (val: string) => void;
+  }) {
+    const isFocused = focusedSlot === params.slot;
+    const suggestions = getSuggestionsForSlot(params.slot, params.value);
+
+    return (
+      <div style={{ position: "relative" }}>
+        <input
+          type="text"
+          className="jouer-input-soft"
+          placeholder={params.placeholder}
+          value={params.value}
+          onFocus={() => setFocusedSlot(params.slot)}
+          onBlur={() => {
+            window.setTimeout(() => {
+              setFocusedSlot((prev) => {
+                if (prev === params.slot) {
+                  return null;
+                }
+                return prev;
+              });
+            }, 160);
+          }}
+          onChange={(e) => {
+            params.onChange(e.target.value);
+            setFocusedSlot(params.slot);
+          }}
+          autoComplete="off"
+        />
+
+        {isFocused && suggestions.length > 0 && (
+          <div
+            role="listbox"
+            style={{
+              position: "absolute",
+              top: "calc(100% + 4px)",
+              left: 0,
+              right: 0,
+              zIndex: 40,
+              backgroundColor: "var(--bg-card)",
+              border: "1.5px solid var(--accent-amber)",
+              borderRadius: "12px",
+              boxShadow: "0 10px 26px rgba(22, 18, 16, 0.18)",
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column",
+            }}
+          >
+            {suggestions.map((cand) => (
+              <button
+                key={cand.name}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  selectPlayerForSlot(params.slot, cand.name);
+                }}
+                style={{
+                  width: "100%",
+                  padding: "9px 12px",
+                  border: "none",
+                  borderBottom: "1px solid var(--border-subtle)",
+                  backgroundColor: "transparent",
+                  color: "var(--ink-primary)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "8px",
+                  fontSize: "13.5px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  textAlign: "left",
+                }}
+              >
+                <span>{cand.name}</span>
+                {cand.isVerified && (
+                  <span
+                    className="badge badge-pass"
+                    style={{ fontSize: "10px", padding: "1px 6px" }}
+                  >
+                    Connecté
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   let activeTargetLabel = "Score libre";
   if (activeGame !== null && activeGame.targetScore !== null) {
     activeTargetLabel = `Objectif ${activeGame.targetScore} pts`;
+  }
+
+  let selectedScoringTeamName = "";
+  if (activeGame !== null) {
+    if (scoringSide === "a") {
+      selectedScoringTeamName = `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`;
+    } else {
+      selectedScoringTeamName = `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`;
+    }
+  }
+
+  const parsedCurrentPts = Number.parseInt(dealPointsInput.trim() || "0", 10);
+  let validateDealBtnText = `Valider la donne pour ${selectedScoringTeamName}`;
+  if (Number.isFinite(parsedCurrentPts) && parsedCurrentPts > 0) {
+    validateDealBtnText = `Valider +${parsedCurrentPts} pts pour ${selectedScoringTeamName}`;
+  }
+
+  let sideABorder = "1px solid rgba(255, 253, 248, 0.18)";
+  let sideABg = "rgba(255, 253, 248, 0.06)";
+  let sideAColor = "#f7f2e8";
+  if (scoringSide === "a") {
+    sideABorder = "2px solid #e8a628";
+    sideABg = "#e8a628";
+    sideAColor = "#161210";
+  }
+
+  let sideBBorder = "1px solid rgba(255, 253, 248, 0.18)";
+  let sideBBg = "rgba(255, 253, 248, 0.06)";
+  let sideBColor = "#f7f2e8";
+  if (scoringSide === "b") {
+    sideBBorder = "2px solid #e8a628";
+    sideBBg = "#e8a628";
+    sideBColor = "#161210";
   }
 
   const seenSet = new Set(seenGameIds);
 
   return (
     <div className="jouer-shell">
-      <datalist id="enseirb-players-list">
-        {knownPlayers.map((name) => (
-          <option key={name} value={name} />
-        ))}
-      </datalist>
-
       {/* EN-TETE EPURE + NAVIGATION 2 ONGLETS AVEC PASTILLE NOTIFICATION */}
       <header className="jouer-topbar">
         <div>
-          <span className="eyebrow">Au BAR · Saison 2026-2027</span>
-          <h1 className="jouer-title">Partie Libre</h1>
+          <span className="eyebrow">Table au BAR · Classement Saison</span>
+          <h1 className="jouer-title">Ma Table au BAR</h1>
         </div>
 
         <div className="jouer-tabs-bar" role="tablist">
@@ -404,7 +715,7 @@ export function PartieLibreView() {
             onClick={() => setActiveTab("play")}
           >
             <TableCardsIcon size={15} />
-            <span>Table</span>
+            <span>Ma Table</span>
           </button>
 
           <button
@@ -413,9 +724,7 @@ export function PartieLibreView() {
             aria-selected={activeTab === "history"}
             className="jouer-tab-btn"
             data-active={String(activeTab === "history")}
-            onClick={() => {
-              setActiveTab("history");
-            }}
+            onClick={() => setActiveTab("history")}
           >
             <span>Parties jouées ({games.length})</span>
             {unseenAddedGames.length > 0 && (
@@ -464,11 +773,40 @@ export function PartieLibreView() {
       )}
 
       {/* ====================================================================
-          ONGLET 1 : TABLE & CREATION FLUIDE
+          ONGLET 1 : MA TABLE EN COURS OU CREATION D'UNE NOUVELLE TABLE
          ==================================================================== */}
       {activeTab === "play" && (
         <>
-          {/* PARTIE EN COURS */}
+          {/* SELECTEUR SI LE JOUEUR A PLUSIEURS PARTIES EN COURS A SON NOM */}
+          {myInProgressGames.length > 1 && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+                flexWrap: "wrap",
+              }}
+            >
+              <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--ink-muted)" }}>
+                Tes parties en cours :
+              </span>
+              {myInProgressGames.map((mg) => (
+                <button
+                  key={mg.id}
+                  type="button"
+                  className="pool-pill-btn"
+                  data-active={String(activeGame?.id === mg.id)}
+                  onClick={() => setActiveGameId(mg.id)}
+                >
+                  <span>
+                    {mg.teamA[0]}/{mg.teamA[1]} vs {mg.teamB[0]}/{mg.teamB[1]}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* PARTIE ACTIVE DU JOUEUR */}
           {activeGame !== null && (
             <section className="jouer-live-board" aria-label="Partie en cours">
               <div
@@ -477,18 +815,63 @@ export function PartieLibreView() {
                   alignItems: "center",
                   justifyContent: "space-between",
                   gap: "8px",
+                  flexWrap: "wrap",
                   fontSize: "12px",
                   color: "#d5c7b8",
                 }}
               >
                 <span>
-                  {activeGame.locationLabel} · {activeTargetLabel}
+                  {activeGame.locationLabel} · {activeTargetLabel} ·{" "}
+                  <strong className="tabular-nums" style={{ color: "#e8a628" }}>
+                    {activeGame.deals.length} donne(s) validée(s)
+                  </strong>
                 </span>
-                <span className="tabular-nums">
-                  {activeGame.deals.length} donne(s)
-                </span>
+
+                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                  {/* Annulation sans perte de points autorisee UNIQUEMENT si moins de 2 donnes jouees */}
+                  {activeGame.deals.length < 2 &&
+                    activeGame.status === "in_progress" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          deleteCasualGameFromStore(activeGame.id);
+                          setActiveGameId(null);
+                        }}
+                        style={{
+                          padding: "4px 10px",
+                          borderRadius: "999px",
+                          border: "1px solid rgba(200, 52, 43, 0.5)",
+                          background: "rgba(200, 52, 43, 0.16)",
+                          color: "#ffb4ae",
+                          fontSize: "11.5px",
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        Annuler la partie (0–1 donne)
+                      </button>
+                    )}
+
+                  {activeGame.deals.length >= 2 &&
+                    activeGame.status === "in_progress" && (
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                          fontSize: "11px",
+                          color: "#d5c7b8",
+                        }}
+                        title="À partir de 2 donnes jouées, la partie ne peut plus être supprimée pour éviter les triches"
+                      >
+                        <LockIcon size={12} />
+                        <span>Verrouillée (2+ donnes)</span>
+                      </span>
+                    )}
+                </div>
               </div>
 
+              {/* TABLEAU D'AFFICHAGE DES SCORES */}
               <div className="jouer-live-scores">
                 <div
                   className="jouer-live-team"
@@ -511,102 +894,212 @@ export function PartieLibreView() {
                 </div>
               </div>
 
+              {dealConfirmedMsg !== null && (
+                <div
+                  className="banner banner-pass"
+                  role="status"
+                  style={{ padding: "8px 12px", fontSize: "13px" }}
+                >
+                  <CheckIcon size={15} />
+                  <span>{dealConfirmedMsg}</span>
+                </div>
+              )}
+
+              {/* SAISIE ULTRA-CLAIRE EN 3 ETAPES (1 SEULE EQUIPE MARQUE A LA FOIS) */}
               {activeGame.status === "in_progress" && (
                 <form
-                  onSubmit={handleAddDeal}
+                  onSubmit={handleAddDealForm}
                   style={{
                     display: "flex",
                     flexDirection: "column",
                     gap: "12px",
+                    padding: "14px",
+                    borderRadius: "16px",
+                    backgroundColor: "rgba(255, 253, 248, 0.04)",
+                    border: "1px solid rgba(255, 253, 248, 0.1)",
                   }}
                   noValidate
                 >
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: "10px",
-                    }}
-                  >
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className="jouer-input-soft tabular-nums"
+                  {/* ETAPE 1 : CHOISIR L'EQUIPE QUI MARQUE LA DONNE */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <span
                       style={{
-                        textAlign: "center",
-                        fontSize: "20px",
+                        fontSize: "11.5px",
                         fontWeight: 800,
+                        letterSpacing: "0.05em",
+                        textTransform: "uppercase",
+                        color: "#e8a628",
                       }}
-                      placeholder={`Pts ${activeGame.teamA[0]}`}
-                      value={ptsA}
-                      onFocus={() => setQuickSide("a")}
-                      onChange={(e) => setPtsA(e.target.value)}
-                    />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className="jouer-input-soft tabular-nums"
-                      style={{
-                        textAlign: "center",
-                        fontSize: "20px",
-                        fontWeight: 800,
-                      }}
-                      placeholder={`Pts ${activeGame.teamB[0]}`}
-                      value={ptsB}
-                      onFocus={() => setQuickSide("b")}
-                      onChange={(e) => setPtsB(e.target.value)}
-                    />
-                  </div>
+                    >
+                      1. Qui marque les points de la donne #{activeGame.deals.length + 1} ?
+                    </span>
 
-                  <div className="quick-chips">
-                    {QUICK_DEAL_PTS.map((val) => (
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        gap: "8px",
+                      }}
+                    >
                       <button
-                        key={val}
                         type="button"
-                        className="chip-btn"
-                        style={{ borderRadius: "10px" }}
-                        onClick={() => handleQuickChip(val)}
+                        onClick={() => {
+                          setScoringSide("a");
+                          setDealError(null);
+                        }}
+                        style={{
+                          minHeight: "44px",
+                          padding: "8px 10px",
+                          borderRadius: "12px",
+                          border: sideABorder,
+                          backgroundColor: sideABg,
+                          color: sideAColor,
+                          fontFamily: "var(--font-display)",
+                          fontSize: "16px",
+                          fontWeight: 800,
+                          textTransform: "uppercase",
+                          cursor: "pointer",
+                        }}
                       >
-                        +{val}
+                        {activeGame.teamA[0]} &amp; {activeGame.teamA[1]}
                       </button>
-                    ))}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setScoringSide("b");
+                          setDealError(null);
+                        }}
+                        style={{
+                          minHeight: "44px",
+                          padding: "8px 10px",
+                          borderRadius: "12px",
+                          border: sideBBorder,
+                          backgroundColor: sideBBg,
+                          color: sideBColor,
+                          fontFamily: "var(--font-display)",
+                          fontSize: "16px",
+                          fontWeight: 800,
+                          textTransform: "uppercase",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {activeGame.teamB[0]} &amp; {activeGame.teamB[1]}
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="jouer-tag-pills">
-                    {SPECIAL_TAGS.map((tag) => {
-                      const isActive = specialTag === tag.id;
-                      return (
-                        <button
-                          key={tag.id}
-                          type="button"
-                          className="jouer-tag-pill"
-                          data-active={String(isActive)}
-                          onClick={() => {
-                            if (isActive) {
-                              setSpecialTag(null);
-                            } else {
-                              setSpecialTag(tag.id);
-                            }
-                          }}
-                        >
-                          {tag.label}
-                        </button>
-                      );
-                    })}
+                  {/* ETAPE 2 : CHOISIR OU TAPER LES POINTS */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                    <span
+                      style={{
+                        fontSize: "11.5px",
+                        fontWeight: 800,
+                        letterSpacing: "0.05em",
+                        textTransform: "uppercase",
+                        color: "#d5c7b8",
+                      }}
+                    >
+                      2. Combien de points pour {selectedScoringTeamName} ? (l&apos;autre équipe marque 0)
+                    </span>
+
+                    <div className="quick-chips">
+                      {QUICK_DEAL_PTS.map((val) => {
+                        const isSelectedChip = parsedCurrentPts === val;
+                        let chipBg = "rgba(255, 253, 248, 0.08)";
+                        let chipColor = "#f7f2e8";
+                        if (isSelectedChip) {
+                          chipBg = "#e8a628";
+                          chipColor = "#161210";
+                        }
+                        return (
+                          <button
+                            key={val}
+                            type="button"
+                            className="chip-btn"
+                            style={{
+                              borderRadius: "10px",
+                              backgroundColor: chipBg,
+                              color: chipColor,
+                              borderColor: "rgba(232, 166, 40, 0.4)",
+                            }}
+                            onClick={() => {
+                              setDealPointsInput(String(val));
+                              setDealError(null);
+                            }}
+                          >
+                            +{val}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "10px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        className="jouer-input-soft tabular-nums"
+                        style={{
+                          maxWidth: "160px",
+                          textAlign: "center",
+                          fontSize: "20px",
+                          fontWeight: 800,
+                        }}
+                        placeholder="Autre score..."
+                        value={dealPointsInput}
+                        onChange={(e) => setDealPointsInput(e.target.value)}
+                      />
+
+                      <div className="jouer-tag-pills">
+                        {SPECIAL_TAGS.map((tag) => {
+                          const isActive = specialTag === tag.id;
+                          return (
+                            <button
+                              key={tag.id}
+                              type="button"
+                              className="jouer-tag-pill"
+                              data-active={String(isActive)}
+                              onClick={() => {
+                                if (isActive) {
+                                  setSpecialTag(null);
+                                } else {
+                                  setSpecialTag(tag.id);
+                                }
+                              }}
+                            >
+                              {tag.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
 
                   {dealError !== null && (
                     <div className="banner banner-fail">{dealError}</div>
                   )}
 
+                  {/* ETAPE 3 : BOUTON GEANT DE VALIDATION */}
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                     <button
                       type="submit"
                       className="btn btn-primary"
-                      style={{ flex: 1, borderRadius: "12px" }}
+                      style={{
+                        flex: 1,
+                        minHeight: "48px",
+                        borderRadius: "12px",
+                        fontSize: "15px",
+                      }}
                     >
-                      <CheckIcon size={16} />
-                      <span>Ajouter la donne</span>
+                      <CheckIcon size={18} />
+                      <span>{validateDealBtnText}</span>
                     </button>
 
                     {activeGame.deals.length > 0 && (
@@ -617,35 +1110,67 @@ export function PartieLibreView() {
                         onClick={() => {
                           if (activeGame !== null) {
                             undoLastDealInCasualGameStore(activeGame.id);
+                            setDealConfirmedMsg("Dernière donne annulée.");
                           }
                         }}
                       >
-                        Annuler
+                        Corriger dernière donne
                       </button>
                     )}
 
-                    {activeGame.scoreA !== activeGame.scoreB && (
-                      <button
-                        type="button"
-                        className="btn btn-pass btn-sm"
-                        style={{ borderRadius: "12px" }}
-                        onClick={() => {
-                          if (activeGame !== null) {
-                            const wonA = activeGame.scoreA > activeGame.scoreB;
-                            finishCasualGameInStore({ gameId: activeGame.id });
-                            if (wonA) {
-                              playMatchOutcomeSound("win");
-                            } else {
-                              playMatchOutcomeSound("lose");
+                    {activeGame.scoreA !== activeGame.scoreB &&
+                      activeGame.deals.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-pass btn-sm"
+                          style={{ borderRadius: "12px" }}
+                          onClick={() => {
+                            if (activeGame !== null) {
+                              const wonA = activeGame.scoreA > activeGame.scoreB;
+                              finishCasualGameInStore({ gameId: activeGame.id });
+                              if (wonA) {
+                                playMatchOutcomeSound("win");
+                              } else {
+                                playMatchOutcomeSound("lose");
+                              }
+                              maybeOpenFeedbackPopup();
                             }
-                          }
-                        }}
-                      >
-                        Terminer
-                      </button>
-                    )}
+                          }}
+                        >
+                          Terminer la partie
+                        </button>
+                      )}
                   </div>
                 </form>
+              )}
+
+              {/* RECAPITULATIF DES DONNES DEJA VALIDEES SUR CETTE PARTIE */}
+              {activeGame.deals.length > 0 && (
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "6px",
+                    paddingTop: "4px",
+                  }}
+                >
+                  {activeGame.deals.map((d) => (
+                    <span
+                      key={d.id}
+                      className="tabular-nums"
+                      style={{
+                        fontSize: "11.5px",
+                        fontWeight: 700,
+                        padding: "3px 9px",
+                        borderRadius: "999px",
+                        backgroundColor: "rgba(255, 253, 248, 0.08)",
+                        color: "#f7f2e8",
+                      }}
+                    >
+                      Donne #{d.dealNumber} : {d.pointsTeamA} – {d.pointsTeamB}
+                    </span>
+                  ))}
+                </div>
               )}
 
               {activeGame.status === "completed" && (
@@ -656,7 +1181,7 @@ export function PartieLibreView() {
                     justifyContent: "space-between",
                     gap: "10px",
                     flexWrap: "wrap",
-                    paddingTop: "6px",
+                    paddingTop: "8px",
                     borderTop: "1px solid rgba(255, 253, 248, 0.12)",
                   }}
                 >
@@ -671,7 +1196,7 @@ export function PartieLibreView() {
                     }}
                   >
                     <TrophyIcon size={15} />
-                    <span>Partie enregistrée au classement</span>
+                    <span>Partie terminée et comptabilisée au Classement !</span>
                   </span>
 
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -694,15 +1219,19 @@ export function PartieLibreView() {
                           createdByPseudo: creatorLabel,
                         });
                         setActiveGameId(created.id);
+                        setDealConfirmedMsg(null);
                       }}
                     >
-                      Revanche
+                      Revanche (mêmes joueurs)
                     </button>
                     <button
                       type="button"
                       className="btn btn-sm btn-secondary"
                       style={{ borderRadius: "10px" }}
-                      onClick={() => setActiveGameId(null)}
+                      onClick={() => {
+                        setActiveGameId(null);
+                        setDealConfirmedMsg(null);
+                      }}
                     >
                       Nouvelle table
                     </button>
@@ -712,7 +1241,7 @@ export function PartieLibreView() {
             </section>
           )}
 
-          {/* CREATION FLUIDE D'UNE NOUVELLE PARTIE */}
+          {/* CREATION FLUIDE D'UNE NOUVELLE PARTIE AVEC MENU DEROULANT DES JOUEURS CONNECTES */}
           <section className="jouer-fluid-card" aria-labelledby="new-game-title">
             <div
               style={{
@@ -734,7 +1263,7 @@ export function PartieLibreView() {
                     textTransform: "uppercase",
                   }}
                 >
-                  Lancer une table
+                  Nouvelle table au BAR
                 </h2>
                 <p
                   style={{
@@ -743,8 +1272,8 @@ export function PartieLibreView() {
                     color: "var(--ink-muted)",
                   }}
                 >
-                  Ajoute librement qui tu veux à ta table. Les joueurs recevront
-                  une notification dans leurs parties jouées.
+                  Tape la 1re lettre d&apos;un joueur (ex. « B » pour Bouboule) pour
+                  le choisir dans la liste des comptes connectés.
                 </p>
               </div>
 
@@ -772,6 +1301,9 @@ export function PartieLibreView() {
                 <div className="jouer-side-card" data-side="a">
                   <span
                     style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "5px",
                       fontSize: "11.5px",
                       fontWeight: 800,
                       letterSpacing: "0.05em",
@@ -779,29 +1311,31 @@ export function PartieLibreView() {
                       color: "#a64622",
                     }}
                   >
-                    Ton duo
+                    <UsersIcon size={13} />
+                    <span>Équipe 1 (Ton duo)</span>
                   </span>
-                  <input
-                    type="text"
-                    list="enseirb-players-list"
-                    className="jouer-input-soft"
-                    placeholder="Ton prénom"
-                    value={playerA1}
-                    onChange={(e) => setPlayerA1(e.target.value)}
-                  />
-                  <input
-                    type="text"
-                    list="enseirb-players-list"
-                    className="jouer-input-soft"
-                    placeholder="Prénom de ton partenaire"
-                    value={playerA2}
-                    onChange={(e) => setPlayerA2(e.target.value)}
-                  />
+
+                  {renderPlayerSlotInput({
+                    slot: "a1",
+                    placeholder: "Joueur 1 (Toi)",
+                    value: playerA1,
+                    onChange: setPlayerA1,
+                  })}
+
+                  {renderPlayerSlotInput({
+                    slot: "a2",
+                    placeholder: "Ton partenaire (tape la 1re lettre...)",
+                    value: playerA2,
+                    onChange: setPlayerA2,
+                  })}
                 </div>
 
                 <div className="jouer-side-card" data-side="b">
                   <span
                     style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "5px",
                       fontSize: "11.5px",
                       fontWeight: 800,
                       letterSpacing: "0.05em",
@@ -809,24 +1343,23 @@ export function PartieLibreView() {
                       color: "var(--ink-muted)",
                     }}
                   >
-                    Adversaires
+                    <UsersIcon size={13} />
+                    <span>Équipe 2 (Adversaires)</span>
                   </span>
-                  <input
-                    type="text"
-                    list="enseirb-players-list"
-                    className="jouer-input-soft"
-                    placeholder="Adversaire 1"
-                    value={playerB1}
-                    onChange={(e) => setPlayerB1(e.target.value)}
-                  />
-                  <input
-                    type="text"
-                    list="enseirb-players-list"
-                    className="jouer-input-soft"
-                    placeholder="Adversaire 2"
-                    value={playerB2}
-                    onChange={(e) => setPlayerB2(e.target.value)}
-                  />
+
+                  {renderPlayerSlotInput({
+                    slot: "b1",
+                    placeholder: "Adversaire 1 (tape la 1re lettre...)",
+                    value: playerB1,
+                    onChange: setPlayerB1,
+                  })}
+
+                  {renderPlayerSlotInput({
+                    slot: "b2",
+                    placeholder: "Adversaire 2 (tape la 1re lettre...)",
+                    value: playerB2,
+                    onChange: setPlayerB2,
+                  })}
                 </div>
               </div>
 
@@ -840,7 +1373,7 @@ export function PartieLibreView() {
                 style={{ borderRadius: "14px", minHeight: "48px" }}
               >
                 <TableCardsIcon size={17} />
-                <span>Démarrer la partie</span>
+                <span>Ouvrir cette table</span>
               </button>
             </form>
           </section>
@@ -880,12 +1413,19 @@ export function PartieLibreView() {
                   color: "var(--ink-muted)",
                 }}
               >
-                Une erreur ou une triche sur une partie où tu as perdu des
-                points ? Clique sur « Signaler » pour prévenir l&apos;Admin.
+                Une partie ne peut être annulée que si moins de 2 donnes ont été
+                jouées. En cas d&apos;erreur ou de triche, clique sur « Signaler ».
               </p>
             </div>
 
-            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+            <div
+              style={{
+                display: "flex",
+                gap: "8px",
+                alignItems: "center",
+                flexWrap: "wrap",
+              }}
+            >
               {unseenAddedGames.length > 0 && (
                 <button
                   type="button"
@@ -900,7 +1440,7 @@ export function PartieLibreView() {
                 type="search"
                 className="jouer-input-soft"
                 style={{ maxWidth: "200px", minHeight: "36px", fontSize: "13px" }}
-                placeholder="Filtrer par prénom..."
+                placeholder="Filtrer par joueur..."
                 value={historySearch}
                 onChange={(e) => setHistorySearch(e.target.value)}
               />
@@ -934,6 +1474,7 @@ export function PartieLibreView() {
                 !seenSet.has(g.id) && wasAddedBySomeoneElse(g);
               const isDisputed = g.disputeStatus === "open";
               const isReportingThis = reportingGameId === g.id;
+              const canCancelFree = g.deals.length < 2;
 
               return (
                 <article
@@ -951,7 +1492,9 @@ export function PartieLibreView() {
                         flexWrap: "wrap",
                       }}
                     >
-                      <span>{formatDateShort(g.createdAt)}</span>
+                      <span>
+                        {formatDateShort(g.createdAt)} · {g.deals.length} donne(s)
+                      </span>
                       {g.createdByPseudo !== undefined &&
                         g.createdByPseudo !== null && (
                           <span>· créée par {g.createdByPseudo}</span>
@@ -988,7 +1531,13 @@ export function PartieLibreView() {
                       )}
                     </div>
 
-                    <div style={{ display: "inline-flex", gap: "6px", flexWrap: "wrap" }}>
+                    <div
+                      style={{
+                        display: "inline-flex",
+                        gap: "6px",
+                        flexWrap: "wrap",
+                      }}
+                    >
                       {isUnseenForMe && (
                         <button
                           type="button"
@@ -1011,7 +1560,7 @@ export function PartieLibreView() {
                         </button>
                       )}
 
-                      {g.status === "in_progress" && (
+                      {g.status === "in_progress" && isUserInGame(g) && (
                         <button
                           type="button"
                           className="btn btn-sm btn-primary"
@@ -1026,7 +1575,28 @@ export function PartieLibreView() {
                             setActiveTab("play");
                           }}
                         >
-                          Reprendre
+                          Ouvrir ma table
+                        </button>
+                      )}
+
+                      {canCancelFree && isUserInGame(g) && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-secondary"
+                          style={{
+                            minHeight: "28px",
+                            padding: "0 10px",
+                            borderRadius: "999px",
+                            fontSize: "11.5px",
+                          }}
+                          onClick={() => {
+                            deleteCasualGameFromStore(g.id);
+                            if (activeGameId === g.id) {
+                              setActiveGameId(null);
+                            }
+                          }}
+                        >
+                          Annuler (&lt; 2 donnes)
                         </button>
                       )}
 
@@ -1150,7 +1720,7 @@ export function PartieLibreView() {
                           style={{ borderRadius: "10px" }}
                           onClick={() => setReportingGameId(null)}
                         >
-                          Annuler
+                          Fermer
                         </button>
                       </div>
                     </div>
@@ -1161,6 +1731,16 @@ export function PartieLibreView() {
           </div>
         </section>
       )}
+
+      <SiteFeedbackPopup
+        open={feedbackPopupOpen}
+        authorLabel={account?.pseudo ?? playerA1.trim()}
+        onClose={() => setFeedbackPopupOpen(false)}
+        onNeverShowAgain={() => {
+          setFeedbackPopupOpen(false);
+          setFeedbackShownInSession(true);
+        }}
+      />
     </div>
   );
 }

@@ -7,6 +7,7 @@ import type {
   CasualGameRecord,
   SchoolPlayerDirectoryEntry,
 } from "@/lib/casual/casual-store";
+import type { CommunityMemeItem } from "@/lib/memes/meme-bank";
 
 import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
 
@@ -44,11 +45,20 @@ export interface AdminPlayerAdjustmentRecord {
   updatedAt: string;
 }
 
+export interface SiteFeedbackIdeaRecord {
+  id: string;
+  authorLabel: string;
+  message: string;
+  createdAt: string;
+}
+
 export interface PersistedSeasonState {
   directory: SchoolPlayerDirectoryEntry[];
   games: CasualGameRecord[];
   archivedTournaments: ArchivedTournamentRecord[];
   adjustments: AdminPlayerAdjustmentRecord[];
+  feedbackIdeas?: SiteFeedbackIdeaRecord[];
+  communityMemes?: CommunityMemeItem[];
   resetAt?: string;
 }
 
@@ -56,6 +66,8 @@ const serverDirectoryByKey = new Map<string, SchoolPlayerDirectoryEntry>();
 const serverCasualGamesById = new Map<string, CasualGameRecord>();
 const serverArchivedTournaments = new Map<string, ArchivedTournamentRecord>();
 const serverAdjustmentsByKey = new Map<string, AdminPlayerAdjustmentRecord>();
+const serverFeedbackIdeasById = new Map<string, SiteFeedbackIdeaRecord>();
+const serverCommunityMemesById = new Map<string, CommunityMemeItem>();
 let serverLastResetAt = "2026-11-30T00:00:00.000Z";
 let hydratedFromSupabase = false;
 
@@ -116,6 +128,22 @@ export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> 
             }
           }
         }
+        serverFeedbackIdeasById.clear();
+        if (Array.isArray(raw.feedbackIdeas)) {
+          for (const fb of raw.feedbackIdeas) {
+            if (fb && typeof fb.id === "string") {
+              serverFeedbackIdeasById.set(fb.id, fb);
+            }
+          }
+        }
+        serverCommunityMemesById.clear();
+        if (Array.isArray(raw.communityMemes)) {
+          for (const meme of raw.communityMemes) {
+            if (meme && typeof meme.id === "string") {
+              serverCommunityMemesById.set(meme.id, meme);
+            }
+          }
+        }
         if (typeof raw.resetAt === "string" && raw.resetAt.length > 0) {
           serverLastResetAt = raw.resetAt;
         }
@@ -135,6 +163,12 @@ export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> 
       (a, b) => b.archivedAt.localeCompare(a.archivedAt),
     ),
     adjustments: Array.from(serverAdjustmentsByKey.values()),
+    feedbackIdeas: Array.from(serverFeedbackIdeasById.values()).sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt),
+    ),
+    communityMemes: Array.from(serverCommunityMemesById.values()).sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt),
+    ),
     resetAt: serverLastResetAt,
   };
 }
@@ -145,6 +179,8 @@ export async function savePersistedSeasonState(
     games: Map<string, CasualGameRecord>;
     archivedTournaments: Map<string, ArchivedTournamentRecord>;
     adjustments: Map<string, AdminPlayerAdjustmentRecord>;
+    feedbackIdeas: Map<string, SiteFeedbackIdeaRecord>;
+    communityMemes: Map<string, CommunityMemeItem>;
     markAdminPurge: () => void;
   }) => void,
 ): Promise<PersistedSeasonState> {
@@ -157,6 +193,8 @@ export async function savePersistedSeasonState(
     games: serverCasualGamesById,
     archivedTournaments: serverArchivedTournaments,
     adjustments: serverAdjustmentsByKey,
+    feedbackIdeas: serverFeedbackIdeasById,
+    communityMemes: serverCommunityMemesById,
     markAdminPurge: () => {
       serverLastResetAt = new Date().toISOString();
     },
@@ -171,6 +209,12 @@ export async function savePersistedSeasonState(
       (a, b) => b.archivedAt.localeCompare(a.archivedAt),
     ),
     adjustments: Array.from(serverAdjustmentsByKey.values()),
+    feedbackIdeas: Array.from(serverFeedbackIdeasById.values()).sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt),
+    ),
+    communityMemes: Array.from(serverCommunityMemesById.values()).sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt),
+    ),
     resetAt: serverLastResetAt,
   };
 

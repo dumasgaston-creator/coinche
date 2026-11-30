@@ -152,7 +152,41 @@ export function useCasualGamesStore(): {
                 }
               }
               for (const rg of payload.games) {
-                mapG.set(rg.id, rg);
+                const existingLocal = mapG.get(rg.id);
+                if (existingLocal === undefined) {
+                  mapG.set(rg.id, rg);
+                } else {
+                  // Conserve toujours la version qui a le plus de donnes ou est deja terminee,
+                  // pour qu'un GET en vol n'ecrase jamais une donne qui vient d'etre validee localement.
+                  const localDealsCount = existingLocal.deals.length;
+                  const remoteDealsCount = rg.deals.length;
+                  const localDone = existingLocal.status === "completed";
+                  const remoteDone = rg.status === "completed";
+                  const remoteDisputed = rg.disputeStatus === "open";
+
+                  if (
+                    remoteDisputed ||
+                    remoteDealsCount > localDealsCount ||
+                    (remoteDone && !localDone)
+                  ) {
+                    mapG.set(rg.id, rg);
+                  } else if (
+                    localDealsCount > remoteDealsCount ||
+                    (localDone && !remoteDone)
+                  ) {
+                    mapG.set(rg.id, existingLocal);
+                    void fetch("/api/casual/sync", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        action: "upsert_game",
+                        game: existingLocal,
+                      }),
+                    }).catch(() => {});
+                  } else {
+                    mapG.set(rg.id, rg);
+                  }
+                }
               }
               const mergedG = Array.from(mapG.values()).sort((a, b) =>
                 b.createdAt.localeCompare(a.createdAt),
@@ -176,10 +210,9 @@ export function useCasualGamesStore(): {
 
     syncFromServer();
 
-    const refresh = () => {
+    const refreshLocalOnly = () => {
       setGames(readCasualGames());
       setDirectory(readPlayerDirectory());
-      syncFromServer();
     };
 
     const onStorage = (e: StorageEvent) => {
@@ -188,19 +221,25 @@ export function useCasualGamesStore(): {
         e.key === CASUAL_STORE_KEY ||
         e.key === PLAYER_DIRECTORY_STORE_KEY
       ) {
-        refresh();
+        refreshLocalOnly();
       }
     };
 
-    window.addEventListener(CASUAL_LOCAL_EVENT, refresh);
+    window.addEventListener(CASUAL_LOCAL_EVENT, refreshLocalOnly);
     window.addEventListener("storage", onStorage);
+
+    const pollInterval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        syncFromServer();
+      }
+    }, 6000);
 
     let channel: BroadcastChannel | null = null;
     if ("BroadcastChannel" in window) {
       try {
         channel = new BroadcastChannel(CASUAL_BROADCAST_CHANNEL);
         channel.onmessage = () => {
-          refresh();
+          refreshLocalOnly();
         };
       } catch {
         channel = null;
@@ -208,7 +247,8 @@ export function useCasualGamesStore(): {
     }
 
     return () => {
-      window.removeEventListener(CASUAL_LOCAL_EVENT, refresh);
+      window.clearInterval(pollInterval);
+      window.removeEventListener(CASUAL_LOCAL_EVENT, refreshLocalOnly);
       window.removeEventListener("storage", onStorage);
       if (channel !== null) {
         channel.close();
