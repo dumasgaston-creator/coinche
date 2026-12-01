@@ -172,6 +172,18 @@
   gap: 16px;
 }
 
+.jouer-live-board .btn-secondary {
+  background-color: rgba(255, 253, 248, 0.12);
+  border: 1px solid rgba(247, 242, 232, 0.36);
+  color: #f7f2e8;
+}
+
+.jouer-live-board .btn-secondary:hover:not(:disabled) {
+  background-color: rgba(255, 253, 248, 0.22);
+  border-color: rgba(247, 242, 232, 0.58);
+  color: #fffdf8;
+}
+
 .jouer-live-scores {
   display: grid;
   grid-template-columns: 1fr 1fr;

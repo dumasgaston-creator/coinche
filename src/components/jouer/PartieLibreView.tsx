@@ -39,24 +39,34 @@ import {
 } from "@/components/icons/Icons";
 
 const QUICK_DEAL_PTS: readonly number[] = [
-  80, 90, 100, 110, 120, 130, 140, 160, 250, 320, 500,
+  80, 90, 100, 110, 120, 130, 140, 150, 160, 250, 320, 500,
 ];
+
+type DealMultiplier = "normal" | "coinche" | "surcoinche";
+type SpecialBidKind = "capot" | "generale" | null;
+type BeloteMode = "none" | "defensive" | "scoring" | "taker_rule";
+
+function formatDealSpecialTagLabel(tag: CasualSpecialTag): string | null {
+  if (tag === "capot") {
+    return "Capot";
+  }
+  if (tag === "generale") {
+    return "Générale";
+  }
+  if (tag === "coinche") {
+    return "Coinche ×2";
+  }
+  if (tag === "surcoinche") {
+    return "Surcoinche ×4";
+  }
+  return null;
+}
 
 const TARGET_OPTIONS: ReadonlyArray<{ label: string; value: number | null }> = [
   { label: "500", value: 500 },
   { label: "1000", value: 1000 },
   { label: "1500", value: 1500 },
   { label: "Libre", value: null },
-];
-
-const SPECIAL_TAGS: ReadonlyArray<{
-  id: Exclude<CasualSpecialTag, null>;
-  label: string;
-}> = [
-  { id: "capot", label: "Capot" },
-  { id: "generale", label: "Générale" },
-  { id: "coinche", label: "Coinche" },
-  { id: "surcoinche", label: "Surcoinche" },
 ];
 
 const DISPUTE_REASONS: readonly string[] = [
@@ -163,7 +173,10 @@ export function PartieLibreView() {
   const [activeGameId, setActiveGameIdState] = useState<string | null>(null);
   const [scoringSide, setScoringSide] = useState<"a" | "b">("a");
   const [dealPointsInput, setDealPointsInput] = useState<string>("");
-  const [specialTag, setSpecialTag] = useState<CasualSpecialTag>(null);
+  const [dealMultiplier, setDealMultiplier] = useState<DealMultiplier>("normal");
+  const [specialBid, setSpecialBid] = useState<SpecialBidKind>(null);
+  const [beloteMode, setBeloteMode] = useState<BeloteMode>("none");
+  const [showEloStakes, setShowEloStakes] = useState<boolean>(false);
   const [dealError, setDealError] = useState<string | null>(null);
   const [dealConfirmedMsg, setDealConfirmedMsg] = useState<string | null>(null);
 
@@ -357,25 +370,7 @@ export function PartieLibreView() {
   }
 
   const unseenAddedGames = useMemo(() => {
-    let sideABorder = "1px solid rgba(255, 253, 248, 0.18)";
-  let sideABg = "rgba(255, 253, 248, 0.06)";
-  let sideAColor = "#f7f2e8";
-  if (scoringSide === "a") {
-    sideABorder = "2px solid #e8a628";
-    sideABg = "#e8a628";
-    sideAColor = "#161210";
-  }
-
-  let sideBBorder = "1px solid rgba(255, 253, 248, 0.18)";
-  let sideBBg = "rgba(255, 253, 248, 0.06)";
-  let sideBColor = "#f7f2e8";
-  if (scoringSide === "b") {
-    sideBBorder = "2px solid #e8a628";
-    sideBBg = "#e8a628";
-    sideBColor = "#161210";
-  }
-
-  const seenSet = new Set(seenGameIds);
+    const seenSet = new Set(seenGameIds);
     return games.filter(
       (g) => !seenSet.has(g.id) && wasAddedBySomeoneElse(g),
     );
@@ -501,26 +496,63 @@ export function PartieLibreView() {
     }
   }
 
-  function commitDealPoints(rawPoints: number) {
+  function commitDealPoints(rawBasePoints: number) {
     if (activeGame === null) {
       return;
     }
     setDealError(null);
-    if (!Number.isFinite(rawPoints) || rawPoints <= 0 || rawPoints > 5000) {
+    if (
+      !Number.isFinite(rawBasePoints) ||
+      rawBasePoints <= 0 ||
+      rawBasePoints > 5000
+    ) {
       setDealError("Choisis ou tape un nombre de points supérieur à 0.");
       return;
+    }
+
+    let multiplierFactor = 1;
+    if (dealMultiplier === "coinche") {
+      multiplierFactor = 2;
+    } else if (dealMultiplier === "surcoinche") {
+      multiplierFactor = 4;
+    }
+
+    let finalScoringPoints = rawBasePoints * multiplierFactor;
+    let finalOtherPoints = 0;
+    if (beloteMode === "scoring") {
+      finalScoringPoints += 20;
+    } else if (beloteMode === "defensive") {
+      finalOtherPoints = 20;
+    }
+
+    if (finalScoringPoints > 5000) {
+      setDealError("Le score calculé dépasse le plafond autorisé (5000 pts).");
+      return;
+    }
+
+    let resolvedTag: CasualSpecialTag = null;
+    if (dealMultiplier === "surcoinche") {
+      resolvedTag = "surcoinche";
+    } else if (dealMultiplier === "coinche") {
+      resolvedTag = "coinche";
+    } else if (specialBid === "generale") {
+      resolvedTag = "generale";
+    } else if (specialBid === "capot") {
+      resolvedTag = "capot";
     }
 
     let pointsTeamA = 0;
     let pointsTeamB = 0;
     let scoringTeamLabel = `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`;
+    let otherTeamLabel = `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`;
     if (scoringSide === "a") {
-      pointsTeamA = rawPoints;
-      pointsTeamB = 0;
+      pointsTeamA = finalScoringPoints;
+      pointsTeamB = finalOtherPoints;
     } else {
-      pointsTeamA = 0;
-      pointsTeamB = rawPoints;
+      pointsTeamA = finalOtherPoints;
+      pointsTeamB = finalScoringPoints;
       scoringTeamLabel = `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`;
+      otherTeamLabel = `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`;
     }
 
     const nextDealNum = activeGame.deals.length + 1;
@@ -529,7 +561,7 @@ export function PartieLibreView() {
       gameId: activeGame.id,
       pointsTeamA,
       pointsTeamB,
-      specialTag,
+      specialTag: resolvedTag,
     });
 
     const refreshed = updatedGames.find((g) => g.id === activeGame?.id);
@@ -544,10 +576,19 @@ export function PartieLibreView() {
       maybeOpenFeedbackPopup();
     }
 
+    let confirmSuffix = "";
+    if (finalOtherPoints > 0) {
+      confirmSuffix = ` et +${finalOtherPoints} pts (Belote défensive) pour ${otherTeamLabel}`;
+    } else if (beloteMode === "scoring") {
+      confirmSuffix = " (dont +20 Belote)";
+    }
+
     setDealPointsInput("");
-    setSpecialTag(null);
+    setDealMultiplier("normal");
+    setSpecialBid(null);
+    setBeloteMode("none");
     setDealConfirmedMsg(
-      `Donne #${nextDealNum} enregistrée : +${rawPoints} pts pour ${scoringTeamLabel} !`,
+      `Donne #${nextDealNum} enregistrée : +${finalScoringPoints} pts pour ${scoringTeamLabel}${confirmSuffix} !`,
     );
   }
 
@@ -702,18 +743,112 @@ export function PartieLibreView() {
   }
 
   let selectedScoringTeamName = "";
+  let selectedOtherTeamName = "";
   if (activeGame !== null) {
     if (scoringSide === "a") {
       selectedScoringTeamName = `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`;
+      selectedOtherTeamName = `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`;
     } else {
       selectedScoringTeamName = `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`;
+      selectedOtherTeamName = `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`;
     }
   }
 
   const parsedCurrentPts = Number.parseInt(dealPointsInput.trim() || "0", 10);
+  const hasValidBasePts =
+    Number.isFinite(parsedCurrentPts) && parsedCurrentPts > 0;
+
+  let activeMultiplierFactor = 1;
+  let activeMultiplierLabel = "";
+  if (dealMultiplier === "coinche") {
+    activeMultiplierFactor = 2;
+    activeMultiplierLabel = "Coinche ×2";
+  } else if (dealMultiplier === "surcoinche") {
+    activeMultiplierFactor = 4;
+    activeMultiplierLabel = "Surcoinche ×4";
+  }
+
+  let previewScoringPts = 0;
+  let previewOtherPts = 0;
+  if (hasValidBasePts) {
+    previewScoringPts = parsedCurrentPts * activeMultiplierFactor;
+    if (beloteMode === "scoring") {
+      previewScoringPts += 20;
+    } else if (beloteMode === "defensive") {
+      previewOtherPts = 20;
+    }
+  }
+
+  let baseBidLabel = `${parsedCurrentPts}`;
+  if (specialBid === "capot") {
+    baseBidLabel = `Capot (${parsedCurrentPts})`;
+  } else if (specialBid === "generale") {
+    baseBidLabel = `Générale (${parsedCurrentPts})`;
+  }
+
+  let dealCalculationSummary: string | null = null;
+  if (
+    hasValidBasePts &&
+    (activeMultiplierFactor > 1 ||
+      specialBid !== null ||
+      beloteMode === "scoring" ||
+      beloteMode === "defensive")
+  ) {
+    const parts: string[] = [];
+    if (activeMultiplierFactor > 1) {
+      parts.push(
+        `${baseBidLabel} ×${activeMultiplierFactor} (${activeMultiplierLabel})`,
+      );
+    } else {
+      parts.push(baseBidLabel);
+    }
+    if (beloteMode === "scoring") {
+      parts.push("+ 20 (Belote)");
+    }
+    let summary = `Calcul : ${parts.join(" ")} = +${previewScoringPts} pts pour ${selectedScoringTeamName}`;
+    if (previewOtherPts > 0) {
+      summary = `${summary} · +20 pts (Belote défensive) pour ${selectedOtherTeamName}`;
+    }
+    dealCalculationSummary = summary;
+  }
+
+  let beloteRuleHint: string | null = null;
+  if (beloteMode === "taker_rule") {
+    if (hasValidBasePts && parsedCurrentPts >= 100) {
+      beloteRuleHint = `Règle Coinch'Eirb : contrat ${parsedCurrentPts} avec Belote preneur → ${parsedCurrentPts - 20} pts de plis requis pour passer (hors points marqués, +0 pt bonus).`;
+    } else if (hasValidBasePts && parsedCurrentPts < 100) {
+      beloteRuleHint = `Règle Coinch'Eirb : sur un contrat de ${parsedCurrentPts} (< 100), la Belote ne baisse pas le seuil (${parsedCurrentPts} pts de plis requis, +0 pt bonus).`;
+    } else {
+      beloteRuleHint =
+        "Règle Coinch'Eirb : la Belote preneur baisse le seuil de 20 pts à partir de 100 uniquement (hors points marqués).";
+    }
+  } else if (beloteMode === "defensive") {
+    beloteRuleHint = `Belote défensive activée : ${selectedOtherTeamName} marque +20 pts sur cette donne.`;
+  } else if (beloteMode === "scoring") {
+    beloteRuleHint = `Belote +20 activée : +20 pts ajoutés à ${selectedScoringTeamName} (non multipliés par la coinche/surcoinche).`;
+  }
+
   let validateDealBtnText = `Valider la donne pour ${selectedScoringTeamName}`;
-  if (Number.isFinite(parsedCurrentPts) && parsedCurrentPts > 0) {
-    validateDealBtnText = `Valider +${parsedCurrentPts} pts pour ${selectedScoringTeamName}`;
+  if (hasValidBasePts) {
+    const tagParts: string[] = [];
+    if (specialBid === "capot") {
+      tagParts.push("Capot");
+    } else if (specialBid === "generale") {
+      tagParts.push("Générale");
+    }
+    if (dealMultiplier === "coinche") {
+      tagParts.push("Coinche ×2");
+    } else if (dealMultiplier === "surcoinche") {
+      tagParts.push("Surcoinche ×4");
+    }
+    let tagSuffix = "";
+    if (tagParts.length > 0) {
+      tagSuffix = ` (${tagParts.join(" · ")})`;
+    }
+    validateDealBtnText = `Valider +${previewScoringPts} pts${tagSuffix} pour ${selectedScoringTeamName}`;
+    if (previewOtherPts > 0) {
+      validateDealBtnText = `${validateDealBtnText} + 20 Belote`;
+    }
   }
 
   let sideABorder = "1px solid rgba(255, 253, 248, 0.18)";
@@ -732,6 +867,11 @@ export function PartieLibreView() {
     sideBBorder = "2px solid #e8a628";
     sideBBg = "#e8a628";
     sideBColor = "#161210";
+  }
+
+  let eloChevronTransform = "rotate(0deg)";
+  if (showEloStakes) {
+    eloChevronTransform = "rotate(180deg)";
   }
 
   const seenSet = new Set(seenGameIds);
@@ -934,127 +1074,187 @@ export function PartieLibreView() {
                 </div>
               </div>
 
-              {/* ENJEU ELO FACON CHESS.COM */}
+              {/* ENJEU ELO EN MENU DEROULANT (REPLIE PAR DEFAUT) */}
               {eloStakes !== null && activeGame.status === "in_progress" && (
                 <div
                   style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "6px",
-                    padding: "10px 12px",
                     borderRadius: "12px",
                     backgroundColor: "rgba(255, 253, 248, 0.06)",
-                    border: "1px solid rgba(255, 253, 248, 0.12)",
+                    border: "1px solid rgba(255, 253, 248, 0.14)",
                     fontSize: "12.5px",
                     color: "#f7f2e8",
+                    overflow: "hidden",
                   }}
                 >
-                  <span
+                  <button
+                    type="button"
+                    aria-expanded={showEloStakes}
+                    onClick={() => setShowEloStakes((prev) => !prev)}
                     style={{
-                      fontSize: "11px",
-                      fontWeight: 800,
-                      letterSpacing: "0.05em",
-                      textTransform: "uppercase",
-                      color: "#e8a628",
-                    }}
-                  >
-                    Enjeu Elo de la partie
-                  </span>
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
+                      width: "100%",
+                      padding: "9px 12px",
+                      border: "none",
+                      background: "transparent",
+                      color: "#f7f2e8",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
                       gap: "8px",
+                      cursor: "pointer",
+                      textAlign: "left",
                     }}
                   >
-                    <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                      <span style={{ color: "#d5c7b8" }}>
-                        {activeGame.teamA[0]} &amp; {activeGame.teamA[1]}
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 800,
+                          letterSpacing: "0.05em",
+                          textTransform: "uppercase",
+                          color: "#e8a628",
+                        }}
+                      >
+                        Enjeu Elo
                       </span>
-                      <strong className="font-display tabular-nums" style={{ fontSize: "18px" }}>
-                        {eloStakes.teamAElo} Elo · {eloStakes.winChanceAPercent}%
-                      </strong>
-                      {eloStakes.countsElo && (
-                        <span className="tabular-nums">
-                          Victoire{" "}
-                          <strong style={{ color: "#7fd19b" }}>
-                            +{eloStakes.sideA.winMin} à +{eloStakes.sideA.winMax}
-                          </strong>
-                          <br />
-                          Défaite{" "}
-                          <strong style={{ color: "#ff9a92" }}>
-                            {eloStakes.sideA.lossMin}
-                          </strong>
-                        </span>
-                      )}
-                    </div>
+                      <span
+                        className="tabular-nums"
+                        style={{ fontSize: "12px", color: "#d5c7b8" }}
+                      >
+                        {eloStakes.teamAElo} vs {eloStakes.teamBElo} ·{" "}
+                        {eloStakes.winChanceAPercent}% /{" "}
+                        {eloStakes.winChanceBPercent}%
+                      </span>
+                    </span>
+
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "4px",
+                        fontSize: "11px",
+                        fontWeight: 700,
+                        color: "#e8a628",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <span>{showEloStakes && "Masquer"}{!showEloStakes && "Détails"}</span>
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                        style={{
+                          transform: eloChevronTransform,
+                          transition: "transform 160ms ease",
+                        }}
+                      >
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </span>
+                  </button>
+
+                  {showEloStakes && (
                     <div
                       style={{
                         display: "flex",
                         flexDirection: "column",
-                        gap: "2px",
-                        textAlign: "right",
+                        gap: "8px",
+                        padding: "0 12px 12px",
+                        borderTop: "1px solid rgba(255, 253, 248, 0.1)",
+                        paddingTop: "10px",
                       }}
                     >
-                      <span style={{ color: "#d5c7b8" }}>
-                        {activeGame.teamB[0]} &amp; {activeGame.teamB[1]}
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "1fr 1fr",
+                          gap: "8px",
+                        }}
+                      >
+                        <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                          <span style={{ color: "#d5c7b8", fontSize: "11.5px" }}>
+                            {activeGame.teamA[0]} &amp; {activeGame.teamA[1]}
+                          </span>
+                          <strong className="font-display tabular-nums" style={{ fontSize: "17px" }}>
+                            {eloStakes.teamAElo} Elo · {eloStakes.winChanceAPercent}%
+                          </strong>
+                          {eloStakes.countsElo && (
+                            <span className="tabular-nums" style={{ fontSize: "12px" }}>
+                              Victoire{" "}
+                              <strong style={{ color: "#7fd19b" }}>
+                                +{eloStakes.sideA.winMin} à +{eloStakes.sideA.winMax}
+                              </strong>
+                              {" · "}Défaite{" "}
+                              <strong style={{ color: "#ff9a92" }}>
+                                {eloStakes.sideA.lossMin}
+                              </strong>
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "2px",
+                            textAlign: "right",
+                          }}
+                        >
+                          <span style={{ color: "#d5c7b8", fontSize: "11.5px" }}>
+                            {activeGame.teamB[0]} &amp; {activeGame.teamB[1]}
+                          </span>
+                          <strong className="font-display tabular-nums" style={{ fontSize: "17px" }}>
+                            {eloStakes.teamBElo} Elo · {eloStakes.winChanceBPercent}%
+                          </strong>
+                          {eloStakes.countsElo && (
+                            <span className="tabular-nums" style={{ fontSize: "12px" }}>
+                              Victoire{" "}
+                              <strong style={{ color: "#7fd19b" }}>
+                                +{eloStakes.sideB.winMin} à +{eloStakes.sideB.winMax}
+                              </strong>
+                              {" · "}Défaite{" "}
+                              <strong style={{ color: "#ff9a92" }}>
+                                {eloStakes.sideB.lossMin}
+                              </strong>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {eloStakes.countsElo &&
+                        eloStakes.currentIfLeaderWins !== null &&
+                        eloStakes.currentMarginLabel !== null && (
+                          <span style={{ fontSize: "11.5px", color: "#f7f2e8" }}>
+                            Écart actuel ({eloStakes.currentMarginLabel}) :{" "}
+                            <strong style={{ color: "#7fd19b" }}>
+                              +{eloStakes.currentIfLeaderWins.gain}
+                            </strong>{" "}
+                            /{" "}
+                            <strong style={{ color: "#ff9a92" }}>
+                              {eloStakes.currentIfLeaderWins.loss}
+                            </strong>
+                          </span>
+                        )}
+
+                      <span style={{ fontSize: "11px", color: "#d5c7b8" }}>
+                        {!eloStakes.countsElo &&
+                          "Objectif < 500 pts : goal-average seul (0 Elo)."}
+                        {eloStakes.countsElo &&
+                          "Écart = bonus vainqueur seul (×0.75 à ×1.5). Défaite allégée et fixe."}
                       </span>
-                      <strong className="font-display tabular-nums" style={{ fontSize: "18px" }}>
-                        {eloStakes.teamBElo} Elo · {eloStakes.winChanceBPercent}%
-                      </strong>
-                      {eloStakes.countsElo && (
-                        <span className="tabular-nums">
-                          Victoire{" "}
-                          <strong style={{ color: "#7fd19b" }}>
-                            +{eloStakes.sideB.winMin} à +{eloStakes.sideB.winMax}
-                          </strong>
-                          <br />
-                          Défaite{" "}
-                          <strong style={{ color: "#ff9a92" }}>
-                            {eloStakes.sideB.lossMin}
-                          </strong>
-                        </span>
-                      )}
                     </div>
-                  </div>
-                  {eloStakes.countsElo && (
-                    <span style={{ fontSize: "11px", color: "#d5c7b8" }}>
-                      Gain du vainqueur selon l&apos;écart : serrée (&lt; 100 pts) ×0.75 · nette (100–299) ×1 · large (300–599) ×1.25 · écrasement (600+) ×1.5. La défaite est allégée (−25 %) et fixe peu importe l&apos;écart.
-                    </span>
                   )}
-                  {eloStakes.countsElo &&
-                    eloStakes.currentIfLeaderWins !== null &&
-                    eloStakes.currentMarginLabel !== null && (
-                      <span style={{ fontSize: "11.5px", color: "#f7f2e8" }}>
-                        Écart actuel → <strong>{eloStakes.currentMarginLabel}</strong> : si{" "}
-                        {eloStakes.currentIfLeaderWins.leader === "team_a" &&
-                          `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`}
-                        {eloStakes.currentIfLeaderWins.leader === "team_b" &&
-                          `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`}{" "}
-                        gagnent avec cet écart :{" "}
-                        <strong style={{ color: "#7fd19b" }}>
-                          +{eloStakes.currentIfLeaderWins.gain}
-                        </strong>{" "}
-                        /{" "}
-                        <strong style={{ color: "#ff9a92" }}>
-                          {eloStakes.currentIfLeaderWins.loss}
-                        </strong>{" "}
-                        pour les autres.
-                      </span>
-                    )}
-                  <span style={{ fontSize: "11px", color: "#d5c7b8" }}>
-                    {!eloStakes.countsElo &&
-                      "Objectif < 500 pts : partie express, seul le goal-average compte (0 Elo)."}
-                    {eloStakes.countsElo &&
-                      eloStakes.winChanceAPercent > eloStakes.winChanceBPercent &&
-                      `${activeGame.teamA[0]} & ${activeGame.teamA[1]} sont favoris (courbe coinche adoucie 25 %–75 % : enjeu modéré pour jouer contre tout le monde).`}
-                    {eloStakes.countsElo &&
-                      eloStakes.winChanceBPercent > eloStakes.winChanceAPercent &&
-                      `${activeGame.teamB[0]} & ${activeGame.teamB[1]} sont favoris (courbe coinche adoucie 25 %–75 % : enjeu modéré pour jouer contre tout le monde).`}
-                    {eloStakes.countsElo &&
-                      eloStakes.winChanceAPercent === eloStakes.winChanceBPercent &&
-                      "Duos de même niveau : enjeu équilibré (défaite allégée)."}
-                  </span>
                 </div>
               )}
 
@@ -1164,7 +1364,7 @@ export function PartieLibreView() {
                         color: "#d5c7b8",
                       }}
                     >
-                      2. Combien de points pour {selectedScoringTeamName} ? (l&apos;autre équipe marque 0)
+                      2. Contrat / points de base pour {selectedScoringTeamName}
                     </span>
 
                     <div className="quick-chips">
@@ -1189,6 +1389,13 @@ export function PartieLibreView() {
                             }}
                             onClick={() => {
                               setDealPointsInput(String(val));
+                              if (val === 250) {
+                                setSpecialBid("capot");
+                              } else if (val === 500) {
+                                setSpecialBid("generale");
+                              } else {
+                                setSpecialBid(null);
+                              }
                               setDealError(null);
                             }}
                           >
@@ -1211,39 +1418,185 @@ export function PartieLibreView() {
                         inputMode="numeric"
                         className="jouer-input-soft tabular-nums"
                         style={{
-                          maxWidth: "160px",
+                          maxWidth: "150px",
                           textAlign: "center",
                           fontSize: "20px",
                           fontWeight: 800,
                         }}
                         placeholder="Autre score..."
                         value={dealPointsInput}
-                        onChange={(e) => setDealPointsInput(e.target.value)}
+                        onChange={(e) => {
+                          setDealPointsInput(e.target.value);
+                          setSpecialBid(null);
+                          setDealError(null);
+                        }}
                       />
 
                       <div className="jouer-tag-pills">
-                        {SPECIAL_TAGS.map((tag) => {
-                          const isActive = specialTag === tag.id;
-                          return (
-                            <button
-                              key={tag.id}
-                              type="button"
-                              className="jouer-tag-pill"
-                              data-active={String(isActive)}
-                              onClick={() => {
-                                if (isActive) {
-                                  setSpecialTag(null);
-                                } else {
-                                  setSpecialTag(tag.id);
-                                }
-                              }}
-                            >
-                              {tag.label}
-                            </button>
-                          );
-                        })}
+                        <button
+                          type="button"
+                          className="jouer-tag-pill"
+                          data-active={String(specialBid === "capot")}
+                          onClick={() => {
+                            if (specialBid === "capot") {
+                              setSpecialBid(null);
+                            } else {
+                              setSpecialBid("capot");
+                              setDealPointsInput("250");
+                              setDealError(null);
+                            }
+                          }}
+                        >
+                          Capot (250)
+                        </button>
+
+                        <button
+                          type="button"
+                          className="jouer-tag-pill"
+                          data-active={String(specialBid === "generale")}
+                          onClick={() => {
+                            if (specialBid === "generale") {
+                              setSpecialBid(null);
+                            } else {
+                              setSpecialBid("generale");
+                              setDealPointsInput("500");
+                              setDealError(null);
+                            }
+                          }}
+                        >
+                          Générale (500)
+                        </button>
+
+                        <button
+                          type="button"
+                          className="jouer-tag-pill"
+                          data-active={String(dealMultiplier === "coinche")}
+                          onClick={() => {
+                            if (dealMultiplier === "coinche") {
+                              setDealMultiplier("normal");
+                            } else {
+                              setDealMultiplier("coinche");
+                            }
+                            setDealError(null);
+                          }}
+                        >
+                          Coinche (×2)
+                        </button>
+
+                        <button
+                          type="button"
+                          className="jouer-tag-pill"
+                          data-active={String(dealMultiplier === "surcoinche")}
+                          onClick={() => {
+                            if (dealMultiplier === "surcoinche") {
+                              setDealMultiplier("normal");
+                            } else {
+                              setDealMultiplier("surcoinche");
+                            }
+                            setDealError(null);
+                          }}
+                        >
+                          Surcoinche (×4)
+                        </button>
                       </div>
                     </div>
+
+                    {/* BELOTE & REBELOTE (DEFENSIVE OU SELON LES REGLES) */}
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "6px",
+                        paddingTop: "6px",
+                        borderTop: "1px dashed rgba(255, 253, 248, 0.14)",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 800,
+                          letterSpacing: "0.05em",
+                          textTransform: "uppercase",
+                          color: "#d5c7b8",
+                        }}
+                      >
+                        Belote &amp; Rebelote (optionnel · 20 pts)
+                      </span>
+                      <div className="jouer-tag-pills">
+                        <button
+                          type="button"
+                          className="jouer-tag-pill"
+                          data-active={String(beloteMode === "defensive")}
+                          onClick={() => {
+                            if (beloteMode === "defensive") {
+                              setBeloteMode("none");
+                            } else {
+                              setBeloteMode("defensive");
+                            }
+                          }}
+                        >
+                          Belote défensive (+20 {selectedOtherTeamName})
+                        </button>
+
+                        <button
+                          type="button"
+                          className="jouer-tag-pill"
+                          data-active={String(beloteMode === "scoring")}
+                          onClick={() => {
+                            if (beloteMode === "scoring") {
+                              setBeloteMode("none");
+                            } else {
+                              setBeloteMode("scoring");
+                            }
+                          }}
+                        >
+                          Belote +20 ({selectedScoringTeamName})
+                        </button>
+
+                        <button
+                          type="button"
+                          className="jouer-tag-pill"
+                          data-active={String(beloteMode === "taker_rule")}
+                          onClick={() => {
+                            if (beloteMode === "taker_rule") {
+                              setBeloteMode("none");
+                            } else {
+                              setBeloteMode("taker_rule");
+                            }
+                          }}
+                        >
+                          Belote preneur (seuil −20 dès 100 · +0 pt)
+                        </button>
+                      </div>
+                      {beloteRuleHint !== null && (
+                        <span
+                          style={{
+                            fontSize: "11.5px",
+                            color: "#e8a628",
+                            lineHeight: 1.35,
+                          }}
+                        >
+                          {beloteRuleHint}
+                        </span>
+                      )}
+                    </div>
+
+                    {dealCalculationSummary !== null && (
+                      <div
+                        className="tabular-nums"
+                        style={{
+                          padding: "8px 10px",
+                          borderRadius: "10px",
+                          backgroundColor: "rgba(232, 166, 40, 0.14)",
+                          border: "1px solid rgba(232, 166, 40, 0.35)",
+                          fontSize: "12.5px",
+                          fontWeight: 700,
+                          color: "#f7f2e8",
+                        }}
+                      >
+                        {dealCalculationSummary}
+                      </div>
+                    )}
                   </div>
 
                   {dealError !== null && (
@@ -1318,22 +1671,28 @@ export function PartieLibreView() {
                     paddingTop: "4px",
                   }}
                 >
-                  {activeGame.deals.map((d) => (
-                    <span
-                      key={d.id}
-                      className="tabular-nums"
-                      style={{
-                        fontSize: "11.5px",
-                        fontWeight: 700,
-                        padding: "3px 9px",
-                        borderRadius: "999px",
-                        backgroundColor: "rgba(255, 253, 248, 0.08)",
-                        color: "#f7f2e8",
-                      }}
-                    >
-                      Donne #{d.dealNumber} : {d.pointsTeamA} – {d.pointsTeamB}
-                    </span>
-                  ))}
+                  {activeGame.deals.map((d) => {
+                    const tagLabel = formatDealSpecialTagLabel(d.specialTag);
+                    const hasBothSides = d.pointsTeamA > 0 && d.pointsTeamB > 0;
+                    return (
+                      <span
+                        key={d.id}
+                        className="tabular-nums"
+                        style={{
+                          fontSize: "11.5px",
+                          fontWeight: 700,
+                          padding: "3px 9px",
+                          borderRadius: "999px",
+                          backgroundColor: "rgba(255, 253, 248, 0.08)",
+                          color: "#f7f2e8",
+                        }}
+                      >
+                        Donne #{d.dealNumber} : {d.pointsTeamA} – {d.pointsTeamB}
+                        {tagLabel !== null && ` · ${tagLabel}`}
+                        {hasBothSides && " · Belote déf."}
+                      </span>
+                    );
+                  })}
                 </div>
               )}
 

@@ -1298,6 +1298,27 @@ export function MaTableView() {
           setInputA("0");
           setInputB("500");
         }
+      } else if (
+        pendingAnnouncement.type === "coinche" ||
+        pendingAnnouncement.type === "surcoinche"
+      ) {
+        let factor = 2;
+        if (pendingAnnouncement.type === "surcoinche") {
+          factor = 4;
+        }
+        if (pendingAnnouncement.teamSide === "team_a") {
+          const curA = parseNonNegativeInt(inputA);
+          if (curA !== null && curA > 0) {
+            setInputA(String(curA * factor));
+            setInputB("0");
+          }
+        } else {
+          const curB = parseNonNegativeInt(inputB);
+          if (curB !== null && curB > 0) {
+            setInputB(String(curB * factor));
+            setInputA("0");
+          }
+        }
       }
     } else if (
       pendingAnnouncement.type === "capot" ||
@@ -1308,6 +1329,22 @@ export function MaTableView() {
         setInputB("160");
       } else {
         setInputA("160");
+        setInputB("0");
+      }
+    } else if (pendingAnnouncement.type === "coinche") {
+      if (pendingAnnouncement.teamSide === "team_a") {
+        setInputA("0");
+        setInputB("320");
+      } else {
+        setInputA("320");
+        setInputB("0");
+      }
+    } else if (pendingAnnouncement.type === "surcoinche") {
+      if (pendingAnnouncement.teamSide === "team_a") {
+        setInputA("0");
+        setInputB("640");
+      } else {
+        setInputA("640");
         setInputB("0");
       }
     }
@@ -2200,6 +2237,93 @@ export function MaTableView() {
                       +{pts}
                     </button>
                   ))}
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "6px",
+                    marginTop: "8px",
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    disabled={isInputDisabled}
+                    onClick={() => {
+                      setFormError(null);
+                      if (quickTargetSide === "team_a") {
+                        const cur = parseNonNegativeInt(inputA);
+                        if (cur !== null && cur > 0) {
+                          setInputA(String(cur * 2));
+                        } else {
+                          setFormError(
+                            "Sélectionne d'abord un contrat (ex. 130 ou 160) avant de cliquer Coinche ×2.",
+                          );
+                        }
+                      } else {
+                        const cur = parseNonNegativeInt(inputB);
+                        if (cur !== null && cur > 0) {
+                          setInputB(String(cur * 2));
+                        } else {
+                          setFormError(
+                            "Sélectionne d'abord un contrat (ex. 130 ou 160) avant de cliquer Coinche ×2.",
+                          );
+                        }
+                      }
+                    }}
+                  >
+                    Coinche ×2
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    disabled={isInputDisabled}
+                    onClick={() => {
+                      setFormError(null);
+                      if (quickTargetSide === "team_a") {
+                        const cur = parseNonNegativeInt(inputA);
+                        if (cur !== null && cur > 0) {
+                          setInputA(String(cur * 4));
+                        } else {
+                          setFormError(
+                            "Sélectionne d'abord un contrat (ex. 130 ou 160) avant de cliquer Surcoinche ×4.",
+                          );
+                        }
+                      } else {
+                        const cur = parseNonNegativeInt(inputB);
+                        if (cur !== null && cur > 0) {
+                          setInputB(String(cur * 4));
+                        } else {
+                          setFormError(
+                            "Sélectionne d'abord un contrat (ex. 130 ou 160) avant de cliquer Surcoinche ×4.",
+                          );
+                        }
+                      }
+                    }}
+                  >
+                    Surcoinche ×4
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    disabled={isInputDisabled}
+                    onClick={() => {
+                      setFormError(null);
+                      if (quickTargetSide === "team_a") {
+                        const curOpp = parseNonNegativeInt(inputB) ?? 0;
+                        setInputB(String(curOpp + 20));
+                      } else {
+                        const curOpp = parseNonNegativeInt(inputA) ?? 0;
+                        setInputA(String(curOpp + 20));
+                      }
+                    }}
+                  >
+                    Belote défensive (+20 adv.)
+                  </button>
                 </div>
               </div>
 
