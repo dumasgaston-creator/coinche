@@ -11,8 +11,11 @@ import {
 } from "@/components/layout/SiteFeedbackPopup";
 import { useClubAccount } from "@/lib/auth/use-club-account";
 import {
+  INITIAL_ELO_RATING,
   addDealToCasualGameInStore,
   collectKnownSchoolPlayers,
+  computeCombinedAnnualLeaderboard,
+  previewEloStakes,
   deleteCasualGameFromStore,
   finishCasualGameInStore,
   getCasualGamesForPlayer,
@@ -183,6 +186,19 @@ export function PartieLibreView() {
     setFeedbackShownInSession(true);
     setFeedbackPopupOpen(true);
   }
+
+  const eloByKey = useMemo(() => {
+    const out = new Map<string, number>();
+    const board = computeCombinedAnnualLeaderboard(
+      games,
+      tournamentState,
+      directory,
+    );
+    for (const p of board) {
+      out.set(p.playerKey, p.annualPoints);
+    }
+    return out;
+  }, [games, tournamentState, directory]);
 
   function setActiveGameId(nextId: string | null) {
     setActiveGameIdState(nextId);
@@ -662,6 +678,29 @@ export function PartieLibreView() {
     activeTargetLabel = `Objectif ${activeGame.targetScore} pts`;
   }
 
+  // Apercu de l'enjeu Elo facon chess.com (Elo moyen des duos + gain/perte possibles)
+  const eloLookup = (name: string): number => {
+    const found = eloByKey.get(normalizeComparisonKey(name));
+    if (found !== undefined) {
+      return found;
+    }
+    return INITIAL_ELO_RATING;
+  };
+  let eloStakes: ReturnType<typeof previewEloStakes> | null = null;
+  if (activeGame !== null) {
+    const eloA =
+      (eloLookup(activeGame.teamA[0]) + eloLookup(activeGame.teamA[1])) / 2;
+    const eloB =
+      (eloLookup(activeGame.teamB[0]) + eloLookup(activeGame.teamB[1])) / 2;
+    eloStakes = previewEloStakes({
+      teamAElo: eloA,
+      teamBElo: eloB,
+      targetScore: activeGame.targetScore,
+      currentScoreA: activeGame.scoreA,
+      currentScoreB: activeGame.scoreB,
+    });
+  }
+
   let selectedScoringTeamName = "";
   if (activeGame !== null) {
     if (scoringSide === "a") {
@@ -894,6 +933,130 @@ export function PartieLibreView() {
                   <span className="jouer-live-pts">{activeGame.scoreB}</span>
                 </div>
               </div>
+
+              {/* ENJEU ELO FACON CHESS.COM */}
+              {eloStakes !== null && activeGame.status === "in_progress" && (
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "6px",
+                    padding: "10px 12px",
+                    borderRadius: "12px",
+                    backgroundColor: "rgba(255, 253, 248, 0.06)",
+                    border: "1px solid rgba(255, 253, 248, 0.12)",
+                    fontSize: "12.5px",
+                    color: "#f7f2e8",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: "11px",
+                      fontWeight: 800,
+                      letterSpacing: "0.05em",
+                      textTransform: "uppercase",
+                      color: "#e8a628",
+                    }}
+                  >
+                    Enjeu Elo de la partie
+                  </span>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "8px",
+                    }}
+                  >
+                    <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                      <span style={{ color: "#d5c7b8" }}>
+                        {activeGame.teamA[0]} &amp; {activeGame.teamA[1]}
+                      </span>
+                      <strong className="font-display tabular-nums" style={{ fontSize: "18px" }}>
+                        {eloStakes.teamAElo} Elo · {eloStakes.winChanceAPercent}%
+                      </strong>
+                      {eloStakes.countsElo && (
+                        <span className="tabular-nums">
+                          Victoire{" "}
+                          <strong style={{ color: "#7fd19b" }}>
+                            +{eloStakes.sideA.winMin} à +{eloStakes.sideA.winMax}
+                          </strong>
+                          <br />
+                          Défaite{" "}
+                          <strong style={{ color: "#ff9a92" }}>
+                            {eloStakes.sideA.lossMin}
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "2px",
+                        textAlign: "right",
+                      }}
+                    >
+                      <span style={{ color: "#d5c7b8" }}>
+                        {activeGame.teamB[0]} &amp; {activeGame.teamB[1]}
+                      </span>
+                      <strong className="font-display tabular-nums" style={{ fontSize: "18px" }}>
+                        {eloStakes.teamBElo} Elo · {eloStakes.winChanceBPercent}%
+                      </strong>
+                      {eloStakes.countsElo && (
+                        <span className="tabular-nums">
+                          Victoire{" "}
+                          <strong style={{ color: "#7fd19b" }}>
+                            +{eloStakes.sideB.winMin} à +{eloStakes.sideB.winMax}
+                          </strong>
+                          <br />
+                          Défaite{" "}
+                          <strong style={{ color: "#ff9a92" }}>
+                            {eloStakes.sideB.lossMin}
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {eloStakes.countsElo && (
+                    <span style={{ fontSize: "11px", color: "#d5c7b8" }}>
+                      Gain du vainqueur selon l&apos;écart : serrée (&lt; 100 pts) ×0.75 · nette (100–299) ×1 · large (300–599) ×1.25 · écrasement (600+) ×1.5. La défaite est allégée (−25 %) et fixe peu importe l&apos;écart.
+                    </span>
+                  )}
+                  {eloStakes.countsElo &&
+                    eloStakes.currentIfLeaderWins !== null &&
+                    eloStakes.currentMarginLabel !== null && (
+                      <span style={{ fontSize: "11.5px", color: "#f7f2e8" }}>
+                        Écart actuel → <strong>{eloStakes.currentMarginLabel}</strong> : si{" "}
+                        {eloStakes.currentIfLeaderWins.leader === "team_a" &&
+                          `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`}
+                        {eloStakes.currentIfLeaderWins.leader === "team_b" &&
+                          `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`}{" "}
+                        gagnent avec cet écart :{" "}
+                        <strong style={{ color: "#7fd19b" }}>
+                          +{eloStakes.currentIfLeaderWins.gain}
+                        </strong>{" "}
+                        /{" "}
+                        <strong style={{ color: "#ff9a92" }}>
+                          {eloStakes.currentIfLeaderWins.loss}
+                        </strong>{" "}
+                        pour les autres.
+                      </span>
+                    )}
+                  <span style={{ fontSize: "11px", color: "#d5c7b8" }}>
+                    {!eloStakes.countsElo &&
+                      "Objectif < 500 pts : partie express, seul le goal-average compte (0 Elo)."}
+                    {eloStakes.countsElo &&
+                      eloStakes.winChanceAPercent > eloStakes.winChanceBPercent &&
+                      `${activeGame.teamA[0]} & ${activeGame.teamA[1]} sont favoris (courbe coinche adoucie 25 %–75 % : enjeu modéré pour jouer contre tout le monde).`}
+                    {eloStakes.countsElo &&
+                      eloStakes.winChanceBPercent > eloStakes.winChanceAPercent &&
+                      `${activeGame.teamB[0]} & ${activeGame.teamB[1]} sont favoris (courbe coinche adoucie 25 %–75 % : enjeu modéré pour jouer contre tout le monde).`}
+                    {eloStakes.countsElo &&
+                      eloStakes.winChanceAPercent === eloStakes.winChanceBPercent &&
+                      "Duos de même niveau : enjeu équilibré (défaite allégée)."}
+                  </span>
+                </div>
+              )}
 
               {dealConfirmedMsg !== null && (
                 <div

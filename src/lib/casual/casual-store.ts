@@ -812,13 +812,51 @@ interface InternalPlayerAcc {
 }
 
 /**
- * Probabilite de victoire attendue selon la formule Elo standard (base 400).
+ * Facteur d'allegement des defaites (coinche = forte variance des cartes).
+ * Une defaite coute 25 % moins cher que la base Elo classique :
+ * - Evite que tout le monde stagne autour de 1000 a cause de la variance.
+ * - Permet de jouer sereinement contre tout le monde sans trop de pression competitive.
+ * - Sur une victoire serree (x0.75), le vainqueur gagne autant que le perdant perd (+12 / -12 a niveau egal).
+ */
+const ELO_LOSS_SOFTENING = 0.75;
+
+/**
+ * Probabilite de victoire attendue adaptee a la coinche (forte variance des cartes) :
+ * - Courbe adoucie (base 1000 au lieu de 400 aux echecs)
+ * - Probabilite bornee entre 25 % et 75 % pour pouvoir jouer contre tout le monde sans risque excessif.
  */
 function computeExpectedEloScore(
   ratingSelf: number,
   ratingOpponent: number,
 ): number {
-  return 1 / (1 + Math.pow(10, (ratingOpponent - ratingSelf) / 400));
+  const raw = 1 / (1 + Math.pow(10, (ratingOpponent - ratingSelf) / 1000));
+  return Math.min(0.75, Math.max(0.25, raw));
+}
+
+/**
+ * Paliers d'ecart de score (ramenes a une partie en 1000 pts) :
+ * - < 100 pts d'ecart : victoire serree (x0.75)
+ * - 100 a 299 pts : victoire nette (x1)
+ * - 300 a 599 pts : large victoire (x1.25)
+ * - >= 600 pts : ecrasement (x1.5, plafond anti-triche)
+ * Le multiplicateur s'applique UNIQUEMENT au gain du vainqueur (le perdant n'est jamais impacte par l'ecart).
+ */
+export function getEloMarginTier(
+  scoreA: number,
+  scoreB: number,
+): { multiplier: number; label: string } {
+  const maxScore = Math.max(scoreA, scoreB, 500);
+  const normalizedDiff = (Math.abs(scoreA - scoreB) * 1000) / maxScore;
+  if (normalizedDiff < 100) {
+    return { multiplier: 0.75, label: "Victoire serrée (×0.75)" };
+  }
+  if (normalizedDiff < 300) {
+    return { multiplier: 1, label: "Victoire nette (×1)" };
+  }
+  if (normalizedDiff < 600) {
+    return { multiplier: 1.25, label: "Large victoire (×1.25)" };
+  }
+  return { multiplier: 1.5, label: "Écrasement (×1.5 max)" };
 }
 
 /**
@@ -827,7 +865,8 @@ function computeExpectedEloScore(
  * - BAR 500 a 999 pts : demi-Elo (K = 16)
  * - BAR >= 1000 pts : plein Elo (K = 32)
  * - Tournoi officiel : compte double (K = 64, Finale K = 80)
- * - Leger bonus d'ecart : jusqu'a +20 % max (plafonne anti-triche)
+ * - Paliers d'ecart (vainqueur uniquement) : x0.75 (serree) a x1.5 (ecrasement, plafonne anti-triche)
+ * - Perte adoucie (x0.75) et independante de l'ecart : le perdant peut tout tenter en fin de partie.
  * - Anti-alliance BAR : 3e match meme quatuor le meme jour = gain / 2, 4e+ = 0 gain.
  */
 function computeEloMatchDeltas(params: {
@@ -861,8 +900,10 @@ function computeEloMatchDeltas(params: {
     kFactor = 16;
   }
 
-  const absDiff = Math.abs(params.scoreA - params.scoreB);
-  const marginMultiplier = 1 + Math.min(0.2, absDiff / 2500);
+  const marginMultiplier = getEloMarginTier(
+    params.scoreA,
+    params.scoreB,
+  ).multiplier;
 
   const expectedA = computeExpectedEloScore(params.teamAElo, params.teamBElo);
   const expectedB = 1 - expectedA;
@@ -874,9 +915,10 @@ function computeEloMatchDeltas(params: {
       1,
       Math.round(kFactor * (1 - expectedA) * marginMultiplier),
     );
+    // Le perdant n'est jamais penalise par l'ecart (il peut tout tenter en fin de partie : coincher, monter, chuter)
     const lossB = Math.max(
       1,
-      Math.round(kFactor * expectedB * marginMultiplier),
+      Math.round(kFactor * expectedB * ELO_LOSS_SOFTENING),
     );
     if (!params.isTournament) {
       if (repeatIndex === 3) {
@@ -894,7 +936,7 @@ function computeEloMatchDeltas(params: {
   );
   const lossA = Math.max(
     1,
-    Math.round(kFactor * expectedA * marginMultiplier),
+    Math.round(kFactor * expectedA * ELO_LOSS_SOFTENING),
   );
   if (!params.isTournament) {
     if (repeatIndex === 3) {
@@ -904,6 +946,113 @@ function computeEloMatchDeltas(params: {
     }
   }
   return { countsWinLoss: true, deltaA: -lossA, deltaB: gainB };
+}
+
+export interface EloSideRange {
+  winMin: number;
+  winMax: number;
+  lossMin: number;
+  lossMax: number;
+}
+
+export interface EloStakesPreview {
+  teamAElo: number;
+  teamBElo: number;
+  winChanceAPercent: number;
+  winChanceBPercent: number;
+  kFactor: number;
+  countsElo: boolean;
+  sideA: EloSideRange;
+  sideB: EloSideRange;
+  currentMarginLabel: string | null;
+  currentIfLeaderWins: { leader: "team_a" | "team_b"; gain: number; loss: number } | null;
+}
+
+/**
+ * Apercu de l'enjeu Elo AVANT / PENDANT une partie (facon chess.com) :
+ * Elo moyen de chaque duo, chances de victoire, et fourchette gain/perte
+ * selon l'ecart final (victoire serree x0.75 -> ecrasement x1.5).
+ */
+export function previewEloStakes(params: {
+  teamAElo: number;
+  teamBElo: number;
+  targetScore: number | null;
+  currentScoreA?: number;
+  currentScoreB?: number;
+}): EloStakesPreview {
+  let projected = 1000;
+  if (params.targetScore !== null) {
+    projected = params.targetScore;
+  }
+  const closeLoser = Math.max(0, projected - 1);
+  const crushedLoser = Math.round(projected * 0.35);
+
+  const run = (scoreA: number, scoreB: number, winner: "team_a" | "team_b") =>
+    computeEloMatchDeltas({
+      teamAElo: params.teamAElo,
+      teamBElo: params.teamBElo,
+      scoreA,
+      scoreB,
+      winnerSide: winner,
+      isTournament: false,
+      isFinal: false,
+    });
+
+  const aWinsClose = run(projected, closeLoser, "team_a");
+  const aWinsBig = run(projected, crushedLoser, "team_a");
+  const bWinsClose = run(closeLoser, projected, "team_b");
+  const bWinsBig = run(crushedLoser, projected, "team_b");
+
+  let kFactor = 32;
+  if (projected < 1000) {
+    kFactor = 16;
+  }
+  if (projected < 500) {
+    kFactor = 0;
+  }
+  const expectedA = computeExpectedEloScore(params.teamAElo, params.teamBElo);
+  const chanceA = Math.round(expectedA * 100);
+
+  // Projection si la partie se termine avec l'ecart actuel
+  let currentMarginLabel: string | null = null;
+  let currentIfLeaderWins: EloStakesPreview["currentIfLeaderWins"] = null;
+  const curA = params.currentScoreA ?? 0;
+  const curB = params.currentScoreB ?? 0;
+  if (curA !== curB && (curA > 0 || curB > 0)) {
+    const lead = Math.abs(curA - curB);
+    if (curA > curB) {
+      const proj = run(projected, Math.max(0, projected - lead), "team_a");
+      currentMarginLabel = getEloMarginTier(projected, Math.max(0, projected - lead)).label;
+      currentIfLeaderWins = { leader: "team_a", gain: proj.deltaA, loss: proj.deltaB };
+    } else {
+      const proj = run(Math.max(0, projected - lead), projected, "team_b");
+      currentMarginLabel = getEloMarginTier(Math.max(0, projected - lead), projected).label;
+      currentIfLeaderWins = { leader: "team_b", gain: proj.deltaB, loss: proj.deltaA };
+    }
+  }
+
+  return {
+    teamAElo: Math.round(params.teamAElo),
+    teamBElo: Math.round(params.teamBElo),
+    winChanceAPercent: chanceA,
+    winChanceBPercent: 100 - chanceA,
+    kFactor,
+    countsElo: aWinsClose.countsWinLoss,
+    sideA: {
+      winMin: aWinsClose.deltaA,
+      winMax: aWinsBig.deltaA,
+      lossMin: bWinsClose.deltaA,
+      lossMax: bWinsBig.deltaA,
+    },
+    sideB: {
+      winMin: bWinsClose.deltaB,
+      winMax: bWinsBig.deltaB,
+      lossMin: aWinsClose.deltaB,
+      lossMax: aWinsBig.deltaB,
+    },
+    currentMarginLabel,
+    currentIfLeaderWins,
+  };
 }
 
 /**

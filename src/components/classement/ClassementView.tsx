@@ -1073,11 +1073,13 @@ export function ClassementView() {
                           color: "#A64622",
                         }}
                       >
-                        1. Système Elo 2v2 (Départ 1000) &amp; Placement
+                        1. Système Elo 2v2 Coinche (Départ 1000) &amp; Placement
                       </strong>
                       <div>
-                        • <strong>Départ à 1000 Elo</strong> : comme aux échecs, on compare la{" "}
-                        <strong>moyenne Elo de ton duo</strong> à celle de tes adversaires. Battre plus fort rapporte gros, perdre contre moins fort coûte plus cher.
+                        • <strong>Départ à 1000 Elo (courbe adoucie coinche)</strong> : on compare la{" "}
+                        <strong>moyenne Elo de ton duo</strong> à celle de tes adversaires, avec une courbe adaptée à la forte variance des cartes (chances bornées entre{" "}
+                        <strong className="tabular-nums">25 % et 75 %</strong>) et des défaites allégées (
+                        <strong className="tabular-nums">−25 %</strong>) pour jouer contre tout le monde sans pression.
                       </div>
                       <div>
                         • <strong>Mode placement (3 parties)</strong> : il faut au moins{" "}
@@ -1112,16 +1114,83 @@ export function ClassementView() {
                       </div>
                       <div>
                         • <strong>500 à 999 pts (partie courte)</strong> : demi-Elo (
-                        <strong className="tabular-nums">K = 16</strong>, env. ±8 à ±16 Elo).
+                        <strong className="tabular-nums">K = 16</strong>, env. +6 à +12 en victoire / −6 en défaite à niveau égal).
                       </div>
                       <div>
                         • <strong>≥ 1000 pts (partie complète)</strong> : plein Elo (
-                        <strong className="tabular-nums">K = 32</strong>, env. ±16 à ±32 Elo).
+                        <strong className="tabular-nums">K = 32</strong>, env. +12 à +24 en victoire / −12 en défaite à niveau égal).
                       </div>
                       <div>
-                        • <strong>Bonus d&apos;écart &amp; Anti-Alliance</strong> : une large victoire ajoute jusqu&apos;à{" "}
-                        <strong>+20 % max</strong> (plafonné anti-triche). Au-delà de 2 parties le même jour entre les 4 mêmes joueurs, la 3e est divisée par 2 et la 4e+ rapporte{" "}
+                        • <strong>Écart de score (vainqueur uniquement) &amp; Anti-Alliance</strong> : l&apos;écart final bonifie{" "}
+                        <strong>uniquement le gain du vainqueur</strong> — serrée (&lt; 100 pts){" "}
+                        <strong>×0.75</strong>, nette (100–299) <strong>×1</strong>, large (300–599){" "}
+                        <strong>×1.25</strong>, écrasement (600+) <strong>×1.5 max</strong>. Le perdant n&apos;est{" "}
+                        <strong>jamais pénalisé par l&apos;écart</strong> (il peut coincher, monter et tout tenter à la fin sans risquer plus d&apos;Elo). Au-delà de 2 parties le même jour entre les 4 mêmes joueurs, la 3e est divisée par 2 et la 4e+ rapporte{" "}
                         <strong>0 Elo</strong> en victoire.
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        gridColumn: "1 / -1",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "6px",
+                        paddingTop: "8px",
+                        borderTop: "1px dashed var(--border-strong)",
+                      }}
+                    >
+                      <strong
+                        className="font-display"
+                        style={{
+                          fontSize: "16px",
+                          textTransform: "uppercase",
+                          color: "#A64622",
+                        }}
+                      >
+                        3. Exemples concrets (partie en 1000, K = 32)
+                      </strong>
+                      <div>
+                        • <strong>Même niveau</strong> : Léo (1000) &amp; Emma (1000) contre Tom (1000) &amp; Lisa (1000) → 50 % chacun.
+                        Gagnants{" "}
+                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>+16</strong> (nette), perdants{" "}
+                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−12</strong> (fixe).
+                      </div>
+                      <div>
+                        • <strong>Contre plus fort (+200 Elo)</strong> : ton duo a 900 de moyenne, l&apos;autre 1100 → 39 % vs 61 %.
+                        Si tu gagnes (nette) :{" "}
+                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>+20</strong> (jusqu&apos;à +29 en large victoire, eux{" "}
+                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−15</strong>). Si tu perds : seulement{" "}
+                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−9</strong>.
+                      </div>
+                      <div>
+                        • <strong>Contre plus faible (−200 Elo)</strong> : ton duo a 1100, l&apos;autre 900 → favori à 61 %.
+                        Si tu gagnes (nette) :{" "}
+                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>+12</strong> (jusqu&apos;à +19). Si tu perds sur des mauvaises cartes :{" "}
+                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−15</strong> seulement (jamais −25 ou −30, même avec 500 Elo d&apos;écart : perte plafonnée à −18).
+                      </div>
+                      <div>
+                        • <strong>L&apos;écart ne pénalise jamais le perdant</strong> (2 duos à 1000) : gagner{" "}
+                        <strong className="tabular-nums">1000 – 998</strong> →{" "}
+                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>+12</strong> /{" "}
+                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−12</strong> ·{" "}
+                        <strong className="tabular-nums">1000 – 800</strong> →{" "}
+                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>+16</strong> /{" "}
+                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−12</strong> ·{" "}
+                        <strong className="tabular-nums">1000 – 700</strong> →{" "}
+                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>+20</strong> /{" "}
+                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−12</strong> ·{" "}
+                        <strong className="tabular-nums">1000 – 300</strong> →{" "}
+                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>+24</strong> /{" "}
+                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−12</strong>.
+                      </div>
+                      <div>
+                        • <strong>Elo du duo</strong> = moyenne des 2 joueurs (ex. 1200 + 1000 = 1100). Partie en 500 : chiffres divisés par 2
+                        (et l&apos;écart est ramené à l&apos;échelle : 150 pts d&apos;écart en 500 = 300 en 1000).
+                      </div>
+                      <div style={{ color: "var(--ink-muted)" }}>
+                        Pendant une partie dans « Ma table », l&apos;encart{" "}
+                        <strong>Enjeu Elo</strong> affiche l&apos;Elo de chaque duo, les chances de victoire, la fourchette de gain, la perte fixe et la projection sur l&apos;écart actuel.
                       </div>
                     </div>
                   </div>
