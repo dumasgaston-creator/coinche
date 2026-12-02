@@ -169,15 +169,21 @@ export function useCasualGamesStore(): {
                 if (existingLocal === undefined) {
                   mapG.set(rg.id, rg);
                 } else {
-                  // Conserve toujours la version qui a le plus de donnes ou est deja terminee,
+                  // Conserve toujours la version editee par l'admin, ou celle qui a le plus de donnes / est deja terminee,
                   // pour qu'un GET en vol n'ecrase jamais une donne qui vient d'etre validee localement.
                   const localDealsCount = existingLocal.deals.length;
                   const remoteDealsCount = rg.deals.length;
                   const localDone = existingLocal.status === "completed";
                   const remoteDone = rg.status === "completed";
                   const remoteDisputed = rg.disputeStatus === "open";
+                  const localAdminEdit = existingLocal.adminEditedAt ?? "";
+                  const remoteAdminEdit = rg.adminEditedAt ?? "";
+                  const remoteNewerAdminEdit =
+                    remoteAdminEdit.length > 0 &&
+                    remoteAdminEdit > localAdminEdit;
 
                   if (
+                    remoteNewerAdminEdit ||
                     remoteDisputed ||
                     remoteDealsCount > localDealsCount ||
                     (remoteDone && !localDone)

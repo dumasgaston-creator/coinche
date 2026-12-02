@@ -15,6 +15,7 @@ export const CASUAL_BROADCAST_CHANNEL = "coincheirb-casual-sync";
 export const CASUAL_LOCAL_EVENT = "coincheirb-casual-updated";
 export const INITIAL_ELO_RATING = 1000;
 export const PLACEMENT_MIN_GAMES = 3;
+export const DUO_PLACEMENT_MIN_GAMES = 2;
 
 export type CasualSpecialTag =
   | "capot"
@@ -22,6 +23,7 @@ export type CasualSpecialTag =
   | "coinche"
   | "surcoinche"
   | "parlante"
+  | "belote"
   | null;
 
 export type EnseirbDepartment =
@@ -72,6 +74,65 @@ export interface CasualGameRecord {
   disputeBy?: string | null;
   disputeReason?: string | null;
   disputeAt?: string | null;
+  disputeDealNumber?: number | null;
+  disputeTarget?: string | null;
+  adminEditedAt?: string | null;
+}
+
+export interface PlayerMatchHistoryDeal {
+  id: string;
+  dealNumber: number;
+  pointsTeamA: number;
+  pointsTeamB: number;
+  specialTag: string | null;
+}
+
+export interface PlayerMatchHistoryEntry {
+  matchId: string;
+  casualGameId: string | null;
+  source: "casual" | "tournament";
+  dateIso: string;
+  locationLabel: string;
+  teamA: [string, string];
+  teamB: [string, string];
+  playerSide: "team_a" | "team_b";
+  scoreA: number;
+  scoreB: number;
+  won: boolean;
+  countsElo: boolean;
+  eloBefore: number;
+  eloDelta: number;
+  eloAfter: number;
+  status: "in_progress" | "completed" | "forfeit";
+  deals: PlayerMatchHistoryDeal[];
+  disputeStatus: "open" | "resolved" | null;
+  disputeBy: string | null;
+  disputeReason: string | null;
+  disputeDealNumber: number | null;
+}
+
+export interface DuoMatchHistoryEntry {
+  matchId: string;
+  casualGameId: string | null;
+  source: "casual" | "tournament";
+  dateIso: string;
+  locationLabel: string;
+  teamA: [string, string];
+  teamB: [string, string];
+  duoSide: "team_a" | "team_b";
+  scoreA: number;
+  scoreB: number;
+  won: boolean;
+  countsElo: boolean;
+  duoEloBefore: number;
+  duoEloDelta: number;
+  duoEloAfter: number;
+  status: "in_progress" | "completed" | "forfeit";
+  deals: PlayerMatchHistoryDeal[];
+  disputeStatus: "open" | "resolved" | null;
+  disputeBy: string | null;
+  disputeReason: string | null;
+  disputeDealNumber: number | null;
 }
 
 export interface PlayerAnnualStandingLive {
@@ -432,11 +493,30 @@ export function reportCasualGameDisputeInStore(params: {
   gameId: string;
   reportedBy: string;
   reason: string;
+  dealNumber?: number | null;
+  targetLabel?: string | null;
 }): CasualGameRecord[] {
   const cleanReporter = sanitizePlainName(params.reportedBy) || "Joueur";
   const cleanReason =
     sanitizePlainName(params.reason).slice(0, 240) ||
     "Contestation de score / perte de points injustifiée";
+  let cleanDealNum: number | null = null;
+  if (
+    params.dealNumber !== undefined &&
+    params.dealNumber !== null &&
+    Number.isInteger(params.dealNumber) &&
+    params.dealNumber > 0
+  ) {
+    cleanDealNum = params.dealNumber;
+  }
+  let cleanTarget: string | null = null;
+  if (
+    params.targetLabel !== undefined &&
+    params.targetLabel !== null &&
+    params.targetLabel.trim().length > 0
+  ) {
+    cleanTarget = sanitizePlainName(params.targetLabel).slice(0, 80);
+  }
   const current = readCasualGames();
   let changedGame: CasualGameRecord | null = null;
   const updated = current.map((g) => {
@@ -449,6 +529,8 @@ export function reportCasualGameDisputeInStore(params: {
       disputeBy: cleanReporter,
       disputeReason: cleanReason,
       disputeAt: new Date().toISOString(),
+      disputeDealNumber: cleanDealNum,
+      disputeTarget: cleanTarget,
     };
     changedGame = nextG;
     return nextG;
@@ -2032,7 +2114,7 @@ export function computeEnseirbTeamLeaderboard(
     }
     out.push({
       rank: 0,
-      isPlaced: acc.matchesPlayed >= PLACEMENT_MIN_GAMES,
+      isPlaced: acc.matchesPlayed >= DUO_PLACEMENT_MIN_GAMES,
       teamKey: acc.teamKey,
       player1Name: acc.player1Name,
       player2Name: acc.player2Name,
@@ -2067,9 +2149,6 @@ export function computeEnseirbTeamLeaderboard(
       }
       return 1;
     }
-    if (!a.isPlaced && b.matchesPlayed !== a.matchesPlayed) {
-      return b.matchesPlayed - a.matchesPlayed;
-    }
     if (b.teamPoints !== a.teamPoints) {
       return b.teamPoints - a.teamPoints;
     }
@@ -2081,6 +2160,9 @@ export function computeEnseirbTeamLeaderboard(
     }
     if (b.netBalance !== a.netBalance) {
       return b.netBalance - a.netBalance;
+    }
+    if (!a.isPlaced && b.matchesPlayed !== a.matchesPlayed) {
+      return b.matchesPlayed - a.matchesPlayed;
     }
     return a.pairLabel.localeCompare(b.pairLabel, "fr");
   });
@@ -2099,6 +2181,564 @@ export function computeEnseirbTeamLeaderboard(
       rank: 0,
     };
   });
+}
+
+/**
+ * Construit l'historique complet match par match de chaque joueur avec :
+ * - Elo avant, variation Elo (+/-) exacte sur ce match, Elo apres
+ * - Suivi complet des donnes de chaque match (pour le menu deroulant accordeon)
+ * - Etat de signalement eventuel (et lien vers la partie BAR pour signaler).
+ */
+export function computePlayerMatchHistoryMap(
+  casualGames: readonly CasualGameRecord[],
+  tournamentState: UnifiedTournamentState,
+  archivedSnapshots?: readonly UnifiedTournamentState[],
+): Map<string, PlayerMatchHistoryEntry[]> {
+  const historyByPlayer = new Map<string, PlayerMatchHistoryEntry[]>();
+  const eloByPlayer = new Map<string, number>();
+
+  const getPlayerElo = (rawName: string): number => {
+    const key = normalizeComparisonKey(sanitizePlainName(rawName));
+    if (key.length === 0) {
+      return INITIAL_ELO_RATING;
+    }
+    const existing = eloByPlayer.get(key);
+    if (existing !== undefined) {
+      return existing;
+    }
+    eloByPlayer.set(key, INITIAL_ELO_RATING);
+    return INITIAL_ELO_RATING;
+  };
+
+  const pushEntry = (playerKey: string, entry: PlayerMatchHistoryEntry) => {
+    const arr = historyByPlayer.get(playerKey);
+    if (arr !== undefined) {
+      arr.push(entry);
+    } else {
+      historyByPlayer.set(playerKey, [entry]);
+    }
+  };
+
+  // 1. Parties libres BAR triees chronologiquement (strictement coherent avec computeCombinedAnnualLeaderboard)
+  const quartetDayCounter = new Map<string, number>();
+  const orderedCasual = [...casualGames].sort((a, b) => {
+    const timeA = a.completedAt ?? a.createdAt ?? "";
+    const timeB = b.completedAt ?? b.createdAt ?? "";
+    return timeA.localeCompare(timeB);
+  });
+
+  for (const game of orderedCasual) {
+    const keysA = [
+      normalizeComparisonKey(sanitizePlainName(game.teamA[0])),
+      normalizeComparisonKey(sanitizePlainName(game.teamA[1])),
+    ];
+    const keysB = [
+      normalizeComparisonKey(sanitizePlainName(game.teamB[0])),
+      normalizeComparisonKey(sanitizePlainName(game.teamB[1])),
+    ];
+    const allFour = new Set([...keysA, ...keysB].filter((k) => k.length > 0));
+
+    const dealsMapped: PlayerMatchHistoryDeal[] = game.deals.map((d) => ({
+      id: d.id,
+      dealNumber: d.dealNumber,
+      pointsTeamA: d.pointsTeamA,
+      pointsTeamB: d.pointsTeamB,
+      specialTag: d.specialTag,
+    }));
+
+    const eloA0 = getPlayerElo(game.teamA[0]);
+    const eloA1 = getPlayerElo(game.teamA[1]);
+    const eloB0 = getPlayerElo(game.teamB[0]);
+    const eloB1 = getPlayerElo(game.teamB[1]);
+
+    let countsElo = false;
+    let deltaA = 0;
+    let deltaB = 0;
+    let winnerSide: "team_a" | "team_b" | null = game.winnerSide;
+
+    if (game.status === "completed" && allFour.size === 4) {
+      const reachesRankedThreshold = Math.max(game.scoreA, game.scoreB) >= 500;
+      if (reachesRankedThreshold && winnerSide !== null) {
+        const dayKey = (game.createdAt ?? "").slice(0, 10);
+        const sortedPlayers = Array.from(allFour).sort().join("::");
+        const quartetKey = `${dayKey}::${sortedPlayers}`;
+        const repeatCount = (quartetDayCounter.get(quartetKey) ?? 0) + 1;
+        quartetDayCounter.set(quartetKey, repeatCount);
+
+        const res = computeEloMatchDeltas({
+          teamAElo: (eloA0 + eloA1) / 2,
+          teamBElo: (eloB0 + eloB1) / 2,
+          scoreA: game.scoreA,
+          scoreB: game.scoreB,
+          winnerSide,
+          isTournament: false,
+          isFinal: false,
+          sameQuartetGameNumber: repeatCount,
+        });
+        countsElo = res.countsWinLoss;
+        deltaA = res.deltaA;
+        deltaB = res.deltaB;
+      }
+    }
+
+    const sideSpecs: Array<{
+      keys: string[];
+      elosBefore: number[];
+      side: "team_a" | "team_b";
+      delta: number;
+      won: boolean;
+    }> = [
+      {
+        keys: keysA,
+        elosBefore: [eloA0, eloA1],
+        side: "team_a",
+        delta: deltaA,
+        won: winnerSide === "team_a",
+      },
+      {
+        keys: keysB,
+        elosBefore: [eloB0, eloB1],
+        side: "team_b",
+        delta: deltaB,
+        won: winnerSide === "team_b",
+      },
+    ];
+
+    for (const sp of sideSpecs) {
+      for (let i = 0; i < sp.keys.length; i += 1) {
+        const pk = sp.keys[i] ?? "";
+        if (pk.length === 0) {
+          continue;
+        }
+        const before = sp.elosBefore[i] ?? INITIAL_ELO_RATING;
+        let after = before;
+        if (countsElo) {
+          after = Math.max(100, before + sp.delta);
+          eloByPlayer.set(pk, after);
+        }
+        pushEntry(pk, {
+          matchId: game.id,
+          casualGameId: game.id,
+          source: "casual",
+          dateIso: game.completedAt ?? game.createdAt,
+          locationLabel: game.locationLabel || "Au BAR",
+          teamA: game.teamA,
+          teamB: game.teamB,
+          playerSide: sp.side,
+          scoreA: game.scoreA,
+          scoreB: game.scoreB,
+          won: sp.won,
+          countsElo,
+          eloBefore: before,
+          eloDelta: sp.delta,
+          eloAfter: after,
+          status: game.status,
+          deals: dealsMapped,
+          disputeStatus: game.disputeStatus ?? null,
+          disputeBy: game.disputeBy ?? null,
+          disputeReason: game.disputeReason ?? null,
+          disputeDealNumber: game.disputeDealNumber ?? null,
+        });
+      }
+    }
+  }
+
+  // 2. Matchs de tournois officiels (archives + actif)
+  const allTournaments: UnifiedTournamentState[] = [];
+  if (archivedSnapshots !== undefined) {
+    for (const snap of archivedSnapshots) {
+      if (snap && Array.isArray(snap.teams) && snap.teams.length > 0) {
+        allTournaments.push(snap);
+      }
+    }
+  }
+  if (tournamentState.teams.length > 0) {
+    allTournaments.push(tournamentState);
+  }
+
+  for (const tState of allTournaments) {
+    for (const match of tState.matches) {
+      if (
+        (match.status !== "completed" && match.status !== "forfeit") ||
+        match.winnerTeamId === null ||
+        match.teamAId === null ||
+        match.teamBId === null
+      ) {
+        continue;
+      }
+      const tA = findUnifiedTeam(tState.teams, match.teamAId);
+      const tB = findUnifiedTeam(tState.teams, match.teamBId);
+      if (tA === null || tB === null) {
+        continue;
+      }
+      const pairA: [string, string] = [
+        sanitizePlainName(tA.player1Name),
+        sanitizePlainName(tA.player2Name),
+      ];
+      const pairB: [string, string] = [
+        sanitizePlainName(tB.player1Name),
+        sanitizePlainName(tB.player2Name),
+      ];
+
+      let winnerSide: "team_a" | "team_b" = "team_a";
+      if (match.winnerTeamId === tB.id) {
+        winnerSide = "team_b";
+      }
+
+      const eloA0 = getPlayerElo(pairA[0]);
+      const eloA1 = getPlayerElo(pairA[1]);
+      const eloB0 = getPlayerElo(pairB[0]);
+      const eloB1 = getPlayerElo(pairB[1]);
+
+      const res = computeEloMatchDeltas({
+        teamAElo: (eloA0 + eloA1) / 2,
+        teamBElo: (eloB0 + eloB1) / 2,
+        scoreA: match.scoreTeamA,
+        scoreB: match.scoreTeamB,
+        winnerSide,
+        isTournament: true,
+        isFinal: match.phase === "final",
+      });
+
+      const dealsMapped: PlayerMatchHistoryDeal[] = match.deals.map((d) => ({
+        id: d.id,
+        dealNumber: d.dealNumber,
+        pointsTeamA: d.pointsTeamA,
+        pointsTeamB: d.pointsTeamB,
+        specialTag: d.specialAnnouncement ?? null,
+      }));
+
+      const keysA = [
+        normalizeComparisonKey(pairA[0]),
+        normalizeComparisonKey(pairA[1]),
+      ];
+      const keysB = [
+        normalizeComparisonKey(pairB[0]),
+        normalizeComparisonKey(pairB[1]),
+      ];
+
+      const sides: Array<{
+        keys: string[];
+        elosBefore: number[];
+        side: "team_a" | "team_b";
+        delta: number;
+        won: boolean;
+      }> = [
+        {
+          keys: keysA,
+          elosBefore: [eloA0, eloA1],
+          side: "team_a",
+          delta: res.deltaA,
+          won: winnerSide === "team_a",
+        },
+        {
+          keys: keysB,
+          elosBefore: [eloB0, eloB1],
+          side: "team_b",
+          delta: res.deltaB,
+          won: winnerSide === "team_b",
+        },
+      ];
+
+      for (const sp of sides) {
+        for (let i = 0; i < sp.keys.length; i += 1) {
+          const pk = sp.keys[i] ?? "";
+          if (pk.length === 0) {
+            continue;
+          }
+          const before = sp.elosBefore[i] ?? INITIAL_ELO_RATING;
+          const after = Math.max(100, before + sp.delta);
+          eloByPlayer.set(pk, after);
+          pushEntry(pk, {
+            matchId: `${tState.tournament.id}-${match.id}`,
+            casualGameId: null,
+            source: "tournament",
+            dateIso: tState.tournament.eventDateLabel || "Tournoi officiel",
+            locationLabel: tState.tournament.title || "Tournoi Coinch'Eirb",
+            teamA: pairA,
+            teamB: pairB,
+            playerSide: sp.side,
+            scoreA: match.scoreTeamA,
+            scoreB: match.scoreTeamB,
+            won: sp.won,
+            countsElo: true,
+            eloBefore: before,
+            eloDelta: sp.delta,
+            eloAfter: after,
+            status: match.status,
+            deals: dealsMapped,
+            disputeStatus: null,
+            disputeBy: null,
+            disputeReason: null,
+            disputeDealNumber: null,
+          });
+        }
+      }
+    }
+  }
+
+  // Inverse pour afficher les matchs les plus recents en premier
+  for (const [key, list] of historyByPlayer.entries()) {
+    historyByPlayer.set(key, [...list].reverse());
+  }
+
+  return historyByPlayer;
+}
+
+/**
+ * Construit l'historique complet match par match de chaque DUO (Elo Duo 100% independant).
+ */
+export function computeDuoMatchHistoryMap(
+  casualGames: readonly CasualGameRecord[],
+  tournamentState: UnifiedTournamentState,
+  archivedSnapshots?: readonly UnifiedTournamentState[],
+): Map<string, DuoMatchHistoryEntry[]> {
+  const historyByDuo = new Map<string, DuoMatchHistoryEntry[]>();
+  const eloByDuo = new Map<string, number>();
+
+  const getDuoElo = (teamKey: string): number => {
+    const existing = eloByDuo.get(teamKey);
+    if (existing !== undefined) {
+      return existing;
+    }
+    eloByDuo.set(teamKey, INITIAL_ELO_RATING);
+    return INITIAL_ELO_RATING;
+  };
+
+  const pushDuoEntry = (teamKey: string, entry: DuoMatchHistoryEntry) => {
+    const arr = historyByDuo.get(teamKey);
+    if (arr !== undefined) {
+      arr.push(entry);
+    } else {
+      historyByDuo.set(teamKey, [entry]);
+    }
+  };
+
+  const orderedCasual = [...casualGames].sort((a, b) => {
+    const timeA = a.completedAt ?? a.createdAt ?? "";
+    const timeB = b.completedAt ?? b.createdAt ?? "";
+    return timeA.localeCompare(timeB);
+  });
+
+  for (const game of orderedCasual) {
+    const keyA = makeCanonicalPairKey(game.teamA[0], game.teamA[1]).key;
+    const keyB = makeCanonicalPairKey(game.teamB[0], game.teamB[1]).key;
+    const eloA = getDuoElo(keyA);
+    const eloB = getDuoElo(keyB);
+
+    let countsElo = false;
+    let deltaA = 0;
+    let deltaB = 0;
+    const winnerSide = game.winnerSide;
+
+    if (
+      game.status === "completed" &&
+      Math.max(game.scoreA, game.scoreB) >= 500 &&
+      winnerSide !== null
+    ) {
+      const res = computeEloMatchDeltas({
+        teamAElo: eloA,
+        teamBElo: eloB,
+        scoreA: game.scoreA,
+        scoreB: game.scoreB,
+        winnerSide,
+        isTournament: false,
+        isFinal: false,
+      });
+      countsElo = res.countsWinLoss;
+      deltaA = res.deltaA;
+      deltaB = res.deltaB;
+    }
+
+    let afterA = eloA;
+    let afterB = eloB;
+    if (countsElo) {
+      afterA = Math.max(100, eloA + deltaA);
+      afterB = Math.max(100, eloB + deltaB);
+      eloByDuo.set(keyA, afterA);
+      eloByDuo.set(keyB, afterB);
+    }
+
+    const dealsMapped: PlayerMatchHistoryDeal[] = game.deals.map((d) => ({
+      id: d.id,
+      dealNumber: d.dealNumber,
+      pointsTeamA: d.pointsTeamA,
+      pointsTeamB: d.pointsTeamB,
+      specialTag: d.specialTag,
+    }));
+
+    pushDuoEntry(keyA, {
+      matchId: game.id,
+      casualGameId: game.id,
+      source: "casual",
+      dateIso: game.completedAt ?? game.createdAt,
+      locationLabel: game.locationLabel || "Au BAR",
+      teamA: game.teamA,
+      teamB: game.teamB,
+      duoSide: "team_a",
+      scoreA: game.scoreA,
+      scoreB: game.scoreB,
+      won: winnerSide === "team_a",
+      countsElo,
+      duoEloBefore: eloA,
+      duoEloDelta: deltaA,
+      duoEloAfter: afterA,
+      status: game.status,
+      deals: dealsMapped,
+      disputeStatus: game.disputeStatus ?? null,
+      disputeBy: game.disputeBy ?? null,
+      disputeReason: game.disputeReason ?? null,
+      disputeDealNumber: game.disputeDealNumber ?? null,
+    });
+
+    pushDuoEntry(keyB, {
+      matchId: game.id,
+      casualGameId: game.id,
+      source: "casual",
+      dateIso: game.completedAt ?? game.createdAt,
+      locationLabel: game.locationLabel || "Au BAR",
+      teamA: game.teamA,
+      teamB: game.teamB,
+      duoSide: "team_b",
+      scoreA: game.scoreA,
+      scoreB: game.scoreB,
+      won: winnerSide === "team_b",
+      countsElo,
+      duoEloBefore: eloB,
+      duoEloDelta: deltaB,
+      duoEloAfter: afterB,
+      status: game.status,
+      deals: dealsMapped,
+      disputeStatus: game.disputeStatus ?? null,
+      disputeBy: game.disputeBy ?? null,
+      disputeReason: game.disputeReason ?? null,
+      disputeDealNumber: game.disputeDealNumber ?? null,
+    });
+  }
+
+  const allTournaments: UnifiedTournamentState[] = [];
+  if (archivedSnapshots !== undefined) {
+    for (const snap of archivedSnapshots) {
+      if (snap && Array.isArray(snap.teams) && snap.teams.length > 0) {
+        allTournaments.push(snap);
+      }
+    }
+  }
+  if (tournamentState.teams.length > 0) {
+    allTournaments.push(tournamentState);
+  }
+
+  for (const tState of allTournaments) {
+    for (const match of tState.matches) {
+      if (
+        (match.status !== "completed" && match.status !== "forfeit") ||
+        match.winnerTeamId === null ||
+        match.teamAId === null ||
+        match.teamBId === null
+      ) {
+        continue;
+      }
+      const tA = findUnifiedTeam(tState.teams, match.teamAId);
+      const tB = findUnifiedTeam(tState.teams, match.teamBId);
+      if (tA === null || tB === null) {
+        continue;
+      }
+      const pairA: [string, string] = [
+        sanitizePlainName(tA.player1Name),
+        sanitizePlainName(tA.player2Name),
+      ];
+      const pairB: [string, string] = [
+        sanitizePlainName(tB.player1Name),
+        sanitizePlainName(tB.player2Name),
+      ];
+      const keyA = makeCanonicalPairKey(pairA[0], pairA[1]).key;
+      const keyB = makeCanonicalPairKey(pairB[0], pairB[1]).key;
+      const eloA = getDuoElo(keyA);
+      const eloB = getDuoElo(keyB);
+
+      let winnerSide: "team_a" | "team_b" = "team_a";
+      if (match.winnerTeamId === tB.id) {
+        winnerSide = "team_b";
+      }
+
+      const res = computeEloMatchDeltas({
+        teamAElo: eloA,
+        teamBElo: eloB,
+        scoreA: match.scoreTeamA,
+        scoreB: match.scoreTeamB,
+        winnerSide,
+        isTournament: true,
+        isFinal: match.phase === "final",
+      });
+
+      const afterA = Math.max(100, eloA + res.deltaA);
+      const afterB = Math.max(100, eloB + res.deltaB);
+      eloByDuo.set(keyA, afterA);
+      eloByDuo.set(keyB, afterB);
+
+      const dealsMapped: PlayerMatchHistoryDeal[] = match.deals.map((d) => ({
+        id: d.id,
+        dealNumber: d.dealNumber,
+        pointsTeamA: d.pointsTeamA,
+        pointsTeamB: d.pointsTeamB,
+        specialTag: d.specialAnnouncement ?? null,
+      }));
+
+      pushDuoEntry(keyA, {
+        matchId: `${tState.tournament.id}-${match.id}`,
+        casualGameId: null,
+        source: "tournament",
+        dateIso: tState.tournament.eventDateLabel || "Tournoi officiel",
+        locationLabel: tState.tournament.title || "Tournoi Coinch'Eirb",
+        teamA: pairA,
+        teamB: pairB,
+        duoSide: "team_a",
+        scoreA: match.scoreTeamA,
+        scoreB: match.scoreTeamB,
+        won: winnerSide === "team_a",
+        countsElo: true,
+        duoEloBefore: eloA,
+        duoEloDelta: res.deltaA,
+        duoEloAfter: afterA,
+        status: match.status,
+        deals: dealsMapped,
+        disputeStatus: null,
+        disputeBy: null,
+        disputeReason: null,
+        disputeDealNumber: null,
+      });
+
+      pushDuoEntry(keyB, {
+        matchId: `${tState.tournament.id}-${match.id}`,
+        casualGameId: null,
+        source: "tournament",
+        dateIso: tState.tournament.eventDateLabel || "Tournoi officiel",
+        locationLabel: tState.tournament.title || "Tournoi Coinch'Eirb",
+        teamA: pairA,
+        teamB: pairB,
+        duoSide: "team_b",
+        scoreA: match.scoreTeamA,
+        scoreB: match.scoreTeamB,
+        won: winnerSide === "team_b",
+        countsElo: true,
+        duoEloBefore: eloB,
+        duoEloDelta: res.deltaB,
+        duoEloAfter: afterB,
+        status: match.status,
+        deals: dealsMapped,
+        disputeStatus: null,
+        disputeBy: null,
+        disputeReason: null,
+        disputeDealNumber: null,
+      });
+    }
+  }
+
+  for (const [key, list] of historyByDuo.entries()) {
+    historyByDuo.set(key, [...list].reverse());
+  }
+
+  return historyByDuo;
 }
 
 /**

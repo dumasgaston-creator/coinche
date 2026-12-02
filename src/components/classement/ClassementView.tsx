@@ -18,15 +18,20 @@ import {
   type ExportResultFeedback,
 } from "@/lib/export/exporters";
 import {
+  DUO_PLACEMENT_MIN_GAMES,
   INITIAL_ELO_RATING,
   PLACEMENT_MIN_GAMES,
   claimGuestProfileForConnectedAccount,
   computeCombinedAnnualLeaderboard,
+  computeDuoMatchHistoryMap,
   computeEnseirbTeamLeaderboard,
+  computePlayerMatchHistoryMap,
   registerOrUpdateDirectoryPlayer,
+  reportCasualGameDisputeInStore,
   type EnseirbDepartment,
   type EnseirbPromoYear,
   type PlayerAnnualStandingLive,
+  type PlayerMatchHistoryDeal,
 } from "@/lib/casual/casual-store";
 import { useCasualGamesStore } from "@/lib/casual/use-casual-store";
 import {
@@ -38,6 +43,7 @@ import {
 } from "@/lib/tournament/live-store";
 import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
 import {
+  AlertTriangleIcon,
   CheckIcon,
   ClubSuitIcon,
   LockIcon,
@@ -46,6 +52,51 @@ import {
   TrophyIcon,
   UsersIcon,
 } from "@/components/icons/Icons";
+
+const CL_DISPUTE_REASONS: readonly string[] = [
+  "Triche / Score trafiqué",
+  "Erreur de points sur cette donne",
+  "Je n'ai pas joué cette partie",
+  "Alliance entre joueurs",
+];
+
+function formatCompactMatchDate(rawIso: string): string {
+  if (rawIso.length < 10 || !rawIso.includes("T")) {
+    return rawIso;
+  }
+  try {
+    const d = new Date(rawIso);
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const hh = String(d.getHours()).padStart(2, "0");
+    const min = String(d.getMinutes()).padStart(2, "0");
+    return `${dd}/${mm} · ${hh}h${min}`;
+  } catch {
+    return rawIso;
+  }
+}
+
+function formatDealTagShort(tag: string | null): string | null {
+  if (tag === "capot") {
+    return "Capot";
+  }
+  if (tag === "generale") {
+    return "Générale";
+  }
+  if (tag === "coinche") {
+    return "Coinche ×2";
+  }
+  if (tag === "surcoinche") {
+    return "Surcoinche ×4";
+  }
+  if (tag === "belote") {
+    return "Belote +20";
+  }
+  if (tag === "parlante") {
+    return "Parlante 160";
+  }
+  return null;
+}
 
 type MainCategory = "season" | "tournament";
 type SeasonSubTab = "individual" | "teams" | "games";
@@ -219,6 +270,20 @@ export function ClassementView() {
   const [expandedPlayerKey, setExpandedPlayerKey] = useState<string | null>(
     null,
   );
+  const [expandedTeamKey, setExpandedTeamKey] = useState<string | null>(null);
+  const [expandedMatchAccordionKey, setExpandedMatchAccordionKey] = useState<
+    string | null
+  >(null);
+  const [reportingTarget, setReportingTarget] = useState<{
+    gameId: string;
+    dealNumber: number | null;
+    matchLabel: string;
+  } | null>(null);
+  const [reportReason, setReportReason] = useState<string>(
+    CL_DISPUTE_REASONS[0] ?? "Triche / Score trafiqué",
+  );
+  const [reportNote, setReportNote] = useState<string>("");
+  const [reportStatusMsg, setReportStatusMsg] = useState<string | null>(null);
   const [showScoringRulesModal, setShowScoringRulesModal] =
     useState<boolean>(false);
   const [claimBusyKey, setClaimBusyKey] = useState<string | null>(null);
@@ -402,6 +467,159 @@ export function ClassementView() {
       archivedSnapshots,
     );
   }, [state, casualGames, playerDirectory, archivedSnapshots]);
+
+  const playerMatchHistoryMap = useMemo(() => {
+    return computePlayerMatchHistoryMap(casualGames, state, archivedSnapshots);
+  }, [casualGames, state, archivedSnapshots]);
+
+  const duoMatchHistoryMap = useMemo(() => {
+    return computeDuoMatchHistoryMap(casualGames, state, archivedSnapshots);
+  }, [casualGames, state, archivedSnapshots]);
+
+  function handleSubmitClassementDispute() {
+    if (reportingTarget === null) {
+      return;
+    }
+    let reporter = "Joueur";
+    if (clubAccount !== null) {
+      reporter = `${clubAccount.firstName} (@${clubAccount.pseudo})`;
+    }
+    let fullReason = reportReason;
+    if (reportingTarget.dealNumber !== null) {
+      fullReason = `[Donne #${reportingTarget.dealNumber}] ${fullReason}`;
+    }
+    if (reportNote.trim().length > 0) {
+      fullReason = `${fullReason} — ${reportNote.trim()}`;
+    }
+    reportCasualGameDisputeInStore({
+      gameId: reportingTarget.gameId,
+      reportedBy: reporter,
+      reason: fullReason,
+      dealNumber: reportingTarget.dealNumber,
+    });
+    setReportingTarget(null);
+    setReportNote("");
+    setReportStatusMsg(
+      "Signalement envoyé à l'Admin ! Il pourra inspecter les donnes, modifier les points ou sanctionner.",
+    );
+  }
+
+  function renderDealsAccordionBody(params: {
+    deals: readonly PlayerMatchHistoryDeal[];
+    casualGameId: string | null;
+    matchLabel: string;
+    disputeDealNumber: number | null;
+    disputeStatus: "open" | "resolved" | null;
+  }) {
+    if (params.deals.length === 0) {
+      return (
+        <div
+          style={{
+            fontSize: "11.5px",
+            color: "var(--ink-muted)",
+            padding: "6px 8px",
+          }}
+        >
+          Aucune donne détaillée enregistrée pour ce match.
+        </div>
+      );
+    }
+    let cumulA = 0;
+    let cumulB = 0;
+    return (
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: "4px",
+          marginTop: "6px",
+        }}
+      >
+        {params.deals.map((d) => {
+          cumulA += d.pointsTeamA;
+          cumulB += d.pointsTeamB;
+          const tagLbl = formatDealTagShort(d.specialTag);
+          const isFlaggedDeal =
+            params.disputeStatus === "open" &&
+            params.disputeDealNumber === d.dealNumber;
+          let bg = "var(--bg-card)";
+          let bdr = "1px solid var(--border-subtle)";
+          if (isFlaggedDeal) {
+            bg = "rgba(200, 52, 43, 0.1)";
+            bdr = "1px solid #C8342B";
+          }
+          return (
+            <div
+              key={d.id}
+              className="tabular-nums"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "8px",
+                flexWrap: "wrap",
+                padding: "5px 8px",
+                borderRadius: "6px",
+                backgroundColor: bg,
+                border: bdr,
+                fontSize: "11.5px",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  flexWrap: "wrap",
+                }}
+              >
+                <strong>Donne #{d.dealNumber}</strong>
+                <span>
+                  +{d.pointsTeamA} / +{d.pointsTeamB}
+                </span>
+                <span style={{ color: "var(--ink-muted)" }}>
+                  (Cumul {cumulA} – {cumulB})
+                </span>
+                {tagLbl !== null && (
+                  <span
+                    className="badge badge-amber"
+                    style={{ fontSize: "9.5px", padding: "1px 5px" }}
+                  >
+                    {tagLbl}
+                  </span>
+                )}
+              </div>
+
+              {params.casualGameId !== null && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost-danger"
+                  style={{
+                    minHeight: "22px",
+                    padding: "0 7px",
+                    borderRadius: "999px",
+                    fontSize: "10.5px",
+                  }}
+                  onClick={() => {
+                    if (params.casualGameId !== null) {
+                      setReportingTarget({
+                        gameId: params.casualGameId,
+                        dealNumber: d.dealNumber,
+                        matchLabel: params.matchLabel,
+                      });
+                      setReportReason("Erreur de points sur cette donne");
+                    }
+                  }}
+                >
+                  Signaler D{d.dealNumber}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
 
   const filteredIndividuals = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -668,6 +886,13 @@ export function ClassementView() {
           </div>
         )}
 
+        {reportStatusMsg !== null && (
+          <div className="banner banner-pass" role="status">
+            <CheckIcon size={15} />
+            <span>{reportStatusMsg}</span>
+          </div>
+        )}
+
         {/* SWITCH PRINCIPAL : SAISON ANNUELLE vs TOURNOIS */}
         <div
           style={{
@@ -850,7 +1075,7 @@ export function ClassementView() {
                 onClick={() => setSeasonTab("teams")}
               >
                 <TrophyIcon size={14} />
-                <span>Par Équipe ({filteredTeams.length})</span>
+                <span>Meilleurs Duos ({filteredTeams.length})</span>
               </button>
 
               <button
@@ -914,11 +1139,15 @@ export function ClassementView() {
               isEmpty: boolean;
             }
 
+            let minLabel = `min. ${PLACEMENT_MIN_GAMES} parties`;
+            if (seasonTab === "teams") {
+              minLabel = `min. ${DUO_PLACEMENT_MIN_GAMES} matchs en duo`;
+            }
             const slots: [PodiumSlotView, PodiumSlotView, PodiumSlotView] = [
               {
                 place: 2,
                 name: "Place à prendre",
-                subLabel: "2e du classement (min. 3 parties)",
+                subLabel: `2e du classement (${minLabel})`,
                 points: INITIAL_ELO_RATING,
                 recordLabel: "0V – 0D",
                 isEmpty: true,
@@ -926,7 +1155,7 @@ export function ClassementView() {
               {
                 place: 1,
                 name: "Place à prendre",
-                subLabel: "Champion Coinch'Eirb (min. 3 parties)",
+                subLabel: `Champion Coinch'Eirb (${minLabel})`,
                 points: INITIAL_ELO_RATING,
                 recordLabel: "0V – 0D",
                 isEmpty: true,
@@ -934,7 +1163,7 @@ export function ClassementView() {
               {
                 place: 3,
                 name: "Place à prendre",
-                subLabel: "3e du classement (min. 3 parties)",
+                subLabel: `3e du classement (${minLabel})`,
                 points: INITIAL_ELO_RATING,
                 recordLabel: "0V – 0D",
                 isEmpty: true,
@@ -1787,7 +2016,7 @@ export function ClassementView() {
                             </div>
                           )}
 
-                          {/* RALLIEMENT D'UN PROFIL INVITE (SANS COMPTE) VERS SON COMPTE VERIFIE */}
+                              {/* RALLIEMENT D'UN PROFIL INVITE (SANS COMPTE) VERS SON COMPTE VERIFIE */}
                           {!isVerified && clubAccount !== null && (
                             <div
                               style={{
@@ -1837,6 +2066,287 @@ export function ClassementView() {
                             </div>
                           )}
                         </div>
+
+                        {/* HISTORIQUE COMPLET DES MATCHS DU JOUEUR + ELO GAGNE/PERDU + ACCORDEON DONNES */}
+                        {(() => {
+                          const pMatches =
+                            playerMatchHistoryMap.get(player.playerKey) ?? [];
+                          return (
+                            <div
+                              style={{
+                                gridColumn: "1 / -1",
+                                padding: "10px 12px",
+                                borderRadius: "8px",
+                                backgroundColor: "var(--bg-elevated)",
+                                border: "1px solid var(--border-subtle)",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "8px",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: "8px",
+                                  flexWrap: "wrap",
+                                }}
+                              >
+                                <strong
+                                  className="font-display"
+                                  style={{
+                                    fontSize: "14.5px",
+                                    textTransform: "uppercase",
+                                    color: "var(--ink-primary)",
+                                  }}
+                                >
+                                  Historique des matchs ({pMatches.length}) · Points &amp; Elo gagnés
+                                </strong>
+                                <span
+                                  className="tabular-nums"
+                                  style={{
+                                    fontSize: "11.5px",
+                                    color: "var(--ink-muted)",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  Total marqués : {player.pointsScored} pts · encaissés :{" "}
+                                  {player.pointsConceded} pts
+                                </span>
+                              </div>
+
+                              {pMatches.length === 0 && (
+                                <span
+                                  style={{
+                                    fontSize: "12px",
+                                    color: "var(--ink-muted)",
+                                  }}
+                                >
+                                  Aucun match enregistré pour ce joueur pour le moment.
+                                </span>
+                              )}
+
+                              {pMatches.map((m) => {
+                                const accKey = `player-${player.playerKey}-${m.matchId}`;
+                                const isAccOpen =
+                                  expandedMatchAccordionKey === accKey;
+                                const matchLabel = `${m.teamA[0]}/${m.teamA[1]} vs ${m.teamB[0]}/${m.teamB[1]}`;
+                                let deltaColor = "var(--ink-muted)";
+                                let deltaText = "0 Elo";
+                                if (m.countsElo) {
+                                  if (m.eloDelta > 0) {
+                                    deltaColor = "#2D7D4E";
+                                    deltaText = `+${m.eloDelta} Elo`;
+                                  } else if (m.eloDelta < 0) {
+                                    deltaColor = "#C8342B";
+                                    deltaText = `${m.eloDelta} Elo`;
+                                  }
+                                } else if (m.status === "in_progress") {
+                                  deltaText = "En cours";
+                                } else {
+                                  deltaText = "Goal-avg seul";
+                                }
+
+                                let outcomeBadgeClass = "badge badge-neutral";
+                                let outcomeText = "En cours";
+                                if (m.status !== "in_progress") {
+                                  if (m.won) {
+                                    outcomeBadgeClass = "badge badge-pass";
+                                    outcomeText = "Victoire";
+                                  } else {
+                                    outcomeBadgeClass = "badge badge-fail";
+                                    outcomeText = "Défaite";
+                                  }
+                                }
+
+                                return (
+                                  <div
+                                    key={accKey}
+                                    style={{
+                                      padding: "8px 10px",
+                                      borderRadius: "8px",
+                                      backgroundColor: "var(--bg-surface)",
+                                      border: "1px solid var(--border-subtle)",
+                                      display: "flex",
+                                      flexDirection: "column",
+                                      gap: "6px",
+                                    }}
+                                  >
+                                    <div
+                                      style={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        justifyContent: "space-between",
+                                        gap: "8px",
+                                        flexWrap: "wrap",
+                                      }}
+                                    >
+                                      <div
+                                        style={{
+                                          display: "flex",
+                                          alignItems: "center",
+                                          gap: "6px",
+                                          flexWrap: "wrap",
+                                          fontSize: "12px",
+                                        }}
+                                      >
+                                        <span
+                                          className={outcomeBadgeClass}
+                                          style={{
+                                            fontSize: "10px",
+                                            padding: "1px 6px",
+                                          }}
+                                        >
+                                          {outcomeText}
+                                        </span>
+                                        <strong>
+                                          {m.teamA[0]} &amp; {m.teamA[1]}
+                                        </strong>
+                                        <span
+                                          className="font-display tabular-nums"
+                                          style={{
+                                            fontSize: "16px",
+                                            fontWeight: 800,
+                                            padding: "1px 7px",
+                                            borderRadius: "999px",
+                                            backgroundColor: "var(--bg-elevated)",
+                                          }}
+                                        >
+                                          {m.scoreA} – {m.scoreB}
+                                        </span>
+                                        <strong>
+                                          {m.teamB[0]} &amp; {m.teamB[1]}
+                                        </strong>
+                                      </div>
+
+                                      <div
+                                        style={{
+                                          display: "flex",
+                                          alignItems: "center",
+                                          gap: "8px",
+                                          flexWrap: "wrap",
+                                        }}
+                                      >
+                                        <span
+                                          className="tabular-nums"
+                                          style={{
+                                            fontSize: "12.5px",
+                                            fontWeight: 800,
+                                            color: deltaColor,
+                                          }}
+                                        >
+                                          {deltaText}
+                                        </span>
+                                        {m.countsElo && (
+                                          <span
+                                            className="tabular-nums"
+                                            style={{
+                                              fontSize: "11px",
+                                              color: "var(--ink-muted)",
+                                            }}
+                                          >
+                                            ({m.eloBefore} → {m.eloAfter})
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    <div
+                                      style={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        justifyContent: "space-between",
+                                        gap: "8px",
+                                        flexWrap: "wrap",
+                                        fontSize: "11px",
+                                        color: "var(--ink-muted)",
+                                      }}
+                                    >
+                                      <span>
+                                        {formatCompactMatchDate(m.dateIso)} ·{" "}
+                                        {m.locationLabel}
+                                        {m.disputeStatus === "open" &&
+                                          " · Signalé à l'Admin"}
+                                      </span>
+
+                                      <div
+                                        style={{
+                                          display: "inline-flex",
+                                          gap: "6px",
+                                          flexWrap: "wrap",
+                                        }}
+                                      >
+                                        <button
+                                          type="button"
+                                          className="btn btn-sm btn-secondary"
+                                          style={{
+                                            minHeight: "24px",
+                                            padding: "0 8px",
+                                            borderRadius: "999px",
+                                            fontSize: "11px",
+                                          }}
+                                          onClick={() => {
+                                            if (isAccOpen) {
+                                              setExpandedMatchAccordionKey(null);
+                                            } else {
+                                              setExpandedMatchAccordionKey(
+                                                accKey,
+                                              );
+                                            }
+                                          }}
+                                        >
+                                          {isAccOpen &&
+                                            `▲ Masquer donnes (${m.deals.length})`}
+                                          {!isAccOpen &&
+                                            `▼ Suivi donnes (${m.deals.length})`}
+                                        </button>
+
+                                        {m.casualGameId !== null && (
+                                          <button
+                                            type="button"
+                                            className="btn btn-sm btn-ghost-danger"
+                                            style={{
+                                              minHeight: "24px",
+                                              padding: "0 8px",
+                                              borderRadius: "999px",
+                                              fontSize: "11px",
+                                            }}
+                                            onClick={() => {
+                                              if (m.casualGameId !== null) {
+                                                setReportingTarget({
+                                                  gameId: m.casualGameId,
+                                                  dealNumber: null,
+                                                  matchLabel,
+                                                });
+                                                setReportReason(
+                                                  CL_DISPUTE_REASONS[0] ??
+                                                    "Triche / Score trafiqué",
+                                                );
+                                              }
+                                            }}
+                                          >
+                                            <AlertTriangleIcon size={11} />
+                                            <span>Signaler</span>
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {isAccOpen &&
+                                      renderDealsAccordionBody({
+                                        deals: m.deals,
+                                        casualGameId: m.casualGameId,
+                                        matchLabel,
+                                        disputeDealNumber: m.disputeDealNumber,
+                                        disputeStatus: m.disputeStatus,
+                                      })}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>
@@ -2074,26 +2584,89 @@ export function ClassementView() {
                           </strong>
                         </div>
 
-                        {g.deals.length > 0 && (
-                          <div style={{ display: "flex", gap: "5px", flexWrap: "wrap" }}>
-                            {g.deals.map((d) => (
-                              <span
-                                key={d.id}
-                                className="tabular-nums"
+                        {(() => {
+                          const accKey = `games-${g.id}`;
+                          const isAccOpen = expandedMatchAccordionKey === accKey;
+                          const matchLabel = `${g.teamA[0]}/${g.teamA[1]} vs ${g.teamB[0]}/${g.teamB[1]}`;
+                          return (
+                            <div
+                              style={{
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "6px",
+                                paddingTop: "4px",
+                                borderTop: "1px dashed var(--border-subtle)",
+                              }}
+                            >
+                              <div
                                 style={{
-                                  fontSize: "11px",
-                                  padding: "2px 7px",
-                                  borderRadius: "999px",
-                                  backgroundColor: "var(--bg-surface-alt)",
-                                  color: "var(--ink-secondary)",
-                                  fontWeight: 600,
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: "8px",
+                                  flexWrap: "wrap",
                                 }}
                               >
-                                D{d.dealNumber}: {d.pointsTeamA}–{d.pointsTeamB}
-                              </span>
-                            ))}
-                          </div>
-                        )}
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-secondary"
+                                  style={{
+                                    minHeight: "26px",
+                                    padding: "0 9px",
+                                    borderRadius: "999px",
+                                    fontSize: "11px",
+                                  }}
+                                  onClick={() => {
+                                    if (isAccOpen) {
+                                      setExpandedMatchAccordionKey(null);
+                                    } else {
+                                      setExpandedMatchAccordionKey(accKey);
+                                    }
+                                  }}
+                                >
+                                  {isAccOpen &&
+                                    `▲ Masquer donnes (${g.deals.length})`}
+                                  {!isAccOpen &&
+                                    `▼ Suivi des donnes (${g.deals.length})`}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-ghost-danger"
+                                  style={{
+                                    minHeight: "26px",
+                                    padding: "0 9px",
+                                    borderRadius: "999px",
+                                    fontSize: "11px",
+                                  }}
+                                  onClick={() => {
+                                    setReportingTarget({
+                                      gameId: g.id,
+                                      dealNumber: null,
+                                      matchLabel,
+                                    });
+                                    setReportReason(
+                                      CL_DISPUTE_REASONS[0] ??
+                                        "Triche / Score trafiqué",
+                                    );
+                                  }}
+                                >
+                                  <AlertTriangleIcon size={11} />
+                                  <span>Signaler</span>
+                                </button>
+                              </div>
+
+                              {isAccOpen &&
+                                renderDealsAccordionBody({
+                                  deals: g.deals,
+                                  casualGameId: g.id,
+                                  matchLabel,
+                                  disputeDealNumber: g.disputeDealNumber ?? null,
+                                  disputeStatus: g.disputeStatus ?? null,
+                                })}
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })}
@@ -2102,171 +2675,503 @@ export function ClassementView() {
             );
           })()}
 
-          {/* SOUS-VUE 1B : CLASSEMENT PAR EQUIPE */}
+          {/* SOUS-VUE 1B : CLASSEMENT DES MEILLEURS DUOS (ELO DUO INDEPENDANT) */}
           {seasonTab === "teams" && (
-            <div
-              className="card"
-              style={{ padding: "0", overflow: "hidden" }}
-            >
-              {filteredTeams.length === 0 && (
-                <div style={{ padding: "28px 20px", textAlign: "center" }}>
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: "14px",
-                      color: "var(--ink-secondary)",
-                    }}
-                  >
-                     aucune équipe enregistrée pour le moment. Ajoute ton
-                    partenaire ou joue une partie au BAR pour former ton duo !
-                  </p>
-                </div>
-              )}
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              <div
+                className="card"
+                style={{
+                  padding: "11px 14px",
+                  fontSize: "12.5px",
+                  color: "var(--ink-secondary)",
+                  backgroundColor: "var(--bg-elevated)",
+                  border: "1px solid var(--border-strong)",
+                  lineHeight: 1.45,
+                }}
+              >
+                <strong style={{ color: "var(--ink-primary)" }}>
+                  Classement Elo Duo indépendant (départ 1000) :
+                </strong>{" "}
+                calculé exclusivement sur les matchs joués par ce binôme ensemble
+                (victoires, défaites et écart de points entre duos), totalement à
+                part de l&apos;Elo individuel de chacun. Classé dès{" "}
+                <strong>{DUO_PLACEMENT_MIN_GAMES} matchs</strong> en duo. Clique
+                sur un duo pour voir ses matchs et son évolution Elo Duo.
+              </div>
 
-              {filteredTeams.map((team, index) => {
-                let rankColor = "var(--ink-muted)";
-                if (team.rank === 1) {
-                  rankColor = "#E8A628";
-                } else if (team.rank === 2) {
-                  rankColor = "var(--ink-primary)";
-                } else if (team.rank === 3) {
-                  rankColor = "#A64622";
-                }
-
-                let rowBorder = "1px solid var(--border-subtle)";
-                if (index === filteredTeams.length - 1) {
-                  rowBorder = "none";
-                }
-
-                return (
-                  <div
-                    key={team.teamKey}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "12px",
-                      padding: "13px 16px",
-                      borderBottom: rowBorder,
-                    }}
-                  >
-                    <div
+              <div
+                className="card"
+                style={{ padding: "0", overflow: "hidden" }}
+              >
+                {filteredTeams.length === 0 && (
+                  <div style={{ padding: "28px 20px", textAlign: "center" }}>
+                    <p
                       style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "12px",
-                        minWidth: 0,
+                        margin: 0,
+                        fontSize: "14px",
+                        color: "var(--ink-secondary)",
                       }}
                     >
-                      <span
-                        className="font-display tabular-nums"
+                      Aucun duo enregistré pour le moment. Joue une partie au BAR
+                      ou un tournoi pour former ton duo !
+                    </p>
+                  </div>
+                )}
+
+                {filteredTeams.map((team, index) => {
+                  let rankColor = "var(--ink-muted)";
+                  if (team.rank === 1) {
+                    rankColor = "#E8A628";
+                  } else if (team.rank === 2) {
+                    rankColor = "var(--ink-primary)";
+                  } else if (team.rank === 3) {
+                    rankColor = "#A64622";
+                  }
+
+                  let rowBorder = "1px solid var(--border-subtle)";
+                  if (index === filteredTeams.length - 1) {
+                    rowBorder = "none";
+                  }
+
+                  const isTeamExpanded = expandedTeamKey === team.teamKey;
+                  const duoMatches = duoMatchHistoryMap.get(team.teamKey) ?? [];
+
+                  return (
+                    <div
+                      key={team.teamKey}
+                      style={{
+                        borderBottom: rowBorder,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isTeamExpanded) {
+                            setExpandedTeamKey(null);
+                          } else {
+                            setExpandedTeamKey(team.teamKey);
+                          }
+                        }}
                         style={{
-                          width: "28px",
-                          fontSize: "22px",
-                          fontWeight: 800,
-                          color: rankColor,
-                          textAlign: "right",
-                          flexShrink: 0,
+                          width: "100%",
+                          background: "transparent",
+                          border: "none",
+                          textAlign: "left",
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "12px",
+                          padding: "13px 16px",
                         }}
                       >
-                        {team.isPlaced && team.rank}
-                        {!team.isPlaced && "—"}
-                      </span>
-
-                      <div style={{ minWidth: 0 }}>
                         <div
                           style={{
                             display: "flex",
                             alignItems: "center",
-                            gap: "6px",
-                            flexWrap: "wrap",
+                            gap: "12px",
+                            minWidth: 0,
                           }}
                         >
-                          <strong
+                          <span
+                            className="font-display tabular-nums"
                             style={{
-                              fontSize: "16px",
-                              fontWeight: 700,
-                              color: "var(--ink-primary)",
+                              width: "28px",
+                              fontSize: "22px",
+                              fontWeight: 800,
+                              color: rankColor,
+                              textAlign: "right",
+                              flexShrink: 0,
                             }}
                           >
-                            {team.pairLabel}
-                          </strong>
-                          {!team.isPlaced && (
-                            <span
-                              className="badge badge-neutral"
-                              style={{ fontSize: "10px", padding: "1px 6px" }}
-                            >
-                              Placement {team.matchesPlayed}/{PLACEMENT_MIN_GAMES}
-                            </span>
-                          )}
-                          {team.teamNickname !== null && (
-                            <span
+                            {team.isPlaced && team.rank}
+                            {!team.isPlaced && "—"}
+                          </span>
+
+                          <div style={{ minWidth: 0 }}>
+                            <div
                               style={{
-                                fontSize: "12px",
-                                color: "var(--accent-terracotta)",
-                                fontWeight: 600,
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "6px",
+                                flexWrap: "wrap",
                               }}
                             >
-                              « {team.teamNickname} »
-                            </span>
-                          )}
+                              <strong
+                                style={{
+                                  fontSize: "16px",
+                                  fontWeight: 700,
+                                  color: "var(--ink-primary)",
+                                }}
+                              >
+                                {team.pairLabel}
+                              </strong>
+                              {!team.isPlaced && (
+                                <span
+                                  className="badge badge-neutral"
+                                  style={{ fontSize: "10px", padding: "1px 6px" }}
+                                >
+                                  Placement {team.matchesPlayed}/{DUO_PLACEMENT_MIN_GAMES}
+                                </span>
+                              )}
+                              {team.teamNickname !== null && (
+                                <span
+                                  style={{
+                                    fontSize: "12px",
+                                    color: "var(--accent-terracotta)",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  « {team.teamNickname} »
+                                </span>
+                              )}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: "12px",
+                                color: "var(--ink-muted)",
+                                marginTop: "2px",
+                              }}
+                            >
+                              <strong style={{ color: "var(--ink-primary)" }}>
+                                {team.matchesWon}V–{team.matchesLost}D
+                              </strong>{" "}
+                              ({team.winRatePercent}%) · Diff{" "}
+                              <strong className="tabular-nums">
+                                {formatSignedDiff(team.netBalance)} pts
+                              </strong>{" "}
+                              ·{" "}
+                              <span>
+                                {isTeamExpanded && "▲ Masquer matchs"}
+                                {!isTeamExpanded && "▼ Matchs & Elo Duo"}
+                              </span>
+                            </div>
+                          </div>
                         </div>
+
                         <div
                           style={{
-                            fontSize: "12px",
-                            color: "var(--ink-muted)",
-                            marginTop: "1px",
+                            display: "flex",
+                            alignItems: "baseline",
+                            gap: "10px",
+                            flexShrink: 0,
+                            textAlign: "right",
                           }}
                         >
-                          {team.matchesWon}V–{team.matchesLost}D (
-                          {team.winRatePercent}%) · {team.promotionLabel}
+                          <span
+                            className="font-display tabular-nums"
+                            style={{
+                              fontSize: "24px",
+                              fontWeight: 800,
+                              color: "var(--ink-primary)",
+                              minWidth: "82px",
+                            }}
+                          >
+                            {team.teamPoints}{" "}
+                            <span
+                              style={{
+                                fontSize: "11px",
+                                fontWeight: 700,
+                                color: "var(--ink-muted)",
+                              }}
+                            >
+                              Elo Duo
+                            </span>
+                          </span>
                         </div>
-                      </div>
-                    </div>
+                      </button>
 
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "baseline",
-                        gap: "10px",
-                        flexShrink: 0,
-                        textAlign: "right",
-                      }}
-                    >
-                      <span
-                        className="tabular-nums"
-                        style={{
-                          fontSize: "12px",
-                          fontWeight: 600,
-                          color: "var(--ink-muted)",
-                        }}
-                      >
-                        {formatSignedDiff(team.netBalance)}
-                      </span>
-                      <span
-                        className="font-display tabular-nums"
-                        style={{
-                          fontSize: "24px",
-                          fontWeight: 800,
-                          color: "var(--ink-primary)",
-                          minWidth: "74px",
-                        }}
-                      >
-                        {team.teamPoints}{" "}
-                        <span
+                      {isTeamExpanded && (
+                        <div
                           style={{
-                            fontSize: "12px",
-                            fontWeight: 600,
-                            color: "var(--ink-muted)",
+                            padding: "0 16px 14px 48px",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "8px",
                           }}
                         >
-                          Elo
-                        </span>
-                      </span>
+                          <div
+                            className="tabular-nums"
+                            style={{
+                              display: "flex",
+                              gap: "10px",
+                              flexWrap: "wrap",
+                              padding: "8px 10px",
+                              borderRadius: "8px",
+                              backgroundColor: "var(--bg-elevated)",
+                              border: "1px solid var(--border-subtle)",
+                              fontSize: "12px",
+                            }}
+                          >
+                            <span>
+                              Victoires : <strong>{team.matchesWon}</strong>
+                            </span>
+                            <span>
+                              Défaites : <strong>{team.matchesLost}</strong>
+                            </span>
+                            <span>
+                              Points marqués : <strong>{team.pointsScored}</strong>
+                            </span>
+                            <span>
+                              Points encaissés :{" "}
+                              <strong>{team.pointsConceded}</strong>
+                            </span>
+                            <span>
+                              Différence :{" "}
+                              <strong>{formatSignedDiff(team.netBalance)}</strong>
+                            </span>
+                            <span>
+                              Meilleure série :{" "}
+                              <strong>{team.bestWinStreak}V</strong>
+                            </span>
+                          </div>
+
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "6px",
+                            }}
+                          >
+                            <strong
+                              className="font-display"
+                              style={{
+                                fontSize: "14px",
+                                textTransform: "uppercase",
+                              }}
+                            >
+                              Matchs joués ensemble ({duoMatches.length})
+                            </strong>
+
+                            {duoMatches.length === 0 && (
+                              <span
+                                style={{
+                                  fontSize: "12px",
+                                  color: "var(--ink-muted)",
+                                }}
+                              >
+                                Aucun match enregistré pour ce duo.
+                              </span>
+                            )}
+
+                            {duoMatches.map((m) => {
+                              const accKey = `duo-${team.teamKey}-${m.matchId}`;
+                              const isAccOpen =
+                                expandedMatchAccordionKey === accKey;
+                              const matchLabel = `${m.teamA[0]}/${m.teamA[1]} vs ${m.teamB[0]}/${m.teamB[1]}`;
+                              let deltaColor = "var(--ink-muted)";
+                              let deltaText = "0 Elo Duo";
+                              if (m.countsElo) {
+                                if (m.duoEloDelta > 0) {
+                                  deltaColor = "#2D7D4E";
+                                  deltaText = `+${m.duoEloDelta} Elo Duo`;
+                                } else if (m.duoEloDelta < 0) {
+                                  deltaColor = "#C8342B";
+                                  deltaText = `${m.duoEloDelta} Elo Duo`;
+                                }
+                              } else if (m.status === "in_progress") {
+                                deltaText = "En cours";
+                              } else {
+                                deltaText = "Goal-avg seul";
+                              }
+
+                              let badgeClass = "badge badge-neutral";
+                              let badgeTxt = "En cours";
+                              if (m.status !== "in_progress") {
+                                if (m.won) {
+                                  badgeClass = "badge badge-pass";
+                                  badgeTxt = "Victoire";
+                                } else {
+                                  badgeClass = "badge badge-fail";
+                                  badgeTxt = "Défaite";
+                                }
+                              }
+
+                              return (
+                                <div
+                                  key={accKey}
+                                  style={{
+                                    padding: "8px 10px",
+                                    borderRadius: "8px",
+                                    backgroundColor: "var(--bg-surface)",
+                                    border: "1px solid var(--border-subtle)",
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: "6px",
+                                  }}
+                                >
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "space-between",
+                                      gap: "8px",
+                                      flexWrap: "wrap",
+                                      fontSize: "12px",
+                                    }}
+                                  >
+                                    <div
+                                      style={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        gap: "6px",
+                                        flexWrap: "wrap",
+                                      }}
+                                    >
+                                      <span
+                                        className={badgeClass}
+                                        style={{
+                                          fontSize: "10px",
+                                          padding: "1px 6px",
+                                        }}
+                                      >
+                                        {badgeTxt}
+                                      </span>
+                                      <strong>
+                                        {m.teamA[0]} &amp; {m.teamA[1]}
+                                      </strong>
+                                      <span
+                                        className="font-display tabular-nums"
+                                        style={{
+                                          fontSize: "16px",
+                                          fontWeight: 800,
+                                          padding: "1px 7px",
+                                          borderRadius: "999px",
+                                          backgroundColor: "var(--bg-elevated)",
+                                        }}
+                                      >
+                                        {m.scoreA} – {m.scoreB}
+                                      </span>
+                                      <strong>
+                                        {m.teamB[0]} &amp; {m.teamB[1]}
+                                      </strong>
+                                    </div>
+
+                                    <div
+                                      style={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        gap: "6px",
+                                      }}
+                                    >
+                                      <span
+                                        className="tabular-nums"
+                                        style={{
+                                          fontSize: "12px",
+                                          fontWeight: 800,
+                                          color: deltaColor,
+                                        }}
+                                      >
+                                        {deltaText}
+                                      </span>
+                                      {m.countsElo && (
+                                        <span
+                                          className="tabular-nums"
+                                          style={{
+                                            fontSize: "11px",
+                                            color: "var(--ink-muted)",
+                                          }}
+                                        >
+                                          ({m.duoEloBefore} → {m.duoEloAfter})
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "space-between",
+                                      gap: "8px",
+                                      flexWrap: "wrap",
+                                      fontSize: "11px",
+                                      color: "var(--ink-muted)",
+                                    }}
+                                  >
+                                    <span>
+                                      {formatCompactMatchDate(m.dateIso)} ·{" "}
+                                      {m.locationLabel}
+                                    </span>
+
+                                    <div
+                                      style={{
+                                        display: "inline-flex",
+                                        gap: "6px",
+                                      }}
+                                    >
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm btn-secondary"
+                                        style={{
+                                          minHeight: "24px",
+                                          padding: "0 8px",
+                                          borderRadius: "999px",
+                                          fontSize: "11px",
+                                        }}
+                                        onClick={() => {
+                                          if (isAccOpen) {
+                                            setExpandedMatchAccordionKey(null);
+                                          } else {
+                                            setExpandedMatchAccordionKey(accKey);
+                                          }
+                                        }}
+                                      >
+                                        {isAccOpen &&
+                                          `▲ Masquer donnes (${m.deals.length})`}
+                                        {!isAccOpen &&
+                                          `▼ Suivi donnes (${m.deals.length})`}
+                                      </button>
+
+                                      {m.casualGameId !== null && (
+                                        <button
+                                          type="button"
+                                          className="btn btn-sm btn-ghost-danger"
+                                          style={{
+                                            minHeight: "24px",
+                                            padding: "0 8px",
+                                            borderRadius: "999px",
+                                            fontSize: "11px",
+                                          }}
+                                          onClick={() => {
+                                            if (m.casualGameId !== null) {
+                                              setReportingTarget({
+                                                gameId: m.casualGameId,
+                                                dealNumber: null,
+                                                matchLabel,
+                                              });
+                                              setReportReason(
+                                                CL_DISPUTE_REASONS[0] ??
+                                                  "Triche / Score trafiqué",
+                                              );
+                                            }
+                                          }}
+                                        >
+                                          <AlertTriangleIcon size={11} />
+                                          <span>Signaler</span>
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {isAccOpen &&
+                                    renderDealsAccordionBody({
+                                      deals: m.deals,
+                                      casualGameId: m.casualGameId,
+                                      matchLabel,
+                                      disputeDealNumber: m.disputeDealNumber,
+                                      disputeStatus: m.disputeStatus,
+                                    })}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
         </section>
@@ -2707,6 +3612,108 @@ export function ClassementView() {
             </div>
           )}
         </section>
+      )}
+      {/* MODALE DE SIGNALEMENT DE MATCH OU DE DONNE */}
+      {reportingTarget !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Signaler un match ou une donne"
+          onClick={() => setReportingTarget(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 140,
+            backgroundColor: "rgba(22, 18, 16, 0.72)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+          }}
+        >
+          <div
+            className="card-ruled"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: "430px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "10px",
+            }}
+          >
+            <div>
+              <span className="eyebrow" style={{ color: "#C8342B" }}>
+                <AlertTriangleIcon size={13} />
+                <span>
+                  {reportingTarget.dealNumber !== null &&
+                    `Signalement · Donne #${reportingTarget.dealNumber}`}
+                  {reportingTarget.dealNumber === null &&
+                    "Signalement · Partie BAR"}
+                </span>
+              </span>
+              <h2 className="section-title" style={{ marginTop: "4px" }}>
+                {reportingTarget.matchLabel}
+              </h2>
+            </div>
+
+            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+              {CL_DISPUTE_REASONS.map((reason) => {
+                let bdr = "var(--border-subtle)";
+                if (reportReason === reason) {
+                  bdr = "#C8342B";
+                }
+                return (
+                  <button
+                    key={reason}
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    style={{
+                      borderRadius: "999px",
+                      fontSize: "11.5px",
+                      borderColor: bdr,
+                    }}
+                    onClick={() => setReportReason(reason)}
+                  >
+                    {reason}
+                  </button>
+                );
+              })}
+            </div>
+
+            <input
+              type="text"
+              className="field-input"
+              placeholder="Précision pour l'Admin (ex. triche, erreur de score, joueurs concernés)..."
+              value={reportNote}
+              onChange={(e) => setReportNote(e.target.value)}
+            />
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: "8px",
+                marginTop: "4px",
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                onClick={() => setReportingTarget(null)}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={handleSubmitClassementDispute}
+              >
+                Envoyer à l&apos;Admin
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

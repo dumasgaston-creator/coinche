@@ -54,7 +54,7 @@ const casualDealSchema = z.object({
   pointsTeamA: z.number().int().min(0).max(5000),
   pointsTeamB: z.number().int().min(0).max(5000),
   specialTag: z
-    .enum(["capot", "generale", "coinche", "surcoinche", "parlante"])
+    .enum(["capot", "generale", "coinche", "surcoinche", "parlante", "belote"])
     .nullable(),
 });
 
@@ -76,6 +76,9 @@ const casualGameSchema = z.object({
   disputeBy: z.string().max(60).nullable().optional(),
   disputeReason: z.string().max(300).nullable().optional(),
   disputeAt: z.string().max(80).nullable().optional(),
+  disputeDealNumber: z.number().int().min(1).max(60).nullable().optional(),
+  disputeTarget: z.string().max(80).nullable().optional(),
+  adminEditedAt: z.string().max(80).nullable().optional(),
 });
 
 const casualSyncActionSchema = z.discriminatedUnion("action", [

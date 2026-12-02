@@ -1,10 +1,26 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   playBuiltinSoundPreset,
   playMatchOutcomeSound,
+  readSoundEnabledPreference,
 } from "@/components/live/sound-engine";
+import {
+  CasualMemePopup,
+  type CasualMemeEventKind,
+  type CasualMemePopupPayload,
+} from "@/components/jouer/CasualMemePopup";
+import {
+  CASUAL_MEMES_PREF_EVENT,
+  readCasualMemesEnabled,
+  writeCasualMemesEnabled,
+} from "@/lib/memes/casual-meme-prefs";
+import {
+  pickNonRepeatingMeme,
+  type MemeCategory,
+} from "@/lib/memes/meme-bank";
+import { useMemeBankStore } from "@/lib/memes/use-meme-bank";
 import {
   SiteFeedbackPopup,
   isFeedbackPopupPermanentlyDismissed,
@@ -39,7 +55,7 @@ import {
 } from "@/components/icons/Icons";
 
 const QUICK_DEAL_PTS: readonly number[] = [
-  80, 90, 100, 110, 120, 130, 140, 150, 160, 250, 320, 500,
+  80, 90, 100, 110, 120, 130, 140, 150, 160, 170,
 ];
 
 type DealMultiplier = "normal" | "coinche" | "surcoinche";
@@ -59,7 +75,22 @@ function formatDealSpecialTagLabel(tag: CasualSpecialTag): string | null {
   if (tag === "surcoinche") {
     return "Surcoinche ×4";
   }
+  if (tag === "belote") {
+    return "Belote +20";
+  }
+  if (tag === "parlante") {
+    return "Parlante 160";
+  }
   return null;
+}
+
+interface ScoreFlashState {
+  deltaLabel: string;
+  teamALabel: string;
+  teamBLabel: string;
+  scoreA: number;
+  scoreB: number;
+  highlightSide: "a" | "b" | "both";
 }
 
 const TARGET_OPTIONS: ReadonlyArray<{ label: string; value: number | null }> = [
@@ -70,9 +101,10 @@ const TARGET_OPTIONS: ReadonlyArray<{ label: string; value: number | null }> = [
 ];
 
 const DISPUTE_REASONS: readonly string[] = [
+  "Triche / Score trafiqué",
+  "Erreur de points sur cette donne",
   "Je n'ai pas joué cette partie",
-  "Score faux / J'ai perdu des points injustement",
-  "Alliance ou triche entre joueurs",
+  "Alliance entre joueurs",
 ];
 
 const SEEN_GAMES_STORAGE_KEY = "coincheirb-seen-bar-games-v1";
@@ -159,6 +191,7 @@ export function PartieLibreView() {
   const { state: tournamentState } = useTournamentStore();
   const { games, directory } = useCasualGamesStore();
   const { account, verifiedPseudos } = useClubAccount();
+  const { bank: memeBank } = useMemeBankStore();
 
   const [activeTab, setActiveTab] = useState<"play" | "history">("play");
 
@@ -180,17 +213,110 @@ export function PartieLibreView() {
   const [dealError, setDealError] = useState<string | null>(null);
   const [dealConfirmedMsg, setDealConfirmedMsg] = useState<string | null>(null);
 
+  const [casualMemesEnabled, setCasualMemesEnabled] = useState<boolean>(true);
+  const [activeMemePopup, setActiveMemePopup] =
+    useState<CasualMemePopupPayload | null>(null);
+  const [scoreFlash, setScoreFlash] = useState<ScoreFlashState | null>(null);
+  const scoreFlashTimerRef = useRef<number | null>(null);
+
   const [historySearch, setHistorySearch] = useState<string>("");
   const [seenGameIds, setSeenGameIds] = useState<string[]>([]);
+  const [expandedHistoryGameId, setExpandedHistoryGameId] = useState<
+    string | null
+  >(null);
   const [reportingGameId, setReportingGameId] = useState<string | null>(null);
+  const [reportingDealNumber, setReportingDealNumber] = useState<number | null>(
+    null,
+  );
   const [reportReason, setReportReason] = useState<string>(
-    DISPUTE_REASONS[0] ?? "Score faux / J'ai perdu des points injustement",
+    DISPUTE_REASONS[0] ?? "Triche / Score trafiqué",
   );
   const [reportCustomNote, setReportCustomNote] = useState<string>("");
   const [reportFeedback, setReportFeedback] = useState<string | null>(null);
   const [feedbackPopupOpen, setFeedbackPopupOpen] = useState<boolean>(false);
   const [feedbackShownInSession, setFeedbackShownInSession] =
     useState<boolean>(false);
+
+  const triggerScoreFlash = useCallback((nextFlash: ScoreFlashState) => {
+    if (scoreFlashTimerRef.current !== null) {
+      window.clearTimeout(scoreFlashTimerRef.current);
+    }
+    setScoreFlash(nextFlash);
+    scoreFlashTimerRef.current = window.setTimeout(() => {
+      setScoreFlash(null);
+      scoreFlashTimerRef.current = null;
+    }, 1700);
+  }, []);
+
+  const triggerCasualMemeAndSound = useCallback(
+    (eventKind: CasualMemeEventKind, subtitle: string) => {
+      // 1. Joue toujours le son si l'audio est active
+      if (readSoundEnabledPreference()) {
+        if (eventKind === "start") {
+          playBuiltinSoundPreset("hog_rider");
+        } else if (eventKind === "surcoinche") {
+          playBuiltinSoundPreset("gong_surcoinche");
+        } else if (eventKind === "coinche") {
+          playBuiltinSoundPreset("vine_boom");
+        } else if (eventKind === "capot") {
+          playBuiltinSoundPreset("mlg_airhorn");
+        } else if (eventKind === "generale") {
+          playBuiltinSoundPreset("eagle_screech");
+        } else if (eventKind === "finish_win") {
+          playMatchOutcomeSound("win");
+        } else if (eventKind === "finish_lose") {
+          playMatchOutcomeSound("lose");
+        }
+      }
+
+      // 2. Pop-up meme uniquement si l'utilisateur n'a pas opt-out, avec uniquement les memes valides par l'Admin
+      if (!readCasualMemesEnabled()) {
+        return;
+      }
+
+      let category: MemeCategory = "ambiance";
+      let headline = "C'est parti !";
+      if (eventKind === "start") {
+        category = "ambiance";
+        headline = "Nouvelle partie au BAR";
+      } else if (eventKind === "coinche") {
+        category = "coinche";
+        headline = "COINCHE ×2 !";
+      } else if (eventKind === "surcoinche") {
+        category = "coinche";
+        headline = "SURCOINCHE ×4 !";
+      } else if (eventKind === "capot") {
+        category = "capot";
+        headline = "CAPOT VALIDÉ !";
+      } else if (eventKind === "generale") {
+        category = "generale";
+        headline = "GÉNÉRALE !";
+      } else if (eventKind === "finish_win") {
+        category = "capot";
+        headline = "VICTOIRE !";
+      } else if (eventKind === "finish_lose") {
+        category = "chute";
+        headline = "FIN DE PARTIE !";
+      }
+
+      const approvedMemes = memeBank.items.filter(
+        (m) => m.status === "approved",
+      );
+      const chosen = pickNonRepeatingMeme(approvedMemes, category);
+      if (chosen === null) {
+        return;
+      }
+
+      setActiveMemePopup({
+        id: `cmeme-${Date.now()}`,
+        eventKind,
+        headline,
+        subtitle,
+        meme: chosen,
+      });
+    },
+    [memeBank.items],
+  );
 
   function maybeOpenFeedbackPopup() {
     if (feedbackShownInSession || isFeedbackPopupPermanentlyDismissed()) {
@@ -220,10 +346,22 @@ export function PartieLibreView() {
 
   useEffect(() => {
     setSeenGameIds(readSeenGameIds());
+    setCasualMemesEnabled(readCasualMemesEnabled());
     const savedId = readStoredActiveGameId();
     if (savedId !== null) {
       setActiveGameIdState(savedId);
     }
+
+    const onMemePrefChange = () => {
+      setCasualMemesEnabled(readCasualMemesEnabled());
+    };
+    window.addEventListener(CASUAL_MEMES_PREF_EVENT, onMemePrefChange);
+    return () => {
+      window.removeEventListener(CASUAL_MEMES_PREF_EVENT, onMemePrefChange);
+      if (scoreFlashTimerRef.current !== null) {
+        window.clearTimeout(scoreFlashTimerRef.current);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -486,7 +624,10 @@ export function PartieLibreView() {
       setPlayerB1("");
       setPlayerB2("");
       setFocusedSlot(null);
-      playBuiltinSoundPreset("hog_rider");
+      triggerCasualMemeAndSound(
+        "start",
+        `${created.teamA[0]} & ${created.teamA[1]} vs ${created.teamB[0]} & ${created.teamB[1]}`,
+      );
     } catch (err) {
       let msg = "Renseigne les 4 joueurs autour de la table.";
       if (err instanceof Error) {
@@ -496,17 +637,82 @@ export function PartieLibreView() {
     }
   }
 
+  /**
+   * Ajout direct en 1 clic de +20 pts Belote defensive (ou Belote seule) sans resaisir un contrat.
+   */
+  function handleQuickBeloteDirect(side: "a" | "b") {
+    if (activeGame === null || activeGame.status !== "in_progress") {
+      return;
+    }
+    setDealError(null);
+    let pointsTeamA = 0;
+    let pointsTeamB = 0;
+    let teamLabel = `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`;
+    if (side === "a") {
+      pointsTeamA = 20;
+    } else {
+      pointsTeamB = 20;
+      teamLabel = `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`;
+    }
+
+    const updatedGames = addDealToCasualGameInStore({
+      gameId: activeGame.id,
+      pointsTeamA,
+      pointsTeamB,
+      specialTag: "belote",
+    });
+
+    const refreshed = updatedGames.find((g) => g.id === activeGame.id);
+    const nextScoreA = refreshed?.scoreA ?? activeGame.scoreA + pointsTeamA;
+    const nextScoreB = refreshed?.scoreB ?? activeGame.scoreB + pointsTeamB;
+
+    triggerScoreFlash({
+      deltaLabel: `+20 Belote · ${teamLabel}`,
+      teamALabel: `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`,
+      teamBLabel: `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`,
+      scoreA: nextScoreA,
+      scoreB: nextScoreB,
+      highlightSide: side,
+    });
+
+    if (refreshed !== undefined && refreshed.status === "completed") {
+      if (refreshed.winnerSide === "team_a") {
+        triggerCasualMemeAndSound(
+          "finish_win",
+          `${refreshed.teamA[0]} & ${refreshed.teamA[1]} remportent ${refreshed.scoreA} – ${refreshed.scoreB}`,
+        );
+      } else {
+        triggerCasualMemeAndSound(
+          "finish_lose",
+          `${refreshed.teamB[0]} & ${refreshed.teamB[1]} remportent ${refreshed.scoreB} – ${refreshed.scoreA}`,
+        );
+      }
+      maybeOpenFeedbackPopup();
+    }
+
+    setDealConfirmedMsg(`+20 pts (Belote défensive) ajoutés à ${teamLabel} !`);
+  }
+
   function commitDealPoints(rawBasePoints: number) {
     if (activeGame === null) {
       return;
     }
     setDealError(null);
-    if (
-      !Number.isFinite(rawBasePoints) ||
-      rawBasePoints <= 0 ||
-      rawBasePoints > 5000
-    ) {
-      setDealError("Choisis ou tape un nombre de points supérieur à 0.");
+    const hasBeloteBonus =
+      beloteMode === "defensive" || beloteMode === "scoring";
+    let safeBase = 0;
+    if (Number.isFinite(rawBasePoints) && rawBasePoints > 0) {
+      safeBase = rawBasePoints;
+    }
+
+    if (safeBase > 5000) {
+      setDealError("Le score de base dépasse le plafond autorisé (5000 pts).");
+      return;
+    }
+    if (safeBase <= 0 && !hasBeloteBonus) {
+      setDealError(
+        "Choisis un palier, tape les points ou utilise un bouton +20 Belote.",
+      );
       return;
     }
 
@@ -517,7 +723,7 @@ export function PartieLibreView() {
       multiplierFactor = 4;
     }
 
-    let finalScoringPoints = rawBasePoints * multiplierFactor;
+    let finalScoringPoints = safeBase * multiplierFactor;
     let finalOtherPoints = 0;
     if (beloteMode === "scoring") {
       finalScoringPoints += 20;
@@ -539,6 +745,8 @@ export function PartieLibreView() {
       resolvedTag = "generale";
     } else if (specialBid === "capot") {
       resolvedTag = "capot";
+    } else if (safeBase === 0 && hasBeloteBonus) {
+      resolvedTag = "belote";
     }
 
     let pointsTeamA = 0;
@@ -565,15 +773,61 @@ export function PartieLibreView() {
     });
 
     const refreshed = updatedGames.find((g) => g.id === activeGame?.id);
+    const nextScoreA = refreshed?.scoreA ?? activeGame.scoreA + pointsTeamA;
+    const nextScoreB = refreshed?.scoreB ?? activeGame.scoreB + pointsTeamB;
+
+    let flashDeltaLabel = `+${finalScoringPoints} pts · ${scoringTeamLabel}`;
+    let flashSide: "a" | "b" | "both" = scoringSide;
+    if (finalScoringPoints === 0 && finalOtherPoints > 0) {
+      flashDeltaLabel = `+${finalOtherPoints} Belote · ${otherTeamLabel}`;
+      if (scoringSide === "a") {
+        flashSide = "b";
+      } else {
+        flashSide = "a";
+      }
+    } else if (finalOtherPoints > 0) {
+      flashDeltaLabel = `+${finalScoringPoints} / +${finalOtherPoints} Belote`;
+      flashSide = "both";
+    }
+
     if (refreshed !== undefined && refreshed.status === "completed") {
       if (refreshed.winnerSide === "team_a") {
-        playMatchOutcomeSound("win");
+        triggerCasualMemeAndSound(
+          "finish_win",
+          `${refreshed.teamA[0]} & ${refreshed.teamA[1]} gagnent ${refreshed.scoreA} – ${refreshed.scoreB}`,
+        );
       } else {
-        playMatchOutcomeSound("lose");
+        triggerCasualMemeAndSound(
+          "finish_lose",
+          `${refreshed.teamB[0]} & ${refreshed.teamB[1]} gagnent ${refreshed.scoreB} – ${refreshed.scoreA}`,
+        );
       }
       maybeOpenFeedbackPopup();
-    } else if (nextDealNum === 3) {
-      maybeOpenFeedbackPopup();
+    } else if (
+      resolvedTag === "surcoinche" ||
+      resolvedTag === "coinche" ||
+      resolvedTag === "capot" ||
+      resolvedTag === "generale"
+    ) {
+      triggerCasualMemeAndSound(
+        resolvedTag,
+        `+${finalScoringPoints} pts pour ${scoringTeamLabel} (${nextScoreA} – ${nextScoreB})`,
+      );
+      if (nextDealNum === 3) {
+        maybeOpenFeedbackPopup();
+      }
+    } else {
+      triggerScoreFlash({
+        deltaLabel: flashDeltaLabel,
+        teamALabel: `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`,
+        teamBLabel: `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`,
+        scoreA: nextScoreA,
+        scoreB: nextScoreB,
+        highlightSide: flashSide,
+      });
+      if (nextDealNum === 3) {
+        maybeOpenFeedbackPopup();
+      }
     }
 
     let confirmSuffix = "";
@@ -587,9 +841,15 @@ export function PartieLibreView() {
     setDealMultiplier("normal");
     setSpecialBid(null);
     setBeloteMode("none");
-    setDealConfirmedMsg(
-      `Donne #${nextDealNum} enregistrée : +${finalScoringPoints} pts pour ${scoringTeamLabel}${confirmSuffix} !`,
-    );
+    if (finalScoringPoints === 0 && finalOtherPoints > 0) {
+      setDealConfirmedMsg(
+        `Donne #${nextDealNum} : +${finalOtherPoints} pts (Belote défensive) pour ${otherTeamLabel} !`,
+      );
+    } else {
+      setDealConfirmedMsg(
+        `Donne #${nextDealNum} : +${finalScoringPoints} pts pour ${scoringTeamLabel}${confirmSuffix} !`,
+      );
+    }
   }
 
   function handleAddDealForm(event: FormEvent<HTMLFormElement>) {
@@ -604,18 +864,23 @@ export function PartieLibreView() {
       reporter = `${account.firstName} (@${account.pseudo})`;
     }
     let fullReason = reportReason;
+    if (reportingDealNumber !== null) {
+      fullReason = `[Donne #${reportingDealNumber}] ${fullReason}`;
+    }
     if (reportCustomNote.trim().length > 0) {
-      fullReason = `${reportReason} — ${reportCustomNote.trim()}`;
+      fullReason = `${fullReason} — ${reportCustomNote.trim()}`;
     }
     reportCasualGameDisputeInStore({
       gameId,
       reportedBy: reporter,
       reason: fullReason,
+      dealNumber: reportingDealNumber,
     });
     setReportingGameId(null);
+    setReportingDealNumber(null);
     setReportCustomNote("");
     setReportFeedback(
-      "Signalement envoyé à l'Admin ! La partie est marquée pour vérification et remboursement de points.",
+      "Signalement envoyé à l'Admin ! Il pourra vérifier les donnes, corriger le score ou sanctionner.",
     );
   }
 
@@ -1007,7 +1272,30 @@ export function PartieLibreView() {
                   </strong>
                 </span>
 
-                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !casualMemesEnabled;
+                      setCasualMemesEnabled(next);
+                      writeCasualMemesEnabled(next);
+                    }}
+                    title="Activer ou désactiver les pop-ups mèmes en partie libre"
+                    style={{
+                      padding: "4px 9px",
+                      borderRadius: "999px",
+                      border: "1px solid rgba(247, 242, 232, 0.28)",
+                      background: "rgba(255, 253, 248, 0.08)",
+                      color: "#f7f2e8",
+                      fontSize: "11px",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {casualMemesEnabled && "Mèmes : ON"}
+                    {!casualMemesEnabled && "Mèmes : OFF"}
+                  </button>
+
                   {/* Annulation sans perte de points autorisee UNIQUEMENT si moins de 2 donnes jouees */}
                   {activeGame.deals.length < 2 &&
                     activeGame.status === "in_progress" && (
@@ -1269,40 +1557,40 @@ export function PartieLibreView() {
                 </div>
               )}
 
-              {/* SAISIE ULTRA-CLAIRE EN 3 ETAPES (1 SEULE EQUIPE MARQUE A LA FOIS) */}
+              {/* SAISIE COMPACTE EN 3 ETAPES + BELOTE 1-CLIC */}
               {activeGame.status === "in_progress" && (
                 <form
                   onSubmit={handleAddDealForm}
                   style={{
                     display: "flex",
                     flexDirection: "column",
-                    gap: "12px",
-                    padding: "14px",
-                    borderRadius: "16px",
+                    gap: "9px",
+                    padding: "11px",
+                    borderRadius: "14px",
                     backgroundColor: "rgba(255, 253, 248, 0.04)",
                     border: "1px solid rgba(255, 253, 248, 0.1)",
                   }}
                   noValidate
                 >
                   {/* ETAPE 1 : CHOISIR L'EQUIPE QUI MARQUE LA DONNE */}
-                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
                     <span
                       style={{
-                        fontSize: "11.5px",
+                        fontSize: "11px",
                         fontWeight: 800,
                         letterSpacing: "0.05em",
                         textTransform: "uppercase",
                         color: "#e8a628",
                       }}
                     >
-                      1. Qui marque les points de la donne #{activeGame.deals.length + 1} ?
+                      1. Qui marque la donne #{activeGame.deals.length + 1} ?
                     </span>
 
                     <div
                       style={{
                         display: "grid",
                         gridTemplateColumns: "1fr 1fr",
-                        gap: "8px",
+                        gap: "7px",
                       }}
                     >
                       <button
@@ -1312,14 +1600,14 @@ export function PartieLibreView() {
                           setDealError(null);
                         }}
                         style={{
-                          minHeight: "44px",
-                          padding: "8px 10px",
-                          borderRadius: "12px",
+                          minHeight: "40px",
+                          padding: "6px 8px",
+                          borderRadius: "10px",
                           border: sideABorder,
                           backgroundColor: sideABg,
                           color: sideAColor,
                           fontFamily: "var(--font-display)",
-                          fontSize: "16px",
+                          fontSize: "15.5px",
                           fontWeight: 800,
                           textTransform: "uppercase",
                           cursor: "pointer",
@@ -1335,14 +1623,14 @@ export function PartieLibreView() {
                           setDealError(null);
                         }}
                         style={{
-                          minHeight: "44px",
-                          padding: "8px 10px",
-                          borderRadius: "12px",
+                          minHeight: "40px",
+                          padding: "6px 8px",
+                          borderRadius: "10px",
                           border: sideBBorder,
                           backgroundColor: sideBBg,
                           color: sideBColor,
                           fontFamily: "var(--font-display)",
-                          fontSize: "16px",
+                          fontSize: "15.5px",
                           fontWeight: 800,
                           textTransform: "uppercase",
                           cursor: "pointer",
@@ -1353,49 +1641,56 @@ export function PartieLibreView() {
                     </div>
                   </div>
 
-                  {/* ETAPE 2 : CHOISIR OU TAPER LES POINTS */}
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    <span
+                  {/* ETAPE 2 : MENU DEROULANT HORIZONTAL 80 -> 170 (PALIERS DE 10) */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "7px" }}>
+                    <div
                       style={{
-                        fontSize: "11.5px",
-                        fontWeight: 800,
-                        letterSpacing: "0.05em",
-                        textTransform: "uppercase",
-                        color: "#d5c7b8",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "6px",
                       }}
                     >
-                      2. Contrat / points de base pour {selectedScoringTeamName}
-                    </span>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 800,
+                          letterSpacing: "0.05em",
+                          textTransform: "uppercase",
+                          color: "#d5c7b8",
+                        }}
+                      >
+                        2. Palier (80 à 170)
+                      </span>
+                      <span
+                        style={{
+                          fontSize: "10.5px",
+                          color: "#e8a628",
+                          fontWeight: 700,
+                        }}
+                      >
+                        ← Glisser →
+                      </span>
+                    </div>
 
-                    <div className="quick-chips">
+                    <div
+                      className="jouer-pts-rail"
+                      role="listbox"
+                      aria-label="Paliers de points de 80 à 170"
+                    >
                       {QUICK_DEAL_PTS.map((val) => {
                         const isSelectedChip = parsedCurrentPts === val;
-                        let chipBg = "rgba(255, 253, 248, 0.08)";
-                        let chipColor = "#f7f2e8";
-                        if (isSelectedChip) {
-                          chipBg = "#e8a628";
-                          chipColor = "#161210";
-                        }
                         return (
                           <button
                             key={val}
                             type="button"
-                            className="chip-btn"
-                            style={{
-                              borderRadius: "10px",
-                              backgroundColor: chipBg,
-                              color: chipColor,
-                              borderColor: "rgba(232, 166, 40, 0.4)",
-                            }}
+                            role="option"
+                            aria-selected={isSelectedChip}
+                            className="jouer-pts-chip"
+                            data-active={String(isSelectedChip)}
                             onClick={() => {
                               setDealPointsInput(String(val));
-                              if (val === 250) {
-                                setSpecialBid("capot");
-                              } else if (val === 500) {
-                                setSpecialBid("generale");
-                              } else {
-                                setSpecialBid(null);
-                              }
+                              setSpecialBid(null);
                               setDealError(null);
                             }}
                           >
@@ -1409,7 +1704,7 @@ export function PartieLibreView() {
                       style={{
                         display: "flex",
                         alignItems: "center",
-                        gap: "10px",
+                        gap: "8px",
                         flexWrap: "wrap",
                       }}
                     >
@@ -1418,9 +1713,10 @@ export function PartieLibreView() {
                         inputMode="numeric"
                         className="jouer-input-soft tabular-nums"
                         style={{
-                          maxWidth: "150px",
+                          maxWidth: "130px",
+                          minHeight: "38px",
                           textAlign: "center",
-                          fontSize: "20px",
+                          fontSize: "18px",
                           fontWeight: 800,
                         }}
                         placeholder="Autre score..."
@@ -1447,7 +1743,7 @@ export function PartieLibreView() {
                             }
                           }}
                         >
-                          Capot (250)
+                          Capot
                         </button>
 
                         <button
@@ -1464,7 +1760,7 @@ export function PartieLibreView() {
                             }
                           }}
                         >
-                          Générale (500)
+                          Générale
                         </button>
 
                         <button
@@ -1480,7 +1776,7 @@ export function PartieLibreView() {
                             setDealError(null);
                           }}
                         >
-                          Coinche (×2)
+                          Coinche ×2
                         </button>
 
                         <button
@@ -1496,12 +1792,12 @@ export function PartieLibreView() {
                             setDealError(null);
                           }}
                         >
-                          Surcoinche (×4)
+                          Surcoinche ×4
                         </button>
                       </div>
                     </div>
 
-                    {/* BELOTE & REBELOTE (DEFENSIVE OU SELON LES REGLES) */}
+                    {/* BELOTE DEFENSIVE EN 1 CLIC + OPTIONS BELOTE SUR DONNE */}
                     <div
                       style={{
                         display: "flex",
@@ -1511,17 +1807,71 @@ export function PartieLibreView() {
                         borderTop: "1px dashed rgba(255, 253, 248, 0.14)",
                       }}
                     >
-                      <span
+                      <div
                         style={{
-                          fontSize: "11px",
-                          fontWeight: 800,
-                          letterSpacing: "0.05em",
-                          textTransform: "uppercase",
-                          color: "#d5c7b8",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "6px",
+                          flexWrap: "wrap",
                         }}
                       >
-                        Belote &amp; Rebelote (optionnel · 20 pts)
-                      </span>
+                        <span
+                          style={{
+                            fontSize: "10.5px",
+                            fontWeight: 800,
+                            letterSpacing: "0.05em",
+                            textTransform: "uppercase",
+                            color: "#e8a628",
+                          }}
+                        >
+                          Belote défensive en 1 clic (+20 direct)
+                        </span>
+                      </div>
+
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "1fr 1fr",
+                          gap: "6px",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleQuickBeloteDirect("a")}
+                          style={{
+                            minHeight: "34px",
+                            padding: "4px 8px",
+                            borderRadius: "9px",
+                            border: "1px solid rgba(232, 166, 40, 0.5)",
+                            backgroundColor: "rgba(232, 166, 40, 0.14)",
+                            color: "#f7f2e8",
+                            fontSize: "12px",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          +20 Belote · {activeGame.teamA[0]}/{activeGame.teamA[1]}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleQuickBeloteDirect("b")}
+                          style={{
+                            minHeight: "34px",
+                            padding: "4px 8px",
+                            borderRadius: "9px",
+                            border: "1px solid rgba(232, 166, 40, 0.5)",
+                            backgroundColor: "rgba(232, 166, 40, 0.14)",
+                            color: "#f7f2e8",
+                            fontSize: "12px",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          +20 Belote · {activeGame.teamB[0]}/{activeGame.teamB[1]}
+                        </button>
+                      </div>
+
                       <div className="jouer-tag-pills">
                         <button
                           type="button"
@@ -1535,7 +1885,7 @@ export function PartieLibreView() {
                             }
                           }}
                         >
-                          Belote défensive (+20 {selectedOtherTeamName})
+                          +20 adv. avec cette donne
                         </button>
 
                         <button
@@ -1550,7 +1900,7 @@ export function PartieLibreView() {
                             }
                           }}
                         >
-                          Belote +20 ({selectedScoringTeamName})
+                          +20 preneur avec cette donne
                         </button>
 
                         <button
@@ -1565,15 +1915,15 @@ export function PartieLibreView() {
                             }
                           }}
                         >
-                          Belote preneur (seuil −20 dès 100 · +0 pt)
+                          Règle seuil −20 (≥100)
                         </button>
                       </div>
                       {beloteRuleHint !== null && (
                         <span
                           style={{
-                            fontSize: "11.5px",
+                            fontSize: "11px",
                             color: "#e8a628",
-                            lineHeight: 1.35,
+                            lineHeight: 1.3,
                           }}
                         >
                           {beloteRuleHint}
@@ -1585,11 +1935,11 @@ export function PartieLibreView() {
                       <div
                         className="tabular-nums"
                         style={{
-                          padding: "8px 10px",
-                          borderRadius: "10px",
+                          padding: "7px 10px",
+                          borderRadius: "9px",
                           backgroundColor: "rgba(232, 166, 40, 0.14)",
                           border: "1px solid rgba(232, 166, 40, 0.35)",
-                          fontSize: "12.5px",
+                          fontSize: "12px",
                           fontWeight: 700,
                           color: "#f7f2e8",
                         }}
@@ -1602,6 +1952,55 @@ export function PartieLibreView() {
                   {dealError !== null && (
                     <div className="banner banner-fail">{dealError}</div>
                   )}
+
+                  {/* APERCU IMMEDIAT DU FUTUR SCORE JUSTE AU-DESSUS DU BOUTON VALIDER */}
+                  {(hasValidBasePts || beloteMode === "defensive" || beloteMode === "scoring") && (() => {
+                    let addA = 0;
+                    let addB = 0;
+                    if (scoringSide === "a") {
+                      addA = previewScoringPts;
+                      addB = previewOtherPts;
+                      if (!hasValidBasePts && beloteMode === "scoring") {
+                        addA = 20;
+                      } else if (!hasValidBasePts && beloteMode === "defensive") {
+                        addB = 20;
+                      }
+                    } else {
+                      addB = previewScoringPts;
+                      addA = previewOtherPts;
+                      if (!hasValidBasePts && beloteMode === "scoring") {
+                        addB = 20;
+                      } else if (!hasValidBasePts && beloteMode === "defensive") {
+                        addA = 20;
+                      }
+                    }
+                    const projA = activeGame.scoreA + addA;
+                    const projB = activeGame.scoreB + addB;
+                    return (
+                      <div
+                        className="tabular-nums"
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          padding: "7px 11px",
+                          borderRadius: "10px",
+                          backgroundColor: "rgba(255, 253, 248, 0.08)",
+                          border: "1px solid rgba(232, 166, 40, 0.4)",
+                          fontSize: "12.5px",
+                          fontWeight: 700,
+                        }}
+                      >
+                        <span style={{ color: "#d5c7b8" }}>Score après validation :</span>
+                        <span
+                          className="font-display tabular-nums"
+                          style={{ fontSize: "21px", fontWeight: 800, color: "#e8a628" }}
+                        >
+                          {projA} – {projB}
+                        </span>
+                      </div>
+                    );
+                  })()}
 
                   {/* ETAPE 3 : BOUTON GEANT DE VALIDATION */}
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -1631,7 +2030,7 @@ export function PartieLibreView() {
                           }
                         }}
                       >
-                        Corriger dernière donne
+                        Annuler donne
                       </button>
                     )}
 
@@ -1646,9 +2045,15 @@ export function PartieLibreView() {
                               const wonA = activeGame.scoreA > activeGame.scoreB;
                               finishCasualGameInStore({ gameId: activeGame.id });
                               if (wonA) {
-                                playMatchOutcomeSound("win");
+                                triggerCasualMemeAndSound(
+                                  "finish_win",
+                                  `${activeGame.teamA[0]} & ${activeGame.teamA[1]} gagnent ${activeGame.scoreA} – ${activeGame.scoreB}`,
+                                );
                               } else {
-                                playMatchOutcomeSound("lose");
+                                triggerCasualMemeAndSound(
+                                  "finish_lose",
+                                  `${activeGame.teamB[0]} & ${activeGame.teamB[1]} gagnent ${activeGame.scoreB} – ${activeGame.scoreA}`,
+                                );
                               }
                               maybeOpenFeedbackPopup();
                             }
@@ -2141,15 +2546,17 @@ export function PartieLibreView() {
                           fontSize: "11.5px",
                         }}
                         onClick={() => {
-                          if (isReportingThis) {
+                          if (isReportingThis && reportingDealNumber === null) {
                             setReportingGameId(null);
+                            setReportingDealNumber(null);
                           } else {
                             setReportingGameId(g.id);
+                            setReportingDealNumber(null);
                           }
                         }}
                       >
                         <AlertTriangleIcon size={12} />
-                        <span>Signaler triche / points perdus</span>
+                        <span>Signaler</span>
                       </button>
                     </div>
                   </div>
@@ -2172,6 +2579,147 @@ export function PartieLibreView() {
                       {g.teamB[0]} / {g.teamB[1]}
                     </span>
                   </div>
+
+                  {/* ACCORDEON SUIVI DES DONNES + SIGNALEMENT PAR DONNE */}
+                  {g.deals.length > 0 && (() => {
+                    const isDealsOpen = expandedHistoryGameId === g.id;
+                    let runningA = 0;
+                    let runningB = 0;
+                    return (
+                      <div
+                        style={{
+                          borderTop: "1px dashed var(--border-subtle)",
+                          paddingTop: "6px",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isDealsOpen) {
+                              setExpandedHistoryGameId(null);
+                            } else {
+                              setExpandedHistoryGameId(g.id);
+                            }
+                          }}
+                          style={{
+                            width: "100%",
+                            padding: "4px 2px",
+                            border: "none",
+                            background: "transparent",
+                            color: "var(--ink-secondary)",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            fontSize: "12px",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span>
+                            Suivi des donnes ({g.deals.length})
+                          </span>
+                          <span style={{ color: "var(--accent-terracotta)" }}>
+                            {isDealsOpen && "▲ Masquer"}
+                            {!isDealsOpen && "▼ Déplier"}
+                          </span>
+                        </button>
+
+                        {isDealsOpen && (
+                          <div
+                            style={{
+                              marginTop: "6px",
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "5px",
+                            }}
+                          >
+                            {g.deals.map((d) => {
+                              runningA += d.pointsTeamA;
+                              runningB += d.pointsTeamB;
+                              const tagLabel = formatDealSpecialTagLabel(
+                                d.specialTag,
+                              );
+                              const isReportedDeal =
+                                isDisputed &&
+                                g.disputeDealNumber === d.dealNumber;
+                              let rowBg = "var(--bg-surface-alt)";
+                              let rowBorder = "1px solid var(--border-subtle)";
+                              if (isReportedDeal) {
+                                rowBg = "rgba(200, 52, 43, 0.1)";
+                                rowBorder = "1px solid #c8342b";
+                              }
+                              return (
+                                <div
+                                  key={d.id}
+                                  className="tabular-nums"
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                    gap: "8px",
+                                    flexWrap: "wrap",
+                                    padding: "6px 9px",
+                                    borderRadius: "8px",
+                                    backgroundColor: rowBg,
+                                    border: rowBorder,
+                                    fontSize: "12px",
+                                  }}
+                                >
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      alignItems: "center",
+                                      gap: "7px",
+                                      flexWrap: "wrap",
+                                    }}
+                                  >
+                                    <strong>Donne #{d.dealNumber}</strong>
+                                    <span>
+                                      +{d.pointsTeamA} / +{d.pointsTeamB}
+                                    </span>
+                                    <span style={{ color: "var(--ink-muted)" }}>
+                                      (Cumul {runningA} – {runningB})
+                                    </span>
+                                    {tagLabel !== null && (
+                                      <span
+                                        className="badge badge-amber"
+                                        style={{
+                                          fontSize: "10px",
+                                          padding: "1px 6px",
+                                        }}
+                                      >
+                                        {tagLabel}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-ghost-danger"
+                                    style={{
+                                      minHeight: "24px",
+                                      padding: "0 8px",
+                                      borderRadius: "999px",
+                                      fontSize: "11px",
+                                    }}
+                                    onClick={() => {
+                                      setReportingGameId(g.id);
+                                      setReportingDealNumber(d.dealNumber);
+                                      setReportReason(
+                                        "Erreur de points sur cette donne",
+                                      );
+                                    }}
+                                  >
+                                    Signaler donne #{d.dealNumber}
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {isDisputed && g.disputeReason !== null && (
                     <div
@@ -2199,8 +2747,10 @@ export function PartieLibreView() {
                       }}
                     >
                       <strong style={{ fontSize: "12.5px", color: "#c8342b" }}>
-                        Signaler cette partie à l&apos;Admin (annulation &amp;
-                        récupération des points perdus)
+                        {reportingDealNumber !== null &&
+                          `Signaler la Donne #${reportingDealNumber} à l'Admin`}
+                        {reportingDealNumber === null &&
+                          "Signaler cette partie à l'Admin (triche, erreur de points ou sanction)"}
                       </strong>
 
                       <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
@@ -2231,7 +2781,7 @@ export function PartieLibreView() {
                         type="text"
                         className="jouer-input-soft"
                         style={{ minHeight: "38px", fontSize: "13px" }}
-                        placeholder="Précision optionnelle pour l'Admin (ex. je n'étais pas au BAR)..."
+                        placeholder="Précision pour l'Admin (ex. qui a triché, score réel attendu)..."
                         value={reportCustomNote}
                         onChange={(e) => setReportCustomNote(e.target.value)}
                       />
@@ -2249,7 +2799,10 @@ export function PartieLibreView() {
                           type="button"
                           className="btn btn-sm btn-secondary"
                           style={{ borderRadius: "10px" }}
-                          onClick={() => setReportingGameId(null)}
+                          onClick={() => {
+                            setReportingGameId(null);
+                            setReportingDealNumber(null);
+                          }}
                         >
                           Fermer
                         </button>
@@ -2262,6 +2815,64 @@ export function PartieLibreView() {
           </div>
         </section>
       )}
+
+      {/* GROS FLASH IMMEDIAT DU NOUVEAU SCORE APRES VALIDATION */}
+      {scoreFlash !== null && (
+        <div
+          className="jouer-score-flash"
+          role="status"
+          onClick={() => setScoreFlash(null)}
+        >
+          <div className="jouer-score-flash-card">
+            <span
+              className="font-display"
+              style={{
+                padding: "3px 12px",
+                borderRadius: "999px",
+                backgroundColor: "#e8a628",
+                color: "#161210",
+                fontSize: "14px",
+                fontWeight: 800,
+                textTransform: "uppercase",
+              }}
+            >
+              {scoreFlash.deltaLabel}
+            </span>
+            <div
+              className="font-display tabular-nums"
+              style={{
+                fontSize: "clamp(46px, 12vw, 62px)",
+                fontWeight: 800,
+                lineHeight: 1,
+                color: "#fffdf8",
+                letterSpacing: "0.02em",
+              }}
+            >
+              {scoreFlash.scoreA} – {scoreFlash.scoreB}
+            </div>
+            <div
+              style={{
+                fontSize: "12.5px",
+                color: "#d5c7b8",
+                fontWeight: 600,
+              }}
+            >
+              {scoreFlash.teamALabel} vs {scoreFlash.teamBLabel}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* POP-UP MEME VALIDE ADMIN (PARTIE LIBRE UNIQUEMENT, SKIPPABLE + OPT-OUT) */}
+      <CasualMemePopup
+        payload={activeMemePopup}
+        onSkip={() => setActiveMemePopup(null)}
+        onDisableForever={() => {
+          writeCasualMemesEnabled(false);
+          setCasualMemesEnabled(false);
+          setActiveMemePopup(null);
+        }}
+      />
 
       <SiteFeedbackPopup
         open={feedbackPopupOpen}

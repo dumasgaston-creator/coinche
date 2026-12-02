@@ -63,7 +63,7 @@ type EntryMode = "deal" | "direct";
 
 const SELECTED_MATCH_STORAGE_KEY = "coincheirb-active-match-id";
 const QUICK_POINTS: readonly number[] = [
-  80, 90, 100, 110, 120, 130, 140, 150, 160, 250, 500,
+  80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 250, 500,
 ];
 
 function QuickFreeTableCounter() {
@@ -2225,12 +2225,28 @@ export function MaTableView() {
                   </div>
                 </div>
 
-                <div className="quick-chips">
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "nowrap",
+                    gap: "6px",
+                    overflowX: "auto",
+                    scrollSnapType: "x proximity",
+                    WebkitOverflowScrolling: "touch",
+                    paddingBottom: "4px",
+                  }}
+                >
                   {QUICK_POINTS.map((pts) => (
                     <button
                       key={pts}
                       type="button"
                       className="chip-btn"
+                      style={{
+                        flex: "0 0 auto",
+                        minWidth: "56px",
+                        minHeight: "40px",
+                        scrollSnapAlign: "start",
+                      }}
                       disabled={isInputDisabled}
                       onClick={() => handleQuickChip(pts)}
                     >
@@ -2315,10 +2331,24 @@ export function MaTableView() {
                       setFormError(null);
                       if (quickTargetSide === "team_a") {
                         const curOpp = parseNonNegativeInt(inputB) ?? 0;
-                        setInputB(String(curOpp + 20));
+                        const nextOpp = curOpp + 20;
+                        setInputB(String(nextOpp));
+                        if (inputA === "") {
+                          setInputA("0");
+                        }
+                        setFormNotice(
+                          `Belote défensive (+20) ajoutée à ${teamBInfo.name} (${nextOpp} pts).`,
+                        );
                       } else {
                         const curOpp = parseNonNegativeInt(inputA) ?? 0;
-                        setInputA(String(curOpp + 20));
+                        const nextOpp = curOpp + 20;
+                        setInputA(String(nextOpp));
+                        if (inputB === "") {
+                          setInputB("0");
+                        }
+                        setFormNotice(
+                          `Belote défensive (+20) ajoutée à ${teamAInfo.name} (${nextOpp} pts).`,
+                        );
                       }
                     }}
                   >

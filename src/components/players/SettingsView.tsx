@@ -12,6 +12,14 @@ import {
   SunIcon,
 } from "@/components/icons/Icons";
 import { useTheme } from "@/components/theme/ThemeProvider";
+import {
+  readCasualMemesEnabled,
+  writeCasualMemesEnabled,
+} from "@/lib/memes/casual-meme-prefs";
+import {
+  readSoundEnabledPreference,
+  writeSoundEnabledPreference,
+} from "@/components/live/sound-engine";
 
 const A11Y_CONTRAST_KEY = "coincheirb-a11y-contrast";
 
@@ -24,6 +32,8 @@ const A11Y_CONTRAST_KEY = "coincheirb-a11y-contrast";
 export function SettingsView() {
   const { theme, setTheme } = useTheme();
   const [highContrast, setHighContrast] = useState<boolean>(false);
+  const [casualMemesEnabled, setCasualMemesEnabled] = useState<boolean>(true);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
 
   useEffect(() => {
     try {
@@ -35,6 +45,8 @@ export function SettingsView() {
     } catch {
       // Ignore
     }
+    setCasualMemesEnabled(readCasualMemesEnabled());
+    setSoundEnabled(readSoundEnabledPreference());
   }, []);
 
   function toggleHighContrast() {
@@ -145,6 +157,91 @@ export function SettingsView() {
               <MoonIcon size={15} />
               <span>Sombre (BAR)</span>
             </button>
+          </div>
+        </section>
+
+        {/* 2B. SONS & MEMES EN PARTIE LIBRE (HORS TOURNOI) */}
+        <section className="card" aria-labelledby="casual-fun-heading">
+          <span className="eyebrow">Parties libres au BAR (hors tournoi)</span>
+          <h2
+            id="casual-fun-heading"
+            className="section-title"
+            style={{ marginTop: "2px", marginBottom: "8px" }}
+          >
+            Sons &amp; Pop-ups Mèmes
+          </h2>
+          <p
+            style={{
+              margin: "0 0 12px",
+              fontSize: "12.5px",
+              color: "var(--ink-muted)",
+              lineHeight: 1.4,
+            }}
+          >
+            Uniquement en mode Partie libre (/jouer). En mode tournoi, les mèmes
+            restent uniquement sur l&apos;écran géant (/live).
+          </p>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "10px",
+              }}
+            >
+              <div>
+                <strong style={{ fontSize: "13.5px" }}>
+                  Pop-ups mèmes validés par l&apos;Admin
+                </strong>
+                <div style={{ fontSize: "11.5px", color: "var(--ink-muted)" }}>
+                  Début/fin de partie, Coinche, Surcoinche, Capot, Générale
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                onClick={() => {
+                  const next = !casualMemesEnabled;
+                  setCasualMemesEnabled(next);
+                  writeCasualMemesEnabled(next);
+                }}
+              >
+                {casualMemesEnabled && "Activés"}
+                {!casualMemesEnabled && "Désactivés"}
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "10px",
+                paddingTop: "8px",
+                borderTop: "1px solid var(--border-subtle)",
+              }}
+            >
+              <div>
+                <strong style={{ fontSize: "13.5px" }}>Effets sonores</strong>
+                <div style={{ fontSize: "11.5px", color: "var(--ink-muted)" }}>
+                  Sons de début, fin, coinche et coups spéciaux
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                onClick={() => {
+                  const next = !soundEnabled;
+                  setSoundEnabled(next);
+                  writeSoundEnabledPreference(next);
+                }}
+              >
+                {soundEnabled && "Activés"}
+                {!soundEnabled && "Coupés"}
+              </button>
+            </div>
           </div>
         </section>
 

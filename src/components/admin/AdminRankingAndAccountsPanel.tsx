@@ -9,6 +9,7 @@ import {
   computeCombinedAnnualLeaderboard,
   readCasualGames,
   readPlayerDirectory,
+  type CasualDealRecord,
   type CasualGameRecord,
   type SchoolPlayerDirectoryEntry,
 } from "@/lib/casual/casual-store";
@@ -79,6 +80,26 @@ export function AdminRankingAndAccountsPanel(
 
   // Formulaire blocage IP / Identifiant
   const [ipToBlock, setIpToBlock] = useState<string>("");
+
+  // Edition directe d'un match (meme termine) + accordeon donnes + sanctions ciblees
+  const [expandedAdminDealsGameId, setExpandedAdminDealsGameId] = useState<
+    string | null
+  >(null);
+  const [editingGameId, setEditingGameId] = useState<string | null>(null);
+  const [editScoreA, setEditScoreA] = useState<number>(0);
+  const [editScoreB, setEditScoreB] = useState<number>(0);
+  const [editDeals, setEditDeals] = useState<CasualDealRecord[]>([]);
+  const [editResolveDispute, setEditResolveDispute] = useState<boolean>(true);
+
+  const [sanctionGameId, setSanctionGameId] = useState<string | null>(null);
+  const [sanctionTarget, setSanctionTarget] = useState<string>("");
+  const [sanctionPenalty, setSanctionPenalty] = useState<string>("-50");
+  const [sanctionKind, setSanctionKind] = useState<
+    "cheat_warning" | "false_report_warning" | "penalty_notice"
+  >("penalty_notice");
+  const [sanctionNote, setSanctionNote] = useState<string>("");
+  const [sanctionResolveDispute, setSanctionResolveDispute] =
+    useState<boolean>(true);
 
   const loadAdminData = useCallback(async () => {
     setLoading(true);
@@ -212,6 +233,46 @@ export function AdminRankingAndAccountsPanel(
           );
           window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
         }
+      } else if (payload.action === "edit_casual_game_scores") {
+        const gId = String(payload.gameId ?? "");
+        const nextA = Number(payload.scoreA ?? 0);
+        const nextB = Number(payload.scoreB ?? 0);
+        const nextDealsPayload = payload.deals as CasualDealRecord[] | undefined;
+        const shouldResolve = payload.resolveDispute === true;
+        const nowIso = new Date().toISOString();
+        const updatedGames = readCasualGames().map((g) => {
+          if (g.id !== gId) {
+            return g;
+          }
+          let nextWinner = g.winnerSide;
+          if (g.status === "completed") {
+            if (nextA > nextB) {
+              nextWinner = "team_a";
+            } else if (nextB > nextA) {
+              nextWinner = "team_b";
+            } else {
+              nextWinner = null;
+            }
+          }
+          let nextDispute = g.disputeStatus ?? null;
+          if (shouldResolve) {
+            nextDispute = "resolved";
+          }
+          return {
+            ...g,
+            scoreA: nextA,
+            scoreB: nextB,
+            deals: nextDealsPayload ?? g.deals,
+            winnerSide: nextWinner,
+            disputeStatus: nextDispute,
+            adminEditedAt: nowIso,
+          };
+        });
+        window.localStorage.setItem(
+          CASUAL_STORE_KEY,
+          JSON.stringify(updatedGames),
+        );
+        window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
       } else if (payload.action === "adjust_player_stats") {
         window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
       }
@@ -835,16 +896,16 @@ export function AdminRankingAndAccountsPanel(
               Parties BAR &amp; Contestations de points
             </h3>
             <p style={{ fontSize: "12.5px", color: "var(--ink-secondary)", margin: "4px 0 10px" }}>
-              Les parties signalées par un joueur (triche ou perte de points
-              injuste) apparaissent en rouge. Supprime la partie pour rendre
-              automatiquement les points perdus.
+              Déplie les donnes d&apos;un match, modifie les points (même si le
+              match est terminé) ou sanctionne au choix un joueur impliqué OU
+              l&apos;auteur d&apos;un faux signalement.
             </p>
             <div
               style={{
                 display: "flex",
                 flexDirection: "column",
-                gap: "8px",
-                maxHeight: "420px",
+                gap: "10px",
+                maxHeight: "620px",
                 overflowY: "auto",
               }}
             >
@@ -855,11 +916,30 @@ export function AdminRankingAndAccountsPanel(
               )}
               {games.map((g) => {
                 const isDisputed = g.disputeStatus === "open";
+                const isDealsExpanded = expandedAdminDealsGameId === g.id;
+                const isEditingThis = editingGameId === g.id;
+                const isSanctioningThis = sanctionGameId === g.id;
+
                 let cardBorder = "1px solid var(--border-subtle)";
                 let cardBg = "var(--bg-surface-alt)";
                 if (isDisputed) {
                   cardBorder = "1.5px solid #C8342B";
                   cardBg = "rgba(200, 52, 43, 0.07)";
+                }
+
+                // Candidats sanctionnables : les 4 joueurs + le signaleur + le createur
+                const targetCandidates: Array<{ label: string; value: string; role: string }> = [
+                  { label: g.teamA[0], value: g.teamA[0], role: "Éq. A" },
+                  { label: g.teamA[1], value: g.teamA[1], role: "Éq. A" },
+                  { label: g.teamB[0], value: g.teamB[0], role: "Éq. B" },
+                  { label: g.teamB[1], value: g.teamB[1], role: "Éq. B" },
+                ];
+                if (g.disputeBy !== undefined && g.disputeBy !== null && g.disputeBy.trim().length > 0) {
+                  targetCandidates.push({
+                    label: `Signaleur : ${g.disputeBy}`,
+                    value: g.disputeBy,
+                    role: "Signaleur",
+                  });
                 }
 
                 return (
@@ -868,9 +948,9 @@ export function AdminRankingAndAccountsPanel(
                     style={{
                       display: "flex",
                       flexDirection: "column",
-                      gap: "6px",
-                      padding: "10px 12px",
-                      borderRadius: "8px",
+                      gap: "8px",
+                      padding: "11px 12px",
+                      borderRadius: "10px",
                       background: cardBg,
                       border: cardBorder,
                     }}
@@ -888,94 +968,81 @@ export function AdminRankingAndAccountsPanel(
                         <strong>
                           {g.teamA[0]} &amp; {g.teamA[1]}
                         </strong>{" "}
-                        ({g.scoreA}) vs{" "}
+                        <strong className="font-display tabular-nums" style={{ fontSize: "16px" }}>
+                          ({g.scoreA} – {g.scoreB})
+                        </strong>{" "}
                         <strong>
                           {g.teamB[0]} &amp; {g.teamB[1]}
-                        </strong>{" "}
-                        ({g.scoreB})
-                        {g.createdByPseudo !== undefined &&
-                          g.createdByPseudo !== null && (
-                            <span
-                              style={{
-                                marginLeft: "6px",
-                                fontSize: "11.5px",
-                                color: "var(--ink-muted)",
-                              }}
-                            >
-                              · créée par {g.createdByPseudo}
-                            </span>
-                          )}
+                        </strong>
+                        <span
+                          style={{
+                            marginLeft: "6px",
+                            fontSize: "11px",
+                            color: "var(--ink-muted)",
+                          }}
+                        >
+                          · {g.status === "completed" && "Terminé"}
+                          {g.status !== "completed" && "En cours"} · {g.deals.length} donne(s)
+                          {g.createdByPseudo !== undefined &&
+                            g.createdByPseudo !== null &&
+                            ` · créée par ${g.createdByPseudo}`}
+                        </span>
                       </div>
 
                       <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                        {isDisputed &&
-                          g.createdByPseudo !== undefined &&
-                          g.createdByPseudo !== null && (
-                            <>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-secondary"
-                                title="Envoyer un pop-up d'avertissement sans perte de points cette fois (prochaine fois -100 pts)"
-                                onClick={() => {
-                                  void postManageAction({
-                                    action: "send_player_warning",
-                                    targetName: g.createdByPseudo ?? "Joueur",
-                                    kind: "cheat_warning",
-                                    resolveGameId: g.id,
-                                  });
-                                }}
-                              >
-                                Avertir créateur (0 pt · prochaine fois -100)
-                              </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-secondary"
+                          onClick={() => {
+                            if (isDealsExpanded) {
+                              setExpandedAdminDealsGameId(null);
+                            } else {
+                              setExpandedAdminDealsGameId(g.id);
+                            }
+                          }}
+                        >
+                          {isDealsExpanded && `▲ Donnes (${g.deals.length})`}
+                          {!isDealsExpanded && `▼ Donnes (${g.deals.length})`}
+                        </button>
 
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-ghost-danger"
-                                onClick={() => {
-                                  void postManageAction({
-                                    action: "adjust_player_stats",
-                                    displayName: g.createdByPseudo ?? "Joueur",
-                                    bonusPoints: -100,
-                                    bonusWins: 0,
-                                    bonusLosses: 0,
-                                    note: "Sanction fausse partie (-100 pts)",
-                                  });
-                                  void postManageAction({
-                                    action: "send_player_warning",
-                                    targetName: g.createdByPseudo ?? "Joueur",
-                                    kind: "penalty_notice",
-                                  });
-                                  void postManageAction({
-                                    action: "delete_casual_game",
-                                    gameId: g.id,
-                                  });
-                                }}
-                              >
-                                Sanctionner créateur (-100 pts) &amp; Annuler
-                              </button>
-                            </>
-                          )}
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() => {
+                            if (isEditingThis) {
+                              setEditingGameId(null);
+                            } else {
+                              setEditingGameId(g.id);
+                              setEditScoreA(g.scoreA);
+                              setEditScoreB(g.scoreB);
+                              setEditDeals(g.deals.map((d) => ({ ...d })));
+                              setEditResolveDispute(isDisputed);
+                              setSanctionGameId(null);
+                            }
+                          }}
+                        >
+                          Éditer points
+                        </button>
 
-                        {isDisputed &&
-                          g.disputeBy !== undefined &&
-                          g.disputeBy !== null && (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-secondary"
-                              style={{ borderColor: "#C8342B", color: "#C8342B" }}
-                              title="Envoyer le pop-up ATTENTION au joueur qui a fait un faux signalement et clore le signalement"
-                              onClick={() => {
-                                void postManageAction({
-                                  action: "send_player_warning",
-                                  targetName: g.disputeBy ?? "Joueur",
-                                  kind: "false_report_warning",
-                                  resolveGameId: g.id,
-                                });
-                              }}
-                            >
-                              Faux signalement (Pop-up ATTENTION)
-                            </button>
-                          )}
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost-danger"
+                          onClick={() => {
+                            if (isSanctioningThis) {
+                              setSanctionGameId(null);
+                            } else {
+                              setSanctionGameId(g.id);
+                              setSanctionTarget(g.teamA[0]);
+                              setSanctionPenalty("-50");
+                              setSanctionKind("penalty_notice");
+                              setSanctionNote("");
+                              setSanctionResolveDispute(isDisputed);
+                              setEditingGameId(null);
+                            }
+                          }}
+                        >
+                          Sanctionner
+                        </button>
 
                         {isDisputed && (
                           <button
@@ -988,7 +1055,7 @@ export function AdminRankingAndAccountsPanel(
                               });
                             }}
                           >
-                            Enlever le signalement
+                            Clore signalement
                           </button>
                         )}
 
@@ -1002,7 +1069,7 @@ export function AdminRankingAndAccountsPanel(
                             });
                           }}
                         >
-                          {isDisputed && "Annuler partie (Rendre les points)"}
+                          {isDisputed && "Annuler partie"}
                           {!isDisputed && "Supprimer"}
                         </button>
                       </div>
@@ -1016,8 +1083,496 @@ export function AdminRankingAndAccountsPanel(
                           color: "#C8342B",
                         }}
                       >
-                        Signalé par {g.disputeBy ?? "un joueur"} : «{" "}
-                        {g.disputeReason ?? "Score contesté"} »
+                        Signalé par {g.disputeBy ?? "un joueur"}
+                        {g.disputeDealNumber !== undefined &&
+                          g.disputeDealNumber !== null &&
+                          ` (Donne #${g.disputeDealNumber})`}
+                        {" : "}« {g.disputeReason ?? "Score contesté"} »
+                      </div>
+                    )}
+
+                    {/* ACCORDEON SUIVI DES DONNES (LECTURE RAPIDE ADMIN) */}
+                    {isDealsExpanded && (
+                      <div
+                        style={{
+                          padding: "8px",
+                          borderRadius: "8px",
+                          background: "var(--bg-card)",
+                          border: "1px solid var(--border-subtle)",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "4px",
+                        }}
+                      >
+                        {g.deals.length === 0 && (
+                          <span style={{ fontSize: "12px", color: "var(--ink-muted)" }}>
+                            Aucune donne détaillée enregistrée.
+                          </span>
+                        )}
+                        {g.deals.map((d) => {
+                          const isFlagged =
+                            isDisputed && g.disputeDealNumber === d.dealNumber;
+                          let rowColor = "var(--ink-primary)";
+                          let rowBg = "var(--bg-surface-alt)";
+                          if (isFlagged) {
+                            rowColor = "#C8342B";
+                            rowBg = "rgba(200, 52, 43, 0.12)";
+                          }
+                          return (
+                            <div
+                              key={d.id}
+                              className="tabular-nums"
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                gap: "8px",
+                                padding: "4px 8px",
+                                borderRadius: "6px",
+                                backgroundColor: rowBg,
+                                color: rowColor,
+                                fontSize: "12px",
+                              }}
+                            >
+                              <span>
+                                <strong>Donne #{d.dealNumber}</strong>
+                                {d.specialTag !== null && ` · ${d.specialTag}`}
+                                {isFlagged && " · SIGNALÉE"}
+                              </span>
+                              <strong>
+                                {g.teamA[0]}/{g.teamA[1]} : +{d.pointsTeamA} |{" "}
+                                {g.teamB[0]}/{g.teamB[1]} : +{d.pointsTeamB}
+                              </strong>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* EDITEUR ADMIN : AJOUTER / ENLEVER DES POINTS MEME MATCH TERMINE */}
+                    {isEditingThis && (
+                      <div
+                        style={{
+                          padding: "10px",
+                          borderRadius: "8px",
+                          background: "var(--bg-card)",
+                          border: "1.5px solid #E8A628",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "10px",
+                        }}
+                      >
+                        <strong style={{ fontSize: "12.5px" }}>
+                          Modifier les points du match (recalcul Elo automatique)
+                        </strong>
+
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "1fr 1fr",
+                            gap: "10px",
+                          }}
+                        >
+                          <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                            <label className="field-label">
+                              {g.teamA[0]} &amp; {g.teamA[1]}
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={20000}
+                              className="field-input tabular-nums"
+                              value={editScoreA}
+                              onChange={(e) =>
+                                setEditScoreA(
+                                  Math.max(0, Number.parseInt(e.target.value, 10) || 0),
+                                )
+                              }
+                            />
+                            <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+                              {[-160, -100, -20, 20, 100, 160].map((delta) => {
+                                let label = String(delta);
+                                if (delta > 0) {
+                                  label = `+${delta}`;
+                                }
+                                return (
+                                  <button
+                                    key={`a-${delta}`}
+                                    type="button"
+                                    className="btn btn-sm btn-secondary"
+                                    style={{ minHeight: "26px", padding: "0 7px", fontSize: "11px" }}
+                                    onClick={() =>
+                                      setEditScoreA((prev) => Math.max(0, prev + delta))
+                                    }
+                                  >
+                                    {label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                            <label className="field-label">
+                              {g.teamB[0]} &amp; {g.teamB[1]}
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={20000}
+                              className="field-input tabular-nums"
+                              value={editScoreB}
+                              onChange={(e) =>
+                                setEditScoreB(
+                                  Math.max(0, Number.parseInt(e.target.value, 10) || 0),
+                                )
+                              }
+                            />
+                            <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+                              {[-160, -100, -20, 20, 100, 160].map((delta) => {
+                                let label = String(delta);
+                                if (delta > 0) {
+                                  label = `+${delta}`;
+                                }
+                                return (
+                                  <button
+                                    key={`b-${delta}`}
+                                    type="button"
+                                    className="btn btn-sm btn-secondary"
+                                    style={{ minHeight: "26px", padding: "0 7px", fontSize: "11px" }}
+                                    onClick={() =>
+                                      setEditScoreB((prev) => Math.max(0, prev + delta))
+                                    }
+                                  >
+                                    {label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+
+                        {editDeals.length > 0 && (
+                          <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                            <span style={{ fontSize: "11.5px", fontWeight: 700, color: "var(--ink-muted)" }}>
+                              Corriger ou retirer une donne précise (recalcule le total) :
+                            </span>
+                            {editDeals.map((d, dIdx) => (
+                              <div
+                                key={d.id}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "6px",
+                                  flexWrap: "wrap",
+                                  fontSize: "12px",
+                                }}
+                              >
+                                <strong style={{ minWidth: "66px" }}>
+                                  Donne #{dIdx + 1}
+                                </strong>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={5000}
+                                  className="field-input tabular-nums"
+                                  style={{ width: "80px", minHeight: "30px" }}
+                                  value={d.pointsTeamA}
+                                  onChange={(e) => {
+                                    const val = Math.max(
+                                      0,
+                                      Number.parseInt(e.target.value, 10) || 0,
+                                    );
+                                    const nextList = editDeals.map((item, i) => {
+                                      if (i === dIdx) {
+                                        return { ...item, pointsTeamA: val };
+                                      }
+                                      return item;
+                                    });
+                                    setEditDeals(nextList);
+                                    setEditScoreA(
+                                      nextList.reduce((acc, x) => acc + x.pointsTeamA, 0),
+                                    );
+                                    setEditScoreB(
+                                      nextList.reduce((acc, x) => acc + x.pointsTeamB, 0),
+                                    );
+                                  }}
+                                />
+                                <span>–</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={5000}
+                                  className="field-input tabular-nums"
+                                  style={{ width: "80px", minHeight: "30px" }}
+                                  value={d.pointsTeamB}
+                                  onChange={(e) => {
+                                    const val = Math.max(
+                                      0,
+                                      Number.parseInt(e.target.value, 10) || 0,
+                                    );
+                                    const nextList = editDeals.map((item, i) => {
+                                      if (i === dIdx) {
+                                        return { ...item, pointsTeamB: val };
+                                      }
+                                      return item;
+                                    });
+                                    setEditDeals(nextList);
+                                    setEditScoreA(
+                                      nextList.reduce((acc, x) => acc + x.pointsTeamA, 0),
+                                    );
+                                    setEditScoreB(
+                                      nextList.reduce((acc, x) => acc + x.pointsTeamB, 0),
+                                    );
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-ghost-danger"
+                                  style={{ minHeight: "28px", padding: "0 8px", fontSize: "11px" }}
+                                  onClick={() => {
+                                    const nextList = editDeals.filter((_, i) => i !== dIdx);
+                                    setEditDeals(nextList);
+                                    setEditScoreA(
+                                      nextList.reduce((acc, x) => acc + x.pointsTeamA, 0),
+                                    );
+                                    setEditScoreB(
+                                      nextList.reduce((acc, x) => acc + x.pointsTeamB, 0),
+                                    );
+                                  }}
+                                >
+                                  Suppr.
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {isDisputed && (
+                          <label
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "6px",
+                              fontSize: "12px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={editResolveDispute}
+                              onChange={(e) => setEditResolveDispute(e.target.checked)}
+                            />
+                            <span>Marquer le signalement comme résolu</span>
+                          </label>
+                        )}
+
+                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            onClick={() => {
+                              void postManageAction({
+                                action: "edit_casual_game_scores",
+                                gameId: g.id,
+                                scoreA: editScoreA,
+                                scoreB: editScoreB,
+                                deals: editDeals,
+                                resolveDispute: editResolveDispute,
+                              });
+                              setEditingGameId(null);
+                            }}
+                          >
+                            <CheckIcon size={14} />
+                            <span>
+                              Enregistrer ({editScoreA} – {editScoreB})
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-secondary"
+                            onClick={() => setEditingGameId(null)}
+                          >
+                            Annuler
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* PANNEAU SANCTION CIBLEE (N'IMPORTE QUEL JOUEUR OU LE SIGNALEUR) */}
+                    {isSanctioningThis && (
+                      <div
+                        style={{
+                          padding: "10px",
+                          borderRadius: "8px",
+                          background: "var(--bg-card)",
+                          border: "1.5px solid #C8342B",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "8px",
+                        }}
+                      >
+                        <strong style={{ fontSize: "12.5px", color: "#C8342B" }}>
+                          Sanctionner un joueur du match OU le signaleur
+                        </strong>
+
+                        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                          {targetCandidates.map((cand) => {
+                            let btnClass = "btn btn-sm btn-secondary";
+                            if (sanctionTarget === cand.value) {
+                              btnClass = "btn btn-sm btn-primary";
+                            }
+                            return (
+                              <button
+                                key={`${cand.role}-${cand.value}`}
+                                type="button"
+                                className={btnClass}
+                                onClick={() => {
+                                  setSanctionTarget(cand.value);
+                                  if (cand.role === "Signaleur") {
+                                    setSanctionKind("false_report_warning");
+                                  } else {
+                                    setSanctionKind("penalty_notice");
+                                  }
+                                }}
+                              >
+                                {cand.label} ({cand.role})
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                          <span style={{ fontSize: "11.5px", fontWeight: 700, color: "var(--ink-muted)" }}>
+                            Malus Elo :
+                          </span>
+                          {["0", "-25", "-50", "-100", "-200"].map((pts) => {
+                            let borderCol = "var(--border-subtle)";
+                            if (sanctionPenalty === pts) {
+                              borderCol = "#C8342B";
+                            }
+                            return (
+                              <button
+                                key={pts}
+                                type="button"
+                                className="btn btn-sm btn-secondary"
+                                style={{ borderColor: borderCol, minHeight: "28px" }}
+                                onClick={() => setSanctionPenalty(pts)}
+                              >
+                                {pts === "0" && "0 (Avertissement)"}
+                                {pts !== "0" && `${pts} Elo`}
+                              </button>
+                            );
+                          })}
+                          <input
+                            type="number"
+                            className="field-input tabular-nums"
+                            style={{ width: "86px", minHeight: "30px" }}
+                            value={sanctionPenalty}
+                            onChange={(e) => setSanctionPenalty(e.target.value)}
+                          />
+                        </div>
+
+                        {(() => {
+                          let penBorder = "var(--border-subtle)";
+                          if (sanctionKind === "penalty_notice") {
+                            penBorder = "#C8342B";
+                          }
+                          let falseBorder = "var(--border-subtle)";
+                          if (sanctionKind === "false_report_warning") {
+                            falseBorder = "#C8342B";
+                          }
+                          let warnBorder = "var(--border-subtle)";
+                          if (sanctionKind === "cheat_warning") {
+                            warnBorder = "#C8342B";
+                          }
+                          return (
+                            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-secondary"
+                                style={{ borderColor: penBorder }}
+                                onClick={() => setSanctionKind("penalty_notice")}
+                              >
+                                Triche / Sanction
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-secondary"
+                                style={{ borderColor: falseBorder }}
+                                onClick={() => setSanctionKind("false_report_warning")}
+                              >
+                                Faux signalement
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-secondary"
+                                style={{ borderColor: warnBorder }}
+                                onClick={() => setSanctionKind("cheat_warning")}
+                              >
+                                Avertissement simple
+                              </button>
+                            </div>
+                          );
+                        })()}
+
+                        <input
+                          type="text"
+                          className="field-input"
+                          placeholder="Motif / précision envoyée dans le pop-up au joueur (optionnel)..."
+                          value={sanctionNote}
+                          onChange={(e) => setSanctionNote(e.target.value)}
+                        />
+
+                        {isDisputed && (
+                          <label
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "6px",
+                              fontSize: "12px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={sanctionResolveDispute}
+                              onChange={(e) => setSanctionResolveDispute(e.target.checked)}
+                            />
+                            <span>Clore le signalement en même temps</span>
+                          </label>
+                        )}
+
+                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            onClick={() => {
+                              const parsedPen = Number.parseInt(sanctionPenalty, 10) || 0;
+                              let resolveId: string | undefined = undefined;
+                              if (isDisputed && sanctionResolveDispute) {
+                                resolveId = g.id;
+                              }
+                              void postManageAction({
+                                action: "send_player_warning",
+                                targetName: sanctionTarget || g.teamA[0],
+                                kind: sanctionKind,
+                                penaltyPoints: parsedPen,
+                                customNote: sanctionNote.trim() || undefined,
+                                resolveGameId: resolveId,
+                              });
+                              setSanctionGameId(null);
+                            }}
+                          >
+                            Appliquer la sanction à {sanctionTarget || g.teamA[0]}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-secondary"
+                            onClick={() => setSanctionGameId(null)}
+                          >
+                            Fermer
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>

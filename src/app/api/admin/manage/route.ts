@@ -125,9 +125,39 @@ const adminManageActionSchema = z.discriminatedUnion("action", [
     gameId: z.string().min(2).max(120),
   }),
   z.object({
+    action: z.literal("edit_casual_game_scores"),
+    gameId: z.string().min(2).max(120),
+    scoreA: z.number().int().min(0).max(20000),
+    scoreB: z.number().int().min(0).max(20000),
+    deals: z
+      .array(
+        z.object({
+          id: z.string().min(1).max(120),
+          dealNumber: z.number().int().min(1).max(60),
+          pointsTeamA: z.number().int().min(0).max(5000),
+          pointsTeamB: z.number().int().min(0).max(5000),
+          specialTag: z
+            .enum([
+              "capot",
+              "generale",
+              "coinche",
+              "surcoinche",
+              "parlante",
+              "belote",
+            ])
+            .nullable(),
+        }),
+      )
+      .max(60)
+      .optional(),
+    resolveDispute: z.boolean().optional(),
+  }),
+  z.object({
     action: z.literal("send_player_warning"),
     targetName: z.string().trim().min(1).max(80),
     kind: z.enum(["cheat_warning", "false_report_warning", "penalty_notice"]),
+    penaltyPoints: z.number().int().min(-5000).max(5000).optional(),
+    customNote: z.string().max(240).optional(),
     resolveGameId: z.string().max(120).optional(),
   }),
   z.object({
@@ -428,6 +458,72 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    if (data.action === "edit_casual_game_scores") {
+      let foundGame = false;
+      const season = await savePersistedSeasonState(
+        ({ games, markAdminPurge }) => {
+          const existing = games.get(data.gameId);
+          if (existing === undefined) {
+            return;
+          }
+          foundGame = true;
+          let nextDeals = existing.deals;
+          let nextScoreA = data.scoreA;
+          let nextScoreB = data.scoreB;
+
+          if (data.deals !== undefined) {
+            nextDeals = data.deals.map((d, idx) => ({
+              ...d,
+              dealNumber: idx + 1,
+            }));
+          }
+
+          let nextWinner: "team_a" | "team_b" | null = existing.winnerSide;
+          if (existing.status === "completed") {
+            if (nextScoreA > nextScoreB) {
+              nextWinner = "team_a";
+            } else if (nextScoreB > nextScoreA) {
+              nextWinner = "team_b";
+            } else {
+              nextWinner = null;
+            }
+          }
+
+          let nextDisputeStatus = existing.disputeStatus ?? null;
+          if (data.resolveDispute === true) {
+            nextDisputeStatus = "resolved";
+          }
+
+          games.set(data.gameId, {
+            ...existing,
+            scoreA: nextScoreA,
+            scoreB: nextScoreB,
+            deals: nextDeals,
+            winnerSide: nextWinner,
+            disputeStatus: nextDisputeStatus,
+            adminEditedAt: new Date().toISOString(),
+          });
+          markAdminPurge();
+        },
+      );
+
+      if (!foundGame) {
+        return NextResponse.json(
+          { error: "Partie introuvable." },
+          { status: 404 },
+        );
+      }
+
+      return NextResponse.json(
+        {
+          ok: true,
+          message: `Score du match mis à jour (${data.scoreA} – ${data.scoreB}) et classements recalculés !`,
+          season,
+        },
+        { status: 200 },
+      );
+    }
+
     if (data.action === "send_player_warning") {
       // Extrait le pseudo s'il y a un format "Prenom (@Pseudo)"
       let extractedTarget = data.targetName.trim();
@@ -438,23 +534,42 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       const cleanTarget = sanitizePlainName(extractedTarget);
       const targetKey = normalizeComparisonKey(cleanTarget);
 
+      const penaltyPts = data.penaltyPoints ?? 0;
+
       let title = "AVERTISSEMENT BUREAU COINCH'EIRB";
       let message =
-        "Tu ne perds pas de points cette fois-ci, mais la prochaine fois c'est -100 points directement au classement !";
+        "Tu ne perds pas de points cette fois-ci, mais la prochaine fois c'est une sanction directe au classement !";
 
       if (data.kind === "false_report_warning") {
-        title = "ATTENTION · SIGNALEMENT FAUX";
-        message =
-          "Fais attention, ton signalement est faux ! ATTENTION : les faux signalements abusifs seront sanctionnés par une perte de points.";
+        title = "ATTENTION · SIGNALEMENT ABUSIF";
+        if (penaltyPts < 0) {
+          message = `Ton signalement a été jugé faux par l'Admin. Sanction appliquée : ${penaltyPts} Elo au classement.`;
+        } else {
+          message =
+            "Fais attention, ton signalement est faux ! Les faux signalements abusifs seront sanctionnés par une perte d'Elo.";
+        }
       } else if (data.kind === "penalty_notice") {
-        title = "SANCTION APPLIQUÉE (-100 PTS)";
-        message =
-          "Le Bureau Coinch'Eirb t'a retiré 100 points au classement suite à une triche ou fausse partie confirmée.";
+        let absPts = 100;
+        if (penaltyPts !== 0) {
+          absPts = Math.abs(penaltyPts);
+        }
+        title = `SANCTION APPLIQUÉE (-${absPts} ELO)`;
+        message = `Le Bureau Coinch'Eirb t'a retiré ${absPts} points Elo au classement suite à une triche ou contestation confirmée.`;
+      } else if (penaltyPts < 0) {
+        title = `SANCTION BUREAU (${penaltyPts} ELO)`;
+        message = `Le Bureau Coinch'Eirb a appliqué un ajustement de ${penaltyPts} Elo sur ton compte.`;
+      }
+
+      if (
+        data.customNote !== undefined &&
+        data.customNote.trim().length > 0
+      ) {
+        message = `${message} Motif : ${sanitizePlainName(data.customNote).slice(0, 200)}`;
       }
 
       const warnId = `warn-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
       const season = await savePersistedSeasonState(
-        ({ games, playerWarnings, markAdminPurge }) => {
+        ({ games, adjustments, directory, playerWarnings, markAdminPurge }) => {
           playerWarnings.set(warnId, {
             id: warnId,
             targetPlayerKey: targetKey,
@@ -464,6 +579,35 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             message,
             createdAt: new Date().toISOString(),
           });
+
+          if (penaltyPts !== 0) {
+            const existingAdj = adjustments.get(targetKey);
+            const nextBonus = (existingAdj?.bonusPoints ?? 0) + penaltyPts;
+            adjustments.set(targetKey, {
+              playerKey: targetKey,
+              displayName: existingAdj?.displayName ?? cleanTarget,
+              bonusPoints: nextBonus,
+              bonusWins: existingAdj?.bonusWins ?? 0,
+              bonusLosses: existingAdj?.bonusLosses ?? 0,
+              note:
+                sanitizePlainName(data.customNote ?? title).slice(0, 120) ||
+                "Sanction Admin",
+              updatedAt: new Date().toISOString(),
+            });
+            if (!directory.has(targetKey)) {
+              directory.set(targetKey, {
+                id: `dir-${Date.now()}`,
+                name: cleanTarget,
+                normalizedKey: targetKey,
+                department: "ENSEIRB",
+                promoYear: "2A",
+                playStyle: "Complet",
+                favoriteAnnouncement: "Coinche",
+                addedByPseudo: "Bureau",
+                createdAt: new Date().toISOString(),
+              });
+            }
+          }
 
           if (
             data.resolveGameId !== undefined &&
@@ -481,10 +625,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         },
       );
 
+      let resultMsg = `Pop-up d'avertissement envoyé à « ${cleanTarget} » !`;
+      if (penaltyPts !== 0) {
+        resultMsg = `Sanction (${penaltyPts} Elo) + pop-up envoyés à « ${cleanTarget} » !`;
+      }
+
       return NextResponse.json(
         {
           ok: true,
-          message: `Pop-up d'avertissement envoyé à « ${cleanTarget} » !`,
+          message: resultMsg,
           season,
         },
         { status: 200 },
