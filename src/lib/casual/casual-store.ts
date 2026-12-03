@@ -705,6 +705,63 @@ export function finishCasualGameInStore(params: {
   return saved;
 }
 
+/**
+ * Permet de modifier l'objectif de score d'une partie pendant le jeu
+ * (ex. passer de 1000 à 1500, 2000, une valeur personnalisée > 1000 ou Libre).
+ * Si la partie venait d'être terminée et que le nouvel objectif dépasse les scores actuels
+ * (ou devient Libre), elle repasse automatiquement en cours pour continuer à jouer.
+ */
+export function updateCasualGameTargetScoreInStore(params: {
+  gameId: string;
+  targetScore: number | null;
+}): CasualGameRecord[] {
+  let cleanTarget: number | null = null;
+  if (params.targetScore !== null) {
+    const rounded = Math.round(params.targetScore);
+    if (!Number.isFinite(rounded) || rounded < 100 || rounded > 5000) {
+      return readCasualGames();
+    }
+    cleanTarget = rounded;
+  }
+
+  const current = readCasualGames();
+  let changedGame: CasualGameRecord | null = null;
+  const updated = current.map((g) => {
+    if (g.id !== params.gameId) {
+      return g;
+    }
+    let nextStatus: "in_progress" | "completed" = g.status;
+    let nextWinnerSide: "team_a" | "team_b" | null = g.winnerSide;
+    let nextCompletedAt: string | null = g.completedAt;
+
+    if (g.status === "completed") {
+      if (
+        cleanTarget === null ||
+        (g.scoreA < cleanTarget && g.scoreB < cleanTarget)
+      ) {
+        nextStatus = "in_progress";
+        nextWinnerSide = null;
+        nextCompletedAt = null;
+      }
+    }
+
+    const nextG: CasualGameRecord = {
+      ...g,
+      targetScore: cleanTarget,
+      status: nextStatus,
+      winnerSide: nextWinnerSide,
+      completedAt: nextCompletedAt,
+    };
+    changedGame = nextG;
+    return nextG;
+  });
+  const saved = writeCasualGames(updated);
+  if (changedGame !== null) {
+    pushCasualGameToServer(changedGame);
+  }
+  return saved;
+}
+
 export async function claimGuestProfileForConnectedAccount(params: {
   guestName: string;
   targetPseudo: string;

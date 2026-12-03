@@ -1,22 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { useClubAccount } from "@/lib/auth/use-club-account";
 import { normalizeComparisonKey } from "@/lib/security/sanitize";
-import { downloadInstagramStoryPng } from "@/lib/classement/story-export";
 import {
   buildClassementDataset,
   type ClassementFullDataset,
   type KnockoutMatchView,
   type TeamBinomeMeta,
 } from "@/components/classement/tournament-data";
-import {
-  exportStandingsPng,
-  exportTournamentCsv,
-  exportTournamentPdf,
-  type ExportResultFeedback,
-} from "@/lib/export/exporters";
 import {
   DUO_PLACEMENT_MIN_GAMES,
   INITIAL_ELO_RATING,
@@ -26,17 +18,13 @@ import {
   computeDuoMatchHistoryMap,
   computeEnseirbTeamLeaderboard,
   computePlayerMatchHistoryMap,
-  registerOrUpdateDirectoryPlayer,
   reportCasualGameDisputeInStore,
-  type EnseirbDepartment,
-  type EnseirbPromoYear,
   type PlayerAnnualStandingLive,
   type PlayerMatchHistoryDeal,
 } from "@/lib/casual/casual-store";
 import { useCasualGamesStore } from "@/lib/casual/use-casual-store";
 import {
   deriveTournamentViews,
-  formatOptionalTeamNickname,
   formatPlayersPrimaryName,
   type DerivedTournamentSummary,
   type UnifiedTournamentState,
@@ -46,7 +34,6 @@ import {
   AlertTriangleIcon,
   CheckIcon,
   ClubSuitIcon,
-  LockIcon,
   SpadeSuitIcon,
   TableCardsIcon,
   TrophyIcon,
@@ -84,10 +71,10 @@ function formatDealTagShort(tag: string | null): string | null {
     return "Générale";
   }
   if (tag === "coinche") {
-    return "Coinche ×2";
+    return "Coinche";
   }
   if (tag === "surcoinche") {
-    return "Surcoinche ×4";
+    return "Surcoinche";
   }
   if (tag === "belote") {
     return "Belote +20";
@@ -253,20 +240,8 @@ export function ClassementView() {
     useState<string>("live");
 
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [onlyVerified, setOnlyVerified] = useState<boolean>(false);
-  const [showAddPartnerDrawer, setShowAddPartnerDrawer] =
-    useState<boolean>(false);
-  const [partnerName, setPartnerName] = useState<string>("");
-  const [partnerDept, setPartnerDept] =
-    useState<EnseirbDepartment>("Informatique");
-  const [partnerPromo, setPartnerPromo] = useState<EnseirbPromoYear>("2A");
-  const [partnerFormTeam, setPartnerFormTeam] = useState<boolean>(true);
-  const [partnerFeedback, setPartnerFeedback] = useState<string | null>(null);
 
   const [selectedPoolNumber, setSelectedPoolNumber] = useState<number>(0);
-  const [isExporting, setIsExporting] = useState<boolean>(false);
-  const [exportFeedback, setExportFeedback] =
-    useState<ExportResultFeedback | null>(null);
   const [expandedPlayerKey, setExpandedPlayerKey] = useState<string | null>(
     null,
   );
@@ -623,25 +598,17 @@ export function ClassementView() {
 
   const filteredIndividuals = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    if (q.length === 0) {
+      return liveAnnualLeaderboard;
+    }
     return liveAnnualLeaderboard.filter((p) => {
-      if (onlyVerified) {
-        const firstToken = p.playerKey.split(" ")[0] ?? "";
-        const isVer =
-          verifiedKeySet.has(p.playerKey) || verifiedKeySet.has(firstToken);
-        if (!isVer) {
-          return false;
-        }
-      }
-      if (q.length === 0) {
-        return true;
-      }
       return (
         p.displayName.toLowerCase().includes(q) ||
         p.department.toLowerCase().includes(q) ||
         p.promoYear.toLowerCase().includes(q)
       );
     });
-  }, [liveAnnualLeaderboard, searchQuery, onlyVerified, verifiedKeySet]);
+  }, [liveAnnualLeaderboard, searchQuery]);
 
   const filteredTeams = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -655,93 +622,6 @@ export function ClassementView() {
         t.promotionLabel.toLowerCase().includes(q),
     );
   }, [liveTeamLeaderboard, searchQuery]);
-
-  function handleQuickAddPartner(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (clubAccount === null) {
-      setPartnerFeedback(
-        "Connecte-toi via le bouton Connexion en haut à droite.",
-      );
-      return;
-    }
-    const clean = partnerName.trim();
-    if (clean.length < 2) {
-      setPartnerFeedback("Entre le prénom de ton partenaire.");
-      return;
-    }
-    registerOrUpdateDirectoryPlayer({
-      name: clean,
-      department: partnerDept,
-      promoYear: partnerPromo,
-      playStyle: "Offensif",
-      favoriteAnnouncement: "Coinche",
-      addedByPseudo: clubAccount.pseudo,
-    });
-    setPartnerName("");
-    setPartnerFeedback(`${clean} ajouté au classement !`);
-  }
-
-  function handleExportCsvIcon() {
-    setIsExporting(true);
-    try {
-      const result = exportTournamentCsv(dataset, "all");
-      setExportFeedback(result);
-    } finally {
-      setIsExporting(false);
-    }
-  }
-
-  function handleExportPdfIcon() {
-    setIsExporting(true);
-    try {
-      const result = exportTournamentPdf(dataset);
-      setExportFeedback(result);
-    } finally {
-      setIsExporting(false);
-    }
-  }
-
-  function handleExportStoryIcon() {
-    setIsExporting(true);
-    setExportFeedback(null);
-    let topName = "Coinch'Eirb ENSEIRB";
-    let topPts = 0;
-    if (liveAnnualLeaderboard[0] !== undefined) {
-      topName = liveAnnualLeaderboard[0].displayName;
-      topPts = liveAnnualLeaderboard[0].annualPoints;
-    }
-    void downloadInstagramStoryPng({
-      tournamentTitle: dataset.tournamentTitle,
-      winnerNames: topName,
-      winnerPhotoUrl:
-        state.tournament.winnerPhotoUrl ??
-        "/assets/vainqueurs/vainqueur-01.jpg",
-      winnerScoreLabel: `${topPts} pts`,
-      finalistNames: liveTeamLeaderboard[0]?.pairLabel ?? "ENSEIRB-MATMECA",
-      totalDeals: dataset.eveningStats.totalDealsPlayed,
-      capotsPassed: dataset.eveningStats.capotsPassed,
-      generalesPassed: dataset.eveningStats.generalesPassed,
-      coinchesPassed: dataset.eveningStats.coinchesPassed,
-      topPoolTeamName: topName,
-      topPoolTeamPoints: topPts,
-    })
-      .then((res) => {
-        setExportFeedback({
-          ok: true,
-          format: "PNG",
-          filename: res.fileName,
-          message: `Story Instagram prête (${res.fileName}).`,
-        });
-      })
-      .finally(() => setIsExporting(false));
-  }
-
-  function handleExportPngIcon() {
-    setIsExporting(true);
-    void exportStandingsPng(dataset)
-      .then((res) => setExportFeedback(res))
-      .finally(() => setIsExporting(false));
-  }
 
   const activeArchivedTournament = useMemo(() => {
     if (selectedTournamentId === "live") {
@@ -790,7 +670,7 @@ export function ClassementView() {
 
   return (
     <div className="classement-shell">
-      {/* EN-TETE EDITORIAL MINIMALISTE */}
+      {/* EN-TETE EPURE */}
       <header
         style={{
           display: "flex",
@@ -827,83 +707,7 @@ export function ClassementView() {
             </h1>
           </div>
 
-          {/* 4 PETITES ICONES D'EXPORT ULTRA DISCRETES (Insta, PNG, PDF, CSV) */}
-          <div
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-            }}
-            aria-label="Partager ou exporter"
-          >
-            <button
-              type="button"
-              className="btn btn-sm btn-secondary"
-              disabled={isExporting}
-              onClick={handleExportStoryIcon}
-              title="Télécharger en Story Instagram (1080×1920)"
-              style={{ minHeight: "32px", padding: "0 9px", fontSize: "11.5px" }}
-            >
-              <span>Insta</span>
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-secondary"
-              disabled={isExporting}
-              onClick={handleExportPngIcon}
-              title="Exporter l'image PNG"
-              style={{ minHeight: "32px", padding: "0 9px", fontSize: "11.5px" }}
-            >
-              <span>PNG</span>
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-secondary"
-              disabled={isExporting}
-              onClick={handleExportPdfIcon}
-              title="Télécharger le rapport PDF"
-              style={{ minHeight: "32px", padding: "0 9px", fontSize: "11.5px" }}
-            >
-              <span>PDF</span>
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-secondary"
-              disabled={isExporting}
-              onClick={handleExportCsvIcon}
-              title="Exporter le tableau CSV"
-              style={{ minHeight: "32px", padding: "0 9px", fontSize: "11.5px" }}
-            >
-              <span>CSV</span>
-            </button>
-          </div>
-        </div>
-
-        {exportFeedback !== null && (
-          <div className="banner banner-pass" role="status">
-            <CheckIcon size={15} />
-            <span>{exportFeedback.message}</span>
-          </div>
-        )}
-
-        {reportStatusMsg !== null && (
-          <div className="banner banner-pass" role="status">
-            <CheckIcon size={15} />
-            <span>{reportStatusMsg}</span>
-          </div>
-        )}
-
-        {/* SWITCH PRINCIPAL : SAISON ANNUELLE vs TOURNOIS */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "10px",
-            flexWrap: "wrap",
-          }}
-        >
-          <div className="segmented" style={{ maxWidth: "420px", flex: "1 1 280px" }}>
+          <div className="segmented" style={{ maxWidth: "340px", flex: "1 1 240px" }}>
             <button
               type="button"
               className="segmented-btn"
@@ -937,107 +741,15 @@ export function ClassementView() {
               {!hasAnyTournamentData && "Tournoi (non lancé)"}
             </button>
           </div>
-
-          {mainCategory === "season" && (
-            <div style={{ display: "inline-flex", gap: "6px" }}>
-              <button
-                type="button"
-                className="btn btn-sm btn-secondary"
-                onClick={() => setShowAddPartnerDrawer((prev) => !prev)}
-              >
-                <span>+ Ajouter un joueur</span>
-              </button>
-              <Link href="/jouer" className="btn btn-sm btn-primary">
-                <span>+ Partie BAR</span>
-              </Link>
-            </div>
-          )}
         </div>
-      </header>
 
-      {/* TIROIR COMPACT D'AJOUT DE JOUEUR / PARTENAIRE */}
-      {showAddPartnerDrawer && (
-        <section className="card" aria-label="Ajouter un joueur ou partenaire">
-          <form
-            onSubmit={handleQuickAddPartner}
-            style={{
-              display: "flex",
-              gap: "8px",
-              flexWrap: "wrap",
-              alignItems: "center",
-            }}
-          >
-            <input
-              type="text"
-              className="field-input"
-              style={{ flex: "1 1 150px", minHeight: "38px" }}
-              placeholder="Prénom ou pseudo du joueur"
-              value={partnerName}
-              onChange={(e) => setPartnerName(e.target.value)}
-              required
-            />
-            <select
-              className="field-input"
-              style={{ width: "135px", minHeight: "38px" }}
-              value={partnerDept}
-              onChange={(e) =>
-                setPartnerDept(e.target.value as EnseirbDepartment)
-              }
-            >
-              <option value="Informatique">Informatique</option>
-              <option value="Électronique">Électronique</option>
-              <option value="Télécoms">Télécoms</option>
-              <option value="Matmeca">Matmeca</option>
-              <option value="RSI">RSI</option>
-              <option value="ENSEIRB">ENSEIRB</option>
-            </select>
-            <select
-              className="field-input"
-              style={{ width: "86px", minHeight: "38px" }}
-              value={partnerPromo}
-              onChange={(e) =>
-                setPartnerPromo(e.target.value as EnseirbPromoYear)
-              }
-            >
-              <option value="1A">1A</option>
-              <option value="2A">2A</option>
-              <option value="3A">3A</option>
-              <option value="Alumni">Alumni</option>
-            </select>
-            <label
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "5px",
-                fontSize: "12.5px",
-                cursor: "pointer",
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={partnerFormTeam}
-                onChange={(e) => setPartnerFormTeam(e.target.checked)}
-              />
-              <span>Former notre duo</span>
-            </label>
-            <button type="submit" className="btn btn-sm btn-primary">
-              Ajouter
-            </button>
-          </form>
-          {partnerFeedback !== null && (
-            <p
-              style={{
-                margin: "6px 0 0",
-                fontSize: "12.5px",
-                color: "var(--accent-terracotta)",
-                fontWeight: 700,
-              }}
-            >
-              {partnerFeedback}
-            </p>
-          )}
-        </section>
-      )}
+        {reportStatusMsg !== null && (
+          <div className="banner banner-pass" role="status">
+            <CheckIcon size={15} />
+            <span>{reportStatusMsg}</span>
+          </div>
+        )}
+      </header>
 
       {/* ====================================================================
           CATEGORIE 1 : SAISON (INDIVIDUEL PAR DEFAUT, PUIS EQUIPES)
@@ -1045,7 +757,7 @@ export function ClassementView() {
       {mainCategory === "season" && (
         <section
           aria-label="Classement annuel de la saison"
-          style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+          style={{ display: "flex", flexDirection: "column", gap: "14px" }}
         >
           {/* BARRE DE SOUS-ONGLETS + RECHERCHE */}
           <div
@@ -1057,7 +769,7 @@ export function ClassementView() {
               flexWrap: "wrap",
             }}
           >
-            <div style={{ display: "inline-flex", gap: "6px" }}>
+            <div style={{ display: "inline-flex", gap: "6px", flexWrap: "wrap" }}>
               <button
                 type="button"
                 className="pool-pill-btn"
@@ -1075,7 +787,7 @@ export function ClassementView() {
                 onClick={() => setSeasonTab("teams")}
               >
                 <TrophyIcon size={14} />
-                <span>Meilleurs Duos ({filteredTeams.length})</span>
+                <span>Duos ({filteredTeams.length})</span>
               </button>
 
               <button
@@ -1085,87 +797,59 @@ export function ClassementView() {
                 onClick={() => setSeasonTab("games")}
               >
                 <TableCardsIcon size={14} />
-                <span>Parties jouées ({casualGames.length})</span>
+                <span>Parties ({casualGames.length})</span>
               </button>
             </div>
 
-            <div
+            <input
+              type="search"
+              className="field-input"
               style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-                flex: "1 1 240px",
-                justifyContent: "flex-end",
+                maxWidth: "240px",
+                flex: "1 1 180px",
+                minHeight: "36px",
+                fontSize: "13px",
               }}
-            >
-              <input
-                type="search"
-                className="field-input"
-                style={{
-                  maxWidth: "240px",
-                  minHeight: "36px",
-                  fontSize: "13px",
-                }}
-                placeholder="Rechercher un nom ou filière..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-
-              {seasonTab === "individual" && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-secondary"
-                  style={{ minHeight: "36px" }}
-                  onClick={() => setOnlyVerified((prev) => !prev)}
-                >
-                  <LockIcon size={12} />
-                  <span>
-                    {onlyVerified && "Vérifiés"}
-                    {!onlyVerified && "Tous"}
-                  </span>
-                </button>
-              )}
-            </div>
+              placeholder="Rechercher un prénom..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
           </div>
 
-          {/* PODIUM VISUEL TOP 3 COINCH'EIRB + BAREME ANTI-TRICHE */}
-          {(() => {
+          {/* PODIUM MIS EN AVANT AVEC COULEURS CHANGEANTES POUR LE #1 */}
+          {(seasonTab === "individual" || seasonTab === "teams") && (() => {
             interface PodiumSlotView {
               place: 1 | 2 | 3;
+              keyId: string | null;
               name: string;
-              subLabel: string;
               points: number;
-              recordLabel: string;
+              netBalance: number;
               isEmpty: boolean;
             }
 
-            let minLabel = `min. ${PLACEMENT_MIN_GAMES} parties`;
-            if (seasonTab === "teams") {
-              minLabel = `min. ${DUO_PLACEMENT_MIN_GAMES} matchs en duo`;
-            }
             const slots: [PodiumSlotView, PodiumSlotView, PodiumSlotView] = [
               {
                 place: 2,
-                name: "Place à prendre",
-                subLabel: `2e du classement (${minLabel})`,
+                keyId: null,
+                name: "À prendre",
                 points: INITIAL_ELO_RATING,
-                recordLabel: "0V – 0D",
+                netBalance: 0,
                 isEmpty: true,
               },
               {
                 place: 1,
-                name: "Place à prendre",
-                subLabel: `Champion Coinch'Eirb (${minLabel})`,
+                keyId: null,
+                name: "À prendre",
                 points: INITIAL_ELO_RATING,
-                recordLabel: "0V – 0D",
+                netBalance: 0,
                 isEmpty: true,
               },
               {
                 place: 3,
-                name: "Place à prendre",
-                subLabel: `3e du classement (${minLabel})`,
+                keyId: null,
+                name: "À prendre",
                 points: INITIAL_ELO_RATING,
-                recordLabel: "0V – 0D",
+                netBalance: 0,
                 isEmpty: true,
               },
             ];
@@ -1180,30 +864,30 @@ export function ClassementView() {
               if (p1 !== undefined) {
                 slots[1] = {
                   place: 1,
+                  keyId: p1.playerKey,
                   name: p1.displayName,
-                  subLabel: `${p1.promoYear} · ${p1.department}`,
                   points: p1.annualPoints,
-                  recordLabel: `${p1.gamesWon}V – ${p1.gamesLost}D (${p1.winRatePercent}%)`,
+                  netBalance: p1.netBalance,
                   isEmpty: false,
                 };
               }
               if (p2 !== undefined) {
                 slots[0] = {
                   place: 2,
+                  keyId: p2.playerKey,
                   name: p2.displayName,
-                  subLabel: `${p2.promoYear} · ${p2.department}`,
                   points: p2.annualPoints,
-                  recordLabel: `${p2.gamesWon}V – ${p2.gamesLost}D (${p2.winRatePercent}%)`,
+                  netBalance: p2.netBalance,
                   isEmpty: false,
                 };
               }
               if (p3 !== undefined) {
                 slots[2] = {
                   place: 3,
+                  keyId: p3.playerKey,
                   name: p3.displayName,
-                  subLabel: `${p3.promoYear} · ${p3.department}`,
                   points: p3.annualPoints,
-                  recordLabel: `${p3.gamesWon}V – ${p3.gamesLost}D (${p3.winRatePercent}%)`,
+                  netBalance: p3.netBalance,
                   isEmpty: false,
                 };
               }
@@ -1215,68 +899,49 @@ export function ClassementView() {
               if (t1 !== undefined) {
                 slots[1] = {
                   place: 1,
+                  keyId: t1.teamKey,
                   name: t1.pairLabel,
-                  subLabel: t1.promotionLabel,
                   points: t1.teamPoints,
-                  recordLabel: `${t1.matchesWon}V – ${t1.matchesLost}D (${t1.winRatePercent}%)`,
+                  netBalance: t1.netBalance,
                   isEmpty: false,
                 };
               }
               if (t2 !== undefined) {
                 slots[0] = {
                   place: 2,
+                  keyId: t2.teamKey,
                   name: t2.pairLabel,
-                  subLabel: t2.promotionLabel,
                   points: t2.teamPoints,
-                  recordLabel: `${t2.matchesWon}V – ${t2.matchesLost}D (${t2.winRatePercent}%)`,
+                  netBalance: t2.netBalance,
                   isEmpty: false,
                 };
               }
               if (t3 !== undefined) {
                 slots[2] = {
                   place: 3,
+                  keyId: t3.teamKey,
                   name: t3.pairLabel,
-                  subLabel: t3.promotionLabel,
                   points: t3.teamPoints,
-                  recordLabel: `${t3.matchesWon}V – ${t3.matchesLost}D (${t3.winRatePercent}%)`,
+                  netBalance: t3.netBalance,
                   isEmpty: false,
                 };
               }
             }
 
             return (
-              <div
-                className="card-ruled"
-                style={{
-                  padding: "16px 14px 14px",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "12px",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "8px",
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <span className="eyebrow">
-                    <TrophyIcon size={13} />
-                    <span>Podium Coinch&apos;Eirb · Saison 2026-2027</span>
+              <div className="cl-podium-stage">
+                <div className="cl-podium-stage-head">
+                  <span className="cl-podium-stage-eyebrow">
+                    <TrophyIcon size={14} />
+                    <span>Podium Coinch&apos;Eirb</span>
                   </span>
                   <button
                     type="button"
-                    className="btn btn-sm btn-secondary"
-                    style={{ minHeight: "30px", padding: "3px 10px", fontSize: "11.5px" }}
+                    className="cl-podium-rules-btn"
                     onClick={() => setShowScoringRulesModal((prev) => !prev)}
                   >
-                    <span>
-                      {showScoringRulesModal && "Masquer le barème"}
-                      {!showScoringRulesModal && "Comment sont comptés les points ?"}
-                    </span>
+                    {showScoringRulesModal && "Masquer barème"}
+                    {!showScoringRulesModal && "Barème ?"}
                   </button>
                 </div>
 
@@ -1288,9 +953,10 @@ export function ClassementView() {
                       gap: "10px",
                       padding: "12px",
                       borderRadius: "10px",
-                      backgroundColor: "var(--bg-elevated)",
-                      border: "1px solid var(--border-strong)",
-                      fontSize: "12.5px",
+                      backgroundColor: "rgba(255, 253, 248, 0.06)",
+                      border: "1px solid rgba(255, 253, 248, 0.14)",
+                      fontSize: "12px",
+                      color: "#e8dfd2",
                     }}
                   >
                     <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
@@ -1299,30 +965,30 @@ export function ClassementView() {
                         style={{
                           fontSize: "16px",
                           textTransform: "uppercase",
-                          color: "#A64622",
+                          color: "#E8A628",
                         }}
                       >
                         1. Système Elo 2v2 Coinche (Départ 1000) &amp; Placement
                       </strong>
                       <div>
-                        • <strong>Départ à 1000 Elo (courbe adoucie coinche)</strong> : on compare la{" "}
-                        <strong>moyenne Elo de ton duo</strong> à celle de tes adversaires, avec une courbe adaptée à la forte variance des cartes (chances bornées entre{" "}
-                        <strong className="tabular-nums">25 % et 75 %</strong>) et des défaites allégées (
-                        <strong className="tabular-nums">−25 %</strong>) pour jouer contre tout le monde sans pression.
+                        • <strong>Départ à 1000 Elo</strong> : on compare la{" "}
+                        <strong>moyenne Elo de ton duo</strong> à celle de tes adversaires (chances bornées entre{" "}
+                        <strong className="tabular-nums">25 % et 75 %</strong>) avec défaites allégées (
+                        <strong className="tabular-nums">−25 %</strong>).
                       </div>
                       <div>
-                        • <strong>Mode placement (3 parties)</strong> : il faut au moins{" "}
-                        <strong className="tabular-nums">3 parties classées</strong> (≥ 500 pts ou tournoi) pour entrer sur le Podium et obtenir un rang officiel.
+                        • <strong>Placement ({PLACEMENT_MIN_GAMES} parties)</strong> : il faut au moins{" "}
+                        <strong className="tabular-nums">{PLACEMENT_MIN_GAMES} parties classées</strong> (≥ 500 pts ou tournoi) pour entrer sur le Podium.
                       </div>
                       <div>
-                        • <strong>Tournois officiels (×2)</strong> : chaque match de tournoi a un coefficient{" "}
-                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>
+                        • <strong>Tournois officiels (×2)</strong> :{" "}
+                        <strong className="tabular-nums" style={{ color: "#7fd19b" }}>
                           K = 64
                         </strong>{" "}
-                        et la Grande Finale{" "}
+                        (Finale{" "}
                         <strong className="tabular-nums" style={{ color: "#E8A628" }}>
                           K = 80
-                        </strong>.
+                        </strong>).
                       </div>
                     </div>
 
@@ -1332,256 +998,79 @@ export function ClassementView() {
                         style={{
                           fontSize: "16px",
                           textTransform: "uppercase",
-                          color: "#A64622",
+                          color: "#E8A628",
                         }}
                       >
-                        2. Paliers BAR, Écart &amp; Anti-Triche
+                        2. Paliers BAR &amp; Écart
                       </strong>
                       <div>
-                        • <strong>&lt; 500 pts (partie express / coupée)</strong> :{" "}
-                        <strong>goal-average (+/-) seul</strong> (0 Elo, ne compte pas dans le placement).
+                        • <strong>&lt; 500 pts</strong> : goal-average seul (0 Elo).
                       </div>
                       <div>
-                        • <strong>500 à 999 pts (partie courte)</strong> : demi-Elo (
-                        <strong className="tabular-nums">K = 16</strong>, env. +6 à +12 en victoire / −6 en défaite à niveau égal).
+                        • <strong>500 à 999 pts</strong> : demi-Elo (<strong className="tabular-nums">K = 16</strong>).
                       </div>
                       <div>
-                        • <strong>≥ 1000 pts (partie complète)</strong> : plein Elo (
-                        <strong className="tabular-nums">K = 32</strong>, env. +12 à +24 en victoire / −12 en défaite à niveau égal).
+                        • <strong>≥ 1000 pts</strong> : plein Elo (<strong className="tabular-nums">K = 32</strong>).
                       </div>
                       <div>
-                        • <strong>Écart de score (vainqueur uniquement) &amp; Anti-Alliance</strong> : l&apos;écart final bonifie{" "}
-                        <strong>uniquement le gain du vainqueur</strong> — serrée (&lt; 100 pts){" "}
-                        <strong>×0.75</strong>, nette (100–299) <strong>×1</strong>, large (300–599){" "}
-                        <strong>×1.25</strong>, écrasement (600+) <strong>×1.5 max</strong>. Le perdant n&apos;est{" "}
-                        <strong>jamais pénalisé par l&apos;écart</strong> (il peut coincher, monter et tout tenter à la fin sans risquer plus d&apos;Elo). Au-delà de 2 parties le même jour entre les 4 mêmes joueurs, la 3e est divisée par 2 et la 4e+ rapporte{" "}
-                        <strong>0 Elo</strong> en victoire.
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        gridColumn: "1 / -1",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "6px",
-                        paddingTop: "8px",
-                        borderTop: "1px dashed var(--border-strong)",
-                      }}
-                    >
-                      <strong
-                        className="font-display"
-                        style={{
-                          fontSize: "16px",
-                          textTransform: "uppercase",
-                          color: "#A64622",
-                        }}
-                      >
-                        3. Exemples concrets (partie en 1000, K = 32)
-                      </strong>
-                      <div>
-                        • <strong>Même niveau</strong> : Léo (1000) &amp; Emma (1000) contre Tom (1000) &amp; Lisa (1000) → 50 % chacun.
-                        Gagnants{" "}
-                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>+16</strong> (nette), perdants{" "}
-                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−12</strong> (fixe).
-                      </div>
-                      <div>
-                        • <strong>Contre plus fort (+200 Elo)</strong> : ton duo a 900 de moyenne, l&apos;autre 1100 → 39 % vs 61 %.
-                        Si tu gagnes (nette) :{" "}
-                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>+20</strong> (jusqu&apos;à +29 en large victoire, eux{" "}
-                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−15</strong>). Si tu perds : seulement{" "}
-                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−9</strong>.
-                      </div>
-                      <div>
-                        • <strong>Contre plus faible (−200 Elo)</strong> : ton duo a 1100, l&apos;autre 900 → favori à 61 %.
-                        Si tu gagnes (nette) :{" "}
-                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>+12</strong> (jusqu&apos;à +19). Si tu perds sur des mauvaises cartes :{" "}
-                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−15</strong> seulement (jamais −25 ou −30, même avec 500 Elo d&apos;écart : perte plafonnée à −18).
-                      </div>
-                      <div>
-                        • <strong>L&apos;écart ne pénalise jamais le perdant</strong> (2 duos à 1000) : gagner{" "}
-                        <strong className="tabular-nums">1000 – 998</strong> →{" "}
-                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>+12</strong> /{" "}
-                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−12</strong> ·{" "}
-                        <strong className="tabular-nums">1000 – 800</strong> →{" "}
-                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>+16</strong> /{" "}
-                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−12</strong> ·{" "}
-                        <strong className="tabular-nums">1000 – 700</strong> →{" "}
-                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>+20</strong> /{" "}
-                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−12</strong> ·{" "}
-                        <strong className="tabular-nums">1000 – 300</strong> →{" "}
-                        <strong className="tabular-nums" style={{ color: "#2D7D4E" }}>+24</strong> /{" "}
-                        <strong className="tabular-nums" style={{ color: "#C8342B" }}>−12</strong>.
-                      </div>
-                      <div>
-                        • <strong>Elo du duo</strong> = moyenne des 2 joueurs (ex. 1200 + 1000 = 1100). Partie en 500 : chiffres divisés par 2
-                        (et l&apos;écart est ramené à l&apos;échelle : 150 pts d&apos;écart en 500 = 300 en 1000).
-                      </div>
-                      <div style={{ color: "var(--ink-muted)" }}>
-                        Pendant une partie dans « Ma table », l&apos;encart{" "}
-                        <strong>Enjeu Elo</strong> affiche l&apos;Elo de chaque duo, les chances de victoire, la fourchette de gain, la perte fixe et la projection sur l&apos;écart actuel.
+                        • <strong>Écart (vainqueur seul)</strong> : ×0.75 à ×1.5 max. Le perdant n&apos;est jamais pénalisé par l&apos;écart.
                       </div>
                     </div>
                   </div>
                 )}
 
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1.15fr 1fr",
-                    gap: "10px",
-                    alignItems: "end",
-                    paddingTop: "6px",
-                  }}
-                >
+                <div className="cl-podium-grid">
                   {slots.map((slot) => {
-                    let pedestalHeight = "96px";
-                    let borderColor = "var(--border-strong)";
-                    let badgeBg = "var(--bg-elevated)";
-                    let badgeColor = "var(--ink-primary)";
-                    let cardBg = "var(--bg-card)";
-
-                    if (slot.place === 1) {
-                      pedestalHeight = "128px";
-                      borderColor = "#E8A628";
-                      badgeBg = "#E8A628";
-                      badgeColor = "#161210";
-                      cardBg = "rgba(232, 166, 40, 0.1)";
-                    } else if (slot.place === 2) {
-                      pedestalHeight = "106px";
-                      borderColor = "var(--ink-secondary)";
-                      badgeBg = "var(--ink-primary)";
-                      badgeColor = "var(--bg-card)";
-                    } else if (slot.place === 3) {
-                      pedestalHeight = "92px";
-                      borderColor = "#A64622";
-                      badgeBg = "#A64622";
-                      badgeColor = "#FFFDF8";
-                    }
-
-                    let nameOpacity = 1;
-                    if (slot.isEmpty) {
-                      nameOpacity = 0.55;
+                    let gaColor = "#cbbeb0";
+                    if (slot.netBalance > 0) {
+                      gaColor = "#7ee2a8";
+                    } else if (slot.netBalance < 0) {
+                      gaColor = "#ff9a92";
                     }
 
                     return (
-                      <div
+                      <button
                         key={slot.place}
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          textAlign: "center",
-                          gap: "6px",
+                        type="button"
+                        disabled={slot.isEmpty || slot.keyId === null}
+                        className="cl-podium-col"
+                        data-place={String(slot.place)}
+                        data-empty={String(slot.isEmpty)}
+                        onClick={() => {
+                          if (slot.keyId === null) {
+                            return;
+                          }
+                          if (seasonTab === "individual") {
+                            setExpandedPlayerKey(slot.keyId);
+                          } else {
+                            setExpandedTeamKey(slot.keyId);
+                          }
                         }}
                       >
-                        <div
-                          style={{
-                            display: "flex",
-                            flexDirection: "column",
-                            alignItems: "center",
-                            gap: "2px",
-                            opacity: nameOpacity,
-                            minWidth: 0,
-                            width: "100%",
-                          }}
-                        >
-                          <span
-                            className="font-display"
-                            style={{
-                              fontSize: "clamp(15px, 2.8vw, 19px)",
-                              fontWeight: 800,
-                              color: "var(--ink-primary)",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              maxWidth: "100%",
-                            }}
-                          >
-                            {slot.name}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: "10.5px",
-                              color: "var(--ink-muted)",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              maxWidth: "100%",
-                            }}
-                          >
-                            {slot.subLabel}
-                          </span>
-                        </div>
+                        <span className="cl-podium-name">{slot.name}</span>
 
-                        <div
-                          style={{
-                            width: "100%",
-                            minHeight: pedestalHeight,
-                            padding: "10px 8px",
-                            borderRadius: "10px 10px 6px 6px",
-                            border: `2px solid ${borderColor}`,
-                            backgroundColor: cardBg,
-                            display: "flex",
-                            flexDirection: "column",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "4px",
-                          }}
-                        >
-                          <span
-                            className="font-display tabular-nums"
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              gap: "4px",
-                              padding: "2px 10px",
-                              borderRadius: "999px",
-                              backgroundColor: badgeBg,
-                              color: badgeColor,
-                              fontSize: "13px",
-                              fontWeight: 800,
-                            }}
-                          >
-                            {slot.place === 1 && <TrophyIcon size={12} />}
+                        <div className="cl-podium-pedestal">
+                          <span className="cl-podium-rank-pill">
+                            {slot.place === 1 && <TrophyIcon size={13} />}
                             <span>#{slot.place}</span>
                           </span>
 
-                          <div
-                            className="font-display tabular-nums"
-                            style={{
-                              fontSize: "clamp(20px, 3.6vw, 26px)",
-                              fontWeight: 800,
-                              lineHeight: 1,
-                              color: "var(--ink-primary)",
-                            }}
-                          >
-                            {slot.points}
-                            <span
-                              style={{
-                                fontSize: "11px",
-                                fontWeight: 700,
-                                marginLeft: "2px",
-                                color: "var(--ink-muted)",
-                              }}
-                            >
-                              ELO
+                          <div className="cl-podium-score-block">
+                            <span className="cl-podium-pts tabular-nums">
+                              {slot.points}
                             </span>
+                            <span className="cl-podium-pts-unit">pts</span>
                           </div>
 
                           <span
-                            className="tabular-nums"
-                            style={{
-                              fontSize: "10.5px",
-                              fontWeight: 700,
-                              color: "var(--ink-secondary)",
-                            }}
+                            className="cl-podium-ga tabular-nums"
+                            style={{ color: gaColor }}
                           >
-                            {slot.recordLabel}
+                            {!slot.isEmpty && formatSignedDiff(slot.netBalance)}
+                            {slot.isEmpty && "—"}
                           </span>
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -1650,15 +1139,30 @@ export function ClassementView() {
                   null;
                 const adminBonusPts = playerAdj?.bonusPoints ?? 0;
 
+                let gaColor = "var(--ink-muted)";
+                if (player.netBalance > 0) {
+                  gaColor = "#2D7D4E";
+                } else if (player.netBalance < 0) {
+                  gaColor = "#C8342B";
+                }
+
+                let chevronTransform = "rotate(0deg)";
+                if (isExpanded) {
+                  chevronTransform = "rotate(180deg)";
+                }
+
                 return (
                   <div
                     key={player.playerKey}
+                    className="cl-player-row"
+                    data-rank={String(player.rank)}
                     style={{
                       borderBottom: rowBorder,
                     }}
                   >
                     <button
                       type="button"
+                      aria-expanded={isExpanded}
                       onClick={() => {
                         if (isExpanded) {
                           setExpandedPlayerKey(null);
@@ -1676,7 +1180,7 @@ export function ClassementView() {
                         alignItems: "center",
                         justifyContent: "space-between",
                         gap: "12px",
-                        padding: "13px 16px",
+                        padding: "12px 14px",
                       }}
                     >
                       <div
@@ -1690,7 +1194,7 @@ export function ClassementView() {
                         <span
                           className="font-display tabular-nums"
                           style={{
-                            width: "28px",
+                            width: "26px",
                             fontSize: "22px",
                             fontWeight: 800,
                             color: rankColor,
@@ -1702,24 +1206,124 @@ export function ClassementView() {
                           {!player.isPlaced && "—"}
                         </span>
 
-                        <div style={{ minWidth: 0 }}>
-                          <div
+                        <strong
+                          style={{
+                            fontSize: "16.5px",
+                            fontWeight: 700,
+                            color: "var(--ink-primary)",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {player.displayName}
+                        </strong>
+                      </div>
+
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "10px",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "flex-end",
+                            lineHeight: 1.05,
+                          }}
+                        >
+                          <span
+                            className="font-display tabular-nums"
                             style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "6px",
-                              flexWrap: "wrap",
+                              fontSize: "23px",
+                              fontWeight: 800,
+                              color: "var(--ink-primary)",
                             }}
                           >
-                            <strong
+                            {player.annualPoints}
+                            <span
                               style={{
-                                fontSize: "16px",
+                                fontSize: "11px",
                                 fontWeight: 700,
-                                color: "var(--ink-primary)",
+                                marginLeft: "3px",
+                                color: "var(--ink-muted)",
                               }}
                             >
-                              {player.displayName}
+                              pts
+                            </span>
+                          </span>
+                          <span
+                            className="tabular-nums"
+                            style={{
+                              fontSize: "11.5px",
+                              fontWeight: 700,
+                              color: gaColor,
+                              marginTop: "2px",
+                            }}
+                          >
+                            GA {formatSignedDiff(player.netBalance)}
+                          </span>
+                        </div>
+
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                          style={{
+                            color: "var(--ink-muted)",
+                            transform: chevronTransform,
+                            transition: "transform 160ms ease",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </div>
+                    </button>
+
+                    {/* FICHE DE SUIVI DETAILLEE AU CLIC (PIRE ENNEMI, MEILLEUR ALLIE, PROIE, ELO, HISTORIQUE) */}
+                    {isExpanded && (
+                      <div
+                        style={{
+                          padding: "0 14px 14px 14px",
+                          display: "grid",
+                          gridTemplateColumns:
+                            "repeat(auto-fit, minmax(220px, 1fr))",
+                          gap: "10px",
+                        }}
+                      >
+                        <div
+                          style={{
+                            gridColumn: "1 / -1",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "8px",
+                            flexWrap: "wrap",
+                            padding: "8px 10px",
+                            borderRadius: "8px",
+                            backgroundColor: "var(--bg-surface-alt)",
+                            fontSize: "12px",
+                            color: "var(--ink-secondary)",
+                          }}
+                        >
+                          <span>
+                            {player.promoYear} · {player.department} ·{" "}
+                            <strong style={{ color: "var(--ink-primary)" }}>
+                              {player.gamesWon}V–{player.gamesLost}D ({player.winRatePercent}%)
                             </strong>
+                          </span>
+                          <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                             {!player.isPlaced && (
                               <span
                                 className="badge badge-neutral"
@@ -1733,7 +1337,7 @@ export function ClassementView() {
                                 className="badge badge-pass"
                                 style={{ fontSize: "10px", padding: "1px 6px" }}
                               >
-                                Vérifié
+                                Compte vérifié
                               </span>
                             )}
                             {adminBonusPts < 0 && (
@@ -1745,139 +1349,7 @@ export function ClassementView() {
                               </span>
                             )}
                           </div>
-                          <div
-                            style={{
-                              fontSize: "12px",
-                              color: "var(--ink-muted)",
-                              marginTop: "1px",
-                            }}
-                          >
-                            {player.promoYear} · {player.department} ·{" "}
-                            {player.gamesWon}V–{player.gamesLost}D (
-                            {player.winRatePercent}%)
-                          </div>
-
-                          {/* PILLS DE SUIVI RAPIDE : PROIE / PIRE ENNEMI / ALLIE */}
-                          <div
-                            style={{
-                              display: "flex",
-                              gap: "6px",
-                              flexWrap: "wrap",
-                              marginTop: "5px",
-                            }}
-                          >
-                            {player.favoriteVictim !== null && (
-                              <span
-                                style={{
-                                  fontSize: "10.5px",
-                                  fontWeight: 700,
-                                  padding: "2px 7px",
-                                  borderRadius: "999px",
-                                  backgroundColor: "rgba(45, 125, 78, 0.12)",
-                                  color: "#2D7D4E",
-                                }}
-                              >
-                                Fort contre : {player.favoriteVictim.name} (
-                                {player.favoriteVictim.wins}V)
-                              </span>
-                            )}
-                            {player.nemesis !== null && (
-                              <span
-                                style={{
-                                  fontSize: "10.5px",
-                                  fontWeight: 700,
-                                  padding: "2px 7px",
-                                  borderRadius: "999px",
-                                  backgroundColor: "rgba(200, 52, 43, 0.12)",
-                                  color: "#C8342B",
-                                }}
-                              >
-                                Pire ennemi : {player.nemesis.name} (
-                                {player.nemesis.losses}D)
-                              </span>
-                            )}
-                            {player.bestPartner !== null && (
-                              <span
-                                style={{
-                                  fontSize: "10.5px",
-                                  fontWeight: 700,
-                                  padding: "2px 7px",
-                                  borderRadius: "999px",
-                                  backgroundColor: "rgba(232, 166, 40, 0.16)",
-                                  color: "#A64622",
-                                }}
-                              >
-                                Allié : {player.bestPartner.name} (
-                                {player.bestPartner.wins}V)
-                              </span>
-                            )}
-                            <span
-                              style={{
-                                fontSize: "10.5px",
-                                fontWeight: 600,
-                                color: "var(--ink-muted)",
-                              }}
-                            >
-                              {isExpanded && "▲ Masquer suivi"}
-                              {!isExpanded && "▼ Suivi & détail des points"}
-                            </span>
-                          </div>
                         </div>
-                      </div>
-
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "baseline",
-                          gap: "10px",
-                          flexShrink: 0,
-                          textAlign: "right",
-                        }}
-                      >
-                        <span
-                          className="tabular-nums"
-                          style={{
-                            fontSize: "12px",
-                            fontWeight: 600,
-                            color: "var(--ink-muted)",
-                          }}
-                        >
-                          {formatSignedDiff(player.netBalance)}
-                        </span>
-                        <span
-                          className="font-display tabular-nums"
-                          style={{
-                            fontSize: "24px",
-                            fontWeight: 800,
-                            color: "var(--ink-primary)",
-                            minWidth: "74px",
-                          }}
-                        >
-                          {player.annualPoints}{" "}
-                          <span
-                            style={{
-                              fontSize: "12px",
-                              fontWeight: 600,
-                              color: "var(--ink-muted)",
-                            }}
-                          >
-                            Elo
-                          </span>
-                        </span>
-                      </div>
-                    </button>
-
-                    {/* FICHE DE SUIVI DETAILLEE DU JOUEUR (RIVALITES + CALCUL EXACT DES POINTS) */}
-                    {isExpanded && (
-                      <div
-                        style={{
-                          padding: "0 16px 14px 48px",
-                          display: "grid",
-                          gridTemplateColumns:
-                            "repeat(auto-fit, minmax(220px, 1fr))",
-                          gap: "10px",
-                        }}
-                      >
                         <div
                           style={{
                             padding: "10px 12px",
@@ -2680,27 +2152,6 @@ export function ClassementView() {
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
               <div
                 className="card"
-                style={{
-                  padding: "11px 14px",
-                  fontSize: "12.5px",
-                  color: "var(--ink-secondary)",
-                  backgroundColor: "var(--bg-elevated)",
-                  border: "1px solid var(--border-strong)",
-                  lineHeight: 1.45,
-                }}
-              >
-                <strong style={{ color: "var(--ink-primary)" }}>
-                  Classement Elo Duo indépendant (départ 1000) :
-                </strong>{" "}
-                calculé exclusivement sur les matchs joués par ce binôme ensemble
-                (victoires, défaites et écart de points entre duos), totalement à
-                part de l&apos;Elo individuel de chacun. Classé dès{" "}
-                <strong>{DUO_PLACEMENT_MIN_GAMES} matchs</strong> en duo. Clique
-                sur un duo pour voir ses matchs et son évolution Elo Duo.
-              </div>
-
-              <div
-                className="card"
                 style={{ padding: "0", overflow: "hidden" }}
               >
                 {filteredTeams.length === 0 && (
@@ -2733,18 +2184,32 @@ export function ClassementView() {
                     rowBorder = "none";
                   }
 
+                  let teamGaColor = "var(--ink-muted)";
+                  if (team.netBalance > 0) {
+                    teamGaColor = "#2D7D4E";
+                  } else if (team.netBalance < 0) {
+                    teamGaColor = "#C8342B";
+                  }
+
                   const isTeamExpanded = expandedTeamKey === team.teamKey;
+                  let teamChevronTransform = "rotate(0deg)";
+                  if (isTeamExpanded) {
+                    teamChevronTransform = "rotate(180deg)";
+                  }
                   const duoMatches = duoMatchHistoryMap.get(team.teamKey) ?? [];
 
                   return (
                     <div
                       key={team.teamKey}
+                      className="cl-player-row"
+                      data-rank={String(team.rank)}
                       style={{
                         borderBottom: rowBorder,
                       }}
                     >
                       <button
                         type="button"
+                        aria-expanded={isTeamExpanded}
                         onClick={() => {
                           if (isTeamExpanded) {
                             setExpandedTeamKey(null);
@@ -2762,7 +2227,7 @@ export function ClassementView() {
                           alignItems: "center",
                           justifyContent: "space-between",
                           gap: "12px",
-                          padding: "13px 16px",
+                          padding: "12px 14px",
                         }}
                       >
                         <div
@@ -2776,7 +2241,7 @@ export function ClassementView() {
                           <span
                             className="font-display tabular-nums"
                             style={{
-                              width: "28px",
+                              width: "26px",
                               fontSize: "22px",
                               fontWeight: 800,
                               color: rankColor,
@@ -2788,103 +2253,95 @@ export function ClassementView() {
                             {!team.isPlaced && "—"}
                           </span>
 
-                          <div style={{ minWidth: 0 }}>
-                            <div
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "6px",
-                                flexWrap: "wrap",
-                              }}
-                            >
-                              <strong
-                                style={{
-                                  fontSize: "16px",
-                                  fontWeight: 700,
-                                  color: "var(--ink-primary)",
-                                }}
-                              >
-                                {team.pairLabel}
-                              </strong>
-                              {!team.isPlaced && (
-                                <span
-                                  className="badge badge-neutral"
-                                  style={{ fontSize: "10px", padding: "1px 6px" }}
-                                >
-                                  Placement {team.matchesPlayed}/{DUO_PLACEMENT_MIN_GAMES}
-                                </span>
-                              )}
-                              {team.teamNickname !== null && (
-                                <span
-                                  style={{
-                                    fontSize: "12px",
-                                    color: "var(--accent-terracotta)",
-                                    fontWeight: 600,
-                                  }}
-                                >
-                                  « {team.teamNickname} »
-                                </span>
-                              )}
-                            </div>
-                            <div
-                              style={{
-                                fontSize: "12px",
-                                color: "var(--ink-muted)",
-                                marginTop: "2px",
-                              }}
-                            >
-                              <strong style={{ color: "var(--ink-primary)" }}>
-                                {team.matchesWon}V–{team.matchesLost}D
-                              </strong>{" "}
-                              ({team.winRatePercent}%) · Diff{" "}
-                              <strong className="tabular-nums">
-                                {formatSignedDiff(team.netBalance)} pts
-                              </strong>{" "}
-                              ·{" "}
-                              <span>
-                                {isTeamExpanded && "▲ Masquer matchs"}
-                                {!isTeamExpanded && "▼ Matchs & Elo Duo"}
-                              </span>
-                            </div>
-                          </div>
+                          <strong
+                            style={{
+                              fontSize: "16px",
+                              fontWeight: 700,
+                              color: "var(--ink-primary)",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {team.pairLabel}
+                          </strong>
                         </div>
 
                         <div
                           style={{
                             display: "flex",
-                            alignItems: "baseline",
+                            alignItems: "center",
                             gap: "10px",
                             flexShrink: 0,
-                            textAlign: "right",
                           }}
                         >
-                          <span
-                            className="font-display tabular-nums"
+                          <div
                             style={{
-                              fontSize: "24px",
-                              fontWeight: 800,
-                              color: "var(--ink-primary)",
-                              minWidth: "82px",
+                              display: "flex",
+                              flexDirection: "column",
+                              alignItems: "flex-end",
+                              lineHeight: 1.05,
                             }}
                           >
-                            {team.teamPoints}{" "}
                             <span
+                              className="font-display tabular-nums"
                               style={{
-                                fontSize: "11px",
-                                fontWeight: 700,
-                                color: "var(--ink-muted)",
+                                fontSize: "23px",
+                                fontWeight: 800,
+                                color: "var(--ink-primary)",
                               }}
                             >
-                              Elo Duo
+                              {team.teamPoints}
+                              <span
+                                style={{
+                                  fontSize: "11px",
+                                  fontWeight: 700,
+                                  marginLeft: "3px",
+                                  color: "var(--ink-muted)",
+                                }}
+                              >
+                                pts
+                              </span>
                             </span>
-                          </span>
+                            <span
+                              className="tabular-nums"
+                              style={{
+                                fontSize: "11.5px",
+                                fontWeight: 700,
+                                color: teamGaColor,
+                                marginTop: "2px",
+                              }}
+                            >
+                              GA {formatSignedDiff(team.netBalance)}
+                            </span>
+                          </div>
+
+                          <svg
+                            width="15"
+                            height="15"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                            style={{
+                              color: "var(--ink-muted)",
+                              transform: teamChevronTransform,
+                              transition: "transform 160ms ease",
+                              flexShrink: 0,
+                            }}
+                          >
+                            <polyline points="6 9 12 15 18 9" />
+                          </svg>
                         </div>
                       </button>
 
                       {isTeamExpanded && (
                         <div
                           style={{
-                            padding: "0 16px 14px 48px",
+                            padding: "0 14px 14px 14px",
                             display: "flex",
                             flexDirection: "column",
                             gap: "8px",

@@ -830,3 +830,256 @@
     pointer-events: none;
   }
 }
+
+/* ==========================================================================
+   Podium Hero Stage Coinch'Eirb (couleurs changeantes chaudes pour le #1)
+   ========================================================================== */
+
+@keyframes clChampionColorShift {
+  0% {
+    border-color: #e8a628;
+    background-color: rgba(232, 166, 40, 0.16);
+  }
+  33% {
+    border-color: #f6cf59;
+    background-color: rgba(246, 207, 89, 0.22);
+  }
+  66% {
+    border-color: #d97a29;
+    background-color: rgba(217, 122, 41, 0.2);
+  }
+  100% {
+    border-color: #e8a628;
+    background-color: rgba(232, 166, 40, 0.16);
+  }
+}
+
+@keyframes clChampionBadgeShift {
+  0% {
+    background-color: #e8a628;
+  }
+  33% {
+    background-color: #f6cf59;
+  }
+  66% {
+    background-color: #e08b2c;
+  }
+  100% {
+    background-color: #e8a628;
+  }
+}
+
+.cl-podium-stage {
+  background-color: #161210;
+  color: #f7f2e8;
+  border-radius: 18px;
+  border: 1.5px solid rgba(232, 166, 40, 0.45);
+  border-top: 4px solid #e8a628;
+  padding: 16px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cl-podium-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cl-podium-stage-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #e8a628;
+}
+
+.cl-podium-rules-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(247, 242, 232, 0.24);
+  background-color: rgba(255, 253, 248, 0.07);
+  color: #dfd4c0;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cl-podium-rules-btn:hover {
+  border-color: rgba(232, 166, 40, 0.6);
+  color: #f7f2e8;
+}
+
+.cl-podium-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.24fr 1fr;
+  gap: 8px;
+  align-items: end;
+  padding-top: 4px;
+}
+
+.cl-podium-col {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.cl-podium-col:disabled {
+  cursor: default;
+}
+
+.cl-podium-name {
+  font-family: var(--font-display);
+  font-size: clamp(16px, 3.8vw, 22px);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: #f7f2e8;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-podium-col[data-place="1"] .cl-podium-name {
+  font-size: clamp(20px, 4.8vw, 26px);
+  color: #f6cf59;
+}
+
+.cl-podium-col[data-empty="true"] .cl-podium-name {
+  opacity: 0.48;
+}
+
+.cl-podium-pedestal {
+  width: 100%;
+  padding: 12px 6px 10px;
+  border-radius: 14px 14px 8px 8px;
+  border: 2px solid rgba(255, 253, 248, 0.22);
+  background-color: rgba(255, 253, 248, 0.06);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  transition: transform 140ms ease;
+}
+
+.cl-podium-col:not(:disabled):active .cl-podium-pedestal {
+  transform: translateY(2px);
+}
+
+.cl-podium-col[data-place="1"] .cl-podium-pedestal {
+  min-height: 152px;
+  border-width: 2.5px;
+  border-color: #e8a628;
+  background-color: rgba(232, 166, 40, 0.16);
+  animation: clChampionColorShift 5.5s ease-in-out infinite;
+}
+
+.cl-podium-col[data-place="2"] .cl-podium-pedestal {
+  min-height: 122px;
+  border-color: #c5cdd6;
+  background-color: rgba(197, 205, 214, 0.12);
+}
+
+.cl-podium-col[data-place="3"] .cl-podium-pedestal {
+  min-height: 104px;
+  border-color: #c46a3b;
+  background-color: rgba(166, 70, 34, 0.18);
+}
+
+.cl-podium-rank-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.cl-podium-col[data-place="1"] .cl-podium-rank-pill {
+  background-color: #e8a628;
+  color: #161210;
+  font-size: 15px;
+  padding: 4px 13px;
+  animation: clChampionBadgeShift 5.5s ease-in-out infinite;
+}
+
+.cl-podium-col[data-place="2"] .cl-podium-rank-pill {
+  background-color: #d6dde5;
+  color: #161210;
+}
+
+.cl-podium-col[data-place="3"] .cl-podium-rank-pill {
+  background-color: #a64622;
+  color: #fffdf8;
+}
+
+.cl-podium-score-block {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px;
+}
+
+.cl-podium-pts {
+  font-family: var(--font-display);
+  font-size: clamp(24px, 5vw, 32px);
+  font-weight: 800;
+  line-height: 1;
+  color: #fffdf8;
+}
+
+.cl-podium-col[data-place="1"] .cl-podium-pts {
+  font-size: clamp(30px, 6.2vw, 38px);
+  color: #f6cf59;
+}
+
+.cl-podium-pts-unit {
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbbeb0;
+}
+
+.cl-podium-ga {
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.cl-player-row[data-rank="1"] {
+  border-left: 3px solid #e8a628;
+}
+
+.cl-player-row[data-rank="2"] {
+  border-left: 3px solid #9ba3ac;
+}
+
+.cl-player-row[data-rank="3"] {
+  border-left: 3px solid #a64622;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cl-podium-col[data-place="1"] .cl-podium-pedestal,
+  .cl-podium-col[data-place="1"] .cl-podium-rank-pill {
+    animation: none;
+  }
+}
