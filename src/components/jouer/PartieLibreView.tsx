@@ -1403,12 +1403,6 @@ export function PartieLibreView() {
                     {activeGame.teamA[0]} &amp; {activeGame.teamA[1]}
                   </span>
                   <span className="jouer-live-pts">{activeGame.scoreA}</span>
-                  {activeGame.status === "in_progress" && (
-                    <span className="jouer-live-select-hint">
-                      {scoringSide === "a" && `Marque · D#${activeGame.deals.length + 1}`}
-                      {scoringSide !== "a" && "Appuyer pour marquer"}
-                    </span>
-                  )}
                 </button>
 
                 <button
@@ -1432,12 +1426,6 @@ export function PartieLibreView() {
                     {activeGame.teamB[0]} &amp; {activeGame.teamB[1]}
                   </span>
                   <span className="jouer-live-pts">{activeGame.scoreB}</span>
-                  {activeGame.status === "in_progress" && (
-                    <span className="jouer-live-select-hint">
-                      {scoringSide === "b" && `Marque · D#${activeGame.deals.length + 1}`}
-                      {scoringSide !== "b" && "Appuyer pour marquer"}
-                    </span>
-                  )}
                 </button>
               </div>
 
