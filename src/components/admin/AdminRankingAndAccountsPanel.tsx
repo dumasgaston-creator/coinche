@@ -2,13 +2,12 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
+  CASUAL_BROADCAST_CHANNEL,
   CASUAL_LOCAL_EVENT,
   CASUAL_STORE_KEY,
   INITIAL_ELO_RATING,
   PLAYER_DIRECTORY_STORE_KEY,
   computeCombinedAnnualLeaderboard,
-  readCasualGames,
-  readPlayerDirectory,
   type CasualDealRecord,
   type CasualGameRecord,
   type SchoolPlayerDirectoryEntry,
@@ -123,36 +122,42 @@ export function AdminRankingAndAccountsPanel(
               message: string;
               createdAt: string;
             }>;
+            resetAt?: string;
           };
         };
         setAccounts(data.accounts ?? []);
         setBlockedBuckets(data.blockedBuckets ?? []);
 
-        const remoteDir = data.season?.directory ?? [];
-        const localDir = readPlayerDirectory();
-        const dirMap = new Map<string, SchoolPlayerDirectoryEntry>();
-        for (const item of localDir) {
-          dirMap.set(item.normalizedKey, item);
-        }
-        for (const item of remoteDir) {
-          dirMap.set(item.normalizedKey, item);
-        }
-        setDirectory(Array.from(dirMap.values()));
+        const remoteSeason = data.season;
+        const remoteDir = remoteSeason?.directory ?? [];
+        const remoteGames = remoteSeason?.games ?? [];
+        const remoteResetAt = remoteSeason?.resetAt ?? "";
 
-        const remoteGames = data.season?.games ?? [];
-        const localGames = readCasualGames();
-        const gamesMap = new Map<string, CasualGameRecord>();
-        for (const g of localGames) {
-          gamesMap.set(g.id, g);
+        if (typeof window !== "undefined" && remoteResetAt.length > 0) {
+          window.localStorage.setItem(
+            "coincheirb-season-reset-at",
+            remoteResetAt,
+          );
         }
-        for (const g of remoteGames) {
-          gamesMap.set(g.id, g);
-        }
-        setGames(Array.from(gamesMap.values()));
 
-        setArchivedTournaments(data.season?.archivedTournaments ?? []);
-        setAdjustments(data.season?.adjustments ?? []);
-        setFeedbackIdeas(data.season?.feedbackIdeas ?? []);
+        // Le snapshot serveur fait foi pour les parties et l'annuaire cote Admin :
+        // on ne laisse jamais un vieux localStorage re-ouvrir un signalement clos ou annuler une correction.
+        setDirectory(remoteDir);
+        setGames(remoteGames);
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(
+            PLAYER_DIRECTORY_STORE_KEY,
+            JSON.stringify(remoteDir),
+          );
+          window.localStorage.setItem(
+            CASUAL_STORE_KEY,
+            JSON.stringify(remoteGames),
+          );
+        }
+
+        setArchivedTournaments(remoteSeason?.archivedTournaments ?? []);
+        setAdjustments(remoteSeason?.adjustments ?? []);
+        setFeedbackIdeas(remoteSeason?.feedbackIdeas ?? []);
       }
     } catch {
       // Ignore
@@ -165,7 +170,9 @@ export function AdminRankingAndAccountsPanel(
     void loadAdminData();
   }, [loadAdminData]);
 
-  async function postManageAction(payload: Record<string, unknown>) {
+  async function postManageAction(
+    payload: Record<string, unknown>,
+  ): Promise<boolean> {
     try {
       const res = await fetch("/api/admin/manage", {
         method: "POST",
@@ -176,111 +183,75 @@ export function AdminRankingAndAccountsPanel(
         ok?: boolean;
         message?: string;
         error?: string;
+        season?: {
+          directory?: SchoolPlayerDirectoryEntry[];
+          games?: CasualGameRecord[];
+          archivedTournaments?: ArchivedTournamentItem[];
+          adjustments?: PlayerAdjustmentItem[];
+          feedbackIdeas?: Array<{
+            id: string;
+            authorLabel: string;
+            message: string;
+            createdAt: string;
+          }>;
+          resetAt?: string;
+        };
       } | null;
       if (!res.ok) {
         props.onFeedback(
           json?.error ?? "Action refusée par le serveur.",
           "error",
         );
-        return;
+        return false;
       }
-      if (payload.action === "delete_directory_player") {
-        const keyToDelete = String(payload.playerKey ?? "").toLowerCase();
-        const filteredDir = readPlayerDirectory().filter(
-          (d) => d.normalizedKey !== keyToDelete,
-        );
-        const filteredGames = readCasualGames().filter((g) => {
-          const names = [
-            g.teamA[0].toLowerCase(),
-            g.teamA[1].toLowerCase(),
-            g.teamB[0].toLowerCase(),
-            g.teamB[1].toLowerCase(),
-          ];
-          return !names.includes(keyToDelete);
-        });
-        window.localStorage.setItem(
-          PLAYER_DIRECTORY_STORE_KEY,
-          JSON.stringify(filteredDir),
-        );
-        window.localStorage.setItem(
-          CASUAL_STORE_KEY,
-          JSON.stringify(filteredGames),
-        );
-        window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
-      } else if (payload.action === "delete_casual_game") {
-        const gId = String(payload.gameId ?? "");
-        const filteredGames = readCasualGames().filter((g) => g.id !== gId);
-        window.localStorage.setItem(
-          CASUAL_STORE_KEY,
-          JSON.stringify(filteredGames),
-        );
-        window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
-      } else if (
-        payload.action === "resolve_dispute" ||
-        payload.action === "send_player_warning"
-      ) {
-        const gId = String(payload.gameId ?? payload.resolveGameId ?? "");
-        if (gId.length > 0) {
-          const updatedGames = readCasualGames().map((g) => {
-            if (g.id === gId) {
-              return { ...g, disputeStatus: "resolved" as const };
-            }
-            return g;
-          });
+
+      // Synchronise immediatement l'etat React et localStorage avec le snapshot serveur faisant foi
+      if (json?.season !== undefined) {
+        const s = json.season;
+        if (typeof s.resetAt === "string" && s.resetAt.length > 0) {
+          window.localStorage.setItem("coincheirb-season-reset-at", s.resetAt);
+        }
+        if (Array.isArray(s.directory)) {
+          setDirectory(s.directory);
+          window.localStorage.setItem(
+            PLAYER_DIRECTORY_STORE_KEY,
+            JSON.stringify(s.directory),
+          );
+        }
+        if (Array.isArray(s.games)) {
+          setGames(s.games);
           window.localStorage.setItem(
             CASUAL_STORE_KEY,
-            JSON.stringify(updatedGames),
+            JSON.stringify(s.games),
           );
-          window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
         }
-      } else if (payload.action === "edit_casual_game_scores") {
-        const gId = String(payload.gameId ?? "");
-        const nextA = Number(payload.scoreA ?? 0);
-        const nextB = Number(payload.scoreB ?? 0);
-        const nextDealsPayload = payload.deals as CasualDealRecord[] | undefined;
-        const shouldResolve = payload.resolveDispute === true;
-        const nowIso = new Date().toISOString();
-        const updatedGames = readCasualGames().map((g) => {
-          if (g.id !== gId) {
-            return g;
-          }
-          let nextWinner = g.winnerSide;
-          if (g.status === "completed") {
-            if (nextA > nextB) {
-              nextWinner = "team_a";
-            } else if (nextB > nextA) {
-              nextWinner = "team_b";
-            } else {
-              nextWinner = null;
-            }
-          }
-          let nextDispute = g.disputeStatus ?? null;
-          if (shouldResolve) {
-            nextDispute = "resolved";
-          }
-          return {
-            ...g,
-            scoreA: nextA,
-            scoreB: nextB,
-            deals: nextDealsPayload ?? g.deals,
-            winnerSide: nextWinner,
-            disputeStatus: nextDispute,
-            adminEditedAt: nowIso,
-          };
-        });
-        window.localStorage.setItem(
-          CASUAL_STORE_KEY,
-          JSON.stringify(updatedGames),
-        );
-        window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
-      } else if (payload.action === "adjust_player_stats") {
-        window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
+        if (Array.isArray(s.archivedTournaments)) {
+          setArchivedTournaments(s.archivedTournaments);
+        }
+        if (Array.isArray(s.adjustments)) {
+          setAdjustments(s.adjustments);
+        }
+        if (Array.isArray(s.feedbackIdeas)) {
+          setFeedbackIdeas(s.feedbackIdeas);
+        }
+      }
+      window.dispatchEvent(new CustomEvent(CASUAL_LOCAL_EVENT));
+      if ("BroadcastChannel" in window) {
+        try {
+          const ch = new BroadcastChannel(CASUAL_BROADCAST_CHANNEL);
+          ch.postMessage({ type: "admin_season_updated", ts: Date.now() });
+          ch.close();
+        } catch {
+          // Ignore
+        }
       }
 
       props.onFeedback(json?.message ?? "Modification enregistrée.", "ok");
       await loadAdminData();
+      return true;
     } catch {
       props.onFeedback("Erreur réseau lors de la requête Admin.", "error");
+      return false;
     }
   }
 
@@ -1371,15 +1342,31 @@ export function AdminRankingAndAccountsPanel(
                             type="button"
                             className="btn btn-sm btn-primary"
                             onClick={() => {
+                              const sanitizedDeals = editDeals.map((d, idx) => {
+                                let cleanId = `deal-${idx + 1}`;
+                                if (d.id.trim().length > 0) {
+                                  cleanId = d.id;
+                                }
+                                return {
+                                  id: cleanId,
+                                  dealNumber: idx + 1,
+                                  pointsTeamA: Math.max(0, Math.min(20000, Math.round(d.pointsTeamA || 0))),
+                                  pointsTeamB: Math.max(0, Math.min(20000, Math.round(d.pointsTeamB || 0))),
+                                  specialTag: d.specialTag ?? null,
+                                };
+                              });
                               void postManageAction({
                                 action: "edit_casual_game_scores",
                                 gameId: g.id,
-                                scoreA: editScoreA,
-                                scoreB: editScoreB,
-                                deals: editDeals,
+                                scoreA: Math.max(0, Math.min(20000, Math.round(editScoreA || 0))),
+                                scoreB: Math.max(0, Math.min(20000, Math.round(editScoreB || 0))),
+                                deals: sanitizedDeals,
                                 resolveDispute: editResolveDispute,
+                              }).then((ok) => {
+                                if (ok) {
+                                  setEditingGameId(null);
+                                }
                               });
-                              setEditingGameId(null);
                             }}
                           >
                             <CheckIcon size={14} />

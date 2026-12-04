@@ -330,16 +330,27 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
     lockedByAdmin: boolean;
     forfeitTeamId: string | null;
   }) {
-    adminForceUpdateMatchInStore(params);
+    const { syncPromise } = adminForceUpdateMatchInStore(params);
 
-    await dispatchAdminControlApi({
-      action: "force_match_override",
-      tournamentId: state.tournament.id,
-      ...params,
-    });
+    const [syncResult] = await Promise.all([
+      syncPromise,
+      dispatchAdminControlApi({
+        action: "force_match_override",
+        tournamentId: state.tournament.id,
+        ...params,
+      }),
+    ]);
+
+    if (!syncResult.ok) {
+      setFeedback({
+        message: `Score appliqué localement (${params.scoreTeamA} – ${params.scoreTeamB}), mais échec de synchronisation serveur : ${syncResult.error ?? "reconnectez-vous dans /admin"}.`,
+        tone: "error",
+      });
+      return;
+    }
 
     setFeedback({
-      message: `Score et statut enregistrés par l'administrateur (${params.scoreTeamA} – ${params.scoreTeamB}) · Poules, arbre et /live mis à jour.`,
+      message: `Score et statut enregistrés et synchronisés (${params.scoreTeamA} – ${params.scoreTeamB}) · Poules, arbre et /live mis à jour.`,
       tone: "ok",
     });
   }
@@ -780,6 +791,10 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
     const cleanTitle =
       sanitizePlainName(customTitle) || "Voulez-vous coincher avec moi ce soir ?";
 
+    const semiMatches = state.matches.filter((m) => m.phase === "semifinals");
+    const qfMatches = state.matches.filter((m) => m.phase === "quarterfinals");
+    const r16Matches = state.matches.filter((m) => m.phase === "round_of_16");
+
     const standings = state.teams.map((t, idx) => {
       let wins = 0;
       let losses = 0;
@@ -804,17 +819,59 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
           }
         }
       }
+
+      let stagePriority = 6;
+      let stageLabel = "Poules";
+      if (
+        finalMatch !== null &&
+        (finalMatch.status === "completed" || finalMatch.status === "forfeit") &&
+        finalMatch.winnerTeamId !== null
+      ) {
+        if (finalMatch.winnerTeamId === t.id) {
+          stagePriority = 1;
+          stageLabel = "Vainqueurs";
+        } else if (finalMatch.teamAId === t.id || finalMatch.teamBId === t.id) {
+          stagePriority = 2;
+          stageLabel = "Finalistes";
+        }
+      }
+      if (
+        stagePriority === 6 &&
+        semiMatches.some((m) => m.teamAId === t.id || m.teamBId === t.id)
+      ) {
+        stagePriority = 3;
+        stageLabel = "Demi-finalistes";
+      }
+      if (
+        stagePriority === 6 &&
+        qfMatches.some((m) => m.teamAId === t.id || m.teamBId === t.id)
+      ) {
+        stagePriority = 4;
+        stageLabel = "Quarts de finale";
+      }
+      if (
+        stagePriority === 6 &&
+        r16Matches.some((m) => m.teamAId === t.id || m.teamBId === t.id)
+      ) {
+        stagePriority = 5;
+        stageLabel = "Huitièmes de finale";
+      }
+
       return {
         pairLabel: formatPlayersPrimaryName(t.player1Name, t.player2Name),
         pointsScored: pts,
         matchesWon: wins,
         matchesLost: losses,
-        stageLabel: `${wins}V–${losses}D`,
+        stageLabel,
+        stagePriority,
         rawOrder: idx,
       };
     });
 
     standings.sort((a, b) => {
+      if (a.stagePriority !== b.stagePriority) {
+        return a.stagePriority - b.stagePriority;
+      }
       if (b.matchesWon !== a.matchesWon) {
         return b.matchesWon - a.matchesWon;
       }

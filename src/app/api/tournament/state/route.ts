@@ -30,8 +30,10 @@ import {
   findUnifiedTeam,
   type UnifiedTournamentState,
 } from "@/lib/tournament/live-store-types";
+import { normalizeUploadedExcelTournamentState } from "@/lib/tournament/excel-test-tournament";
 import {
   ReducerLockError,
+  applyAdminForceUpdateMatchReducer,
   applyDirectFinalScoreReducer,
   applyEditDealReducer,
   applyLiveAnnouncementReducer,
@@ -44,6 +46,14 @@ export const dynamic = "force-dynamic";
 
 const SNAPSHOT_ID = "active-tournament";
 const MAX_SNAPSHOT_BYTES = 1_600_000;
+
+let serverSnapshotWriteChain: Promise<unknown> = Promise.resolve();
+
+function runSerializedSnapshotWrite<T>(task: () => Promise<T>): Promise<T> {
+  const next = serverSnapshotWriteChain.then(task, task);
+  serverSnapshotWriteChain = next.catch(() => undefined);
+  return next;
+}
 
 function isSupabaseRealtimeConfigured(): boolean {
   return isSupabaseBackendConfigured();
@@ -138,6 +148,25 @@ const syncActionSchema = z.discriminatedUnion("action", [
     action: z.literal("admin_replace_state"),
     payload: z.object({
       state: z.unknown(),
+      popupEvent: z.record(z.unknown()).nullable().optional(),
+    }),
+  }),
+  z.object({
+    action: z.literal("admin_force_update_match"),
+    payload: z.object({
+      matchId: z.string().min(1).max(120),
+      scoreTeamA: z.number().int().min(0).max(5000),
+      scoreTeamB: z.number().int().min(0).max(5000),
+      status: z.enum(["pending", "in_progress", "completed", "forfeit", "bye"]),
+      lockedByAdmin: z.boolean(),
+      forfeitTeamId: z.string().min(1).max(120).nullable(),
+    }),
+  }),
+  z.object({
+    action: z.literal("link_team_player"),
+    payload: z.object({
+      teamId: z.string().min(1).max(120),
+      slot: z.enum(["player_1", "player_2"]),
     }),
   }),
 ]);
@@ -237,11 +266,13 @@ export async function GET(): Promise<NextResponse> {
       );
     }
 
+    const normalizedState = normalizeUploadedExcelTournamentState(typedState);
+
     return NextResponse.json(
       {
         mode: "supabase",
         revision: row.revision,
-        state: row.state_json,
+        state: normalizedState,
         lastEvent: row.last_event_json ?? null,
       },
       {
@@ -327,6 +358,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     if (
       body.action === "admin_replace_state" ||
+      body.action === "admin_force_update_match" ||
       body.action === "broadcast_special_event"
     ) {
       await requireAdmin();
@@ -338,7 +370,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const clubAccountSession = await getClubAccountFromCookie();
     const tableScorerCookie = await getTableScorerFromCookie();
 
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    return await runSerializedSnapshotWrite(async () => {
       const existingRow = await readSnapshotRowResilient(SNAPSHOT_ID);
       let currentRevision = 0;
       let baseState: UnifiedTournamentState =
@@ -458,6 +490,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           ...body.payload.state,
           updatedAt: new Date().toISOString(),
         };
+        if (
+          body.payload.popupEvent !== undefined &&
+          body.payload.popupEvent !== null
+        ) {
+          nextEvent = body.payload.popupEvent;
+        }
+      } else if (body.action === "admin_force_update_match") {
+        const outcome = applyAdminForceUpdateMatchReducer(
+          baseState,
+          body.payload,
+        );
+        nextState = outcome.nextState;
+        if (outcome.popupEvent !== null) {
+          nextEvent = outcome.popupEvent;
+        }
       } else if (body.action === "broadcast_special_event") {
         let phase: "announced" | "passed" | "failed" = "announced";
         if (body.payload.specialKind === "elimination") {
@@ -515,6 +562,58 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         if (outcome.popupEvent !== null) {
           nextEvent = outcome.popupEvent;
         }
+      } else if (body.action === "link_team_player") {
+        if (clubAccountSession === null && !isAdminActor) {
+          return NextResponse.json(
+            {
+              error:
+                "Connectez-vous à votre compte Coinch'Eirb pour associer votre nom.",
+            },
+            { status: 401 },
+          );
+        }
+        let accountPseudo = "Admin";
+        if (clubAccountSession !== null) {
+          accountPseudo = clubAccountSession.pseudo;
+        }
+        const targetTeam = baseState.teams.find(
+          (t) => t.id === body.payload.teamId,
+        );
+        if (targetTeam === undefined) {
+          return NextResponse.json(
+            { error: "Binôme introuvable dans le tournoi actuel." },
+            { status: 404 },
+          );
+        }
+        let existingLinked = targetTeam.player1LinkedAccount;
+        if (body.payload.slot === "player_2") {
+          existingLinked = targetTeam.player2LinkedAccount;
+        }
+        if (
+          existingLinked !== null &&
+          existingLinked !== accountPseudo &&
+          !isAdminActor
+        ) {
+          return NextResponse.json(
+            {
+              error: `Ce joueur est déjà associé au compte @${existingLinked}.`,
+            },
+            { status: 409 },
+          );
+        }
+        nextState = {
+          ...baseState,
+          teams: baseState.teams.map((t) => {
+            if (t.id !== body.payload.teamId) {
+              return t;
+            }
+            if (body.payload.slot === "player_1") {
+              return { ...t, player1LinkedAccount: accountPseudo };
+            }
+            return { ...t, player2LinkedAccount: accountPseudo };
+          }),
+          updatedAt: new Date().toISOString(),
+        };
       }
 
       const nextRevision = currentRevision + 1;
@@ -537,12 +636,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         },
         { status: 200 },
       );
-    }
-
-    return NextResponse.json(
-      { error: "Conflit de mise à jour simultanée, veuillez réessayer." },
-      { status: 409 },
-    );
+    });
   } catch (error) {
     if (error instanceof ReducerLockError) {
       return NextResponse.json(

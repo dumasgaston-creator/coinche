@@ -36,6 +36,7 @@ export function useClubAccount(): {
     pseudo: string;
     firstName: string;
     password: string;
+    linkedGuestName?: string;
   }) => Promise<{ ok: boolean; error: string | null }>;
   login: (params: {
     pseudo: string;
@@ -84,17 +85,29 @@ export function useClubAccount(): {
   }, [refresh]);
 
   const register = useCallback(
-    async (params: { pseudo: string; firstName: string; password: string }) => {
+    async (params: {
+      pseudo: string;
+      firstName: string;
+      password: string;
+      linkedGuestName?: string;
+    }) => {
       try {
+        const payload: Record<string, unknown> = {
+          mode: "register",
+          pseudo: params.pseudo,
+          firstName: params.firstName,
+          password: params.password,
+        };
+        if (
+          params.linkedGuestName !== undefined &&
+          params.linkedGuestName.trim().length >= 2
+        ) {
+          payload.linkedGuestName = params.linkedGuestName.trim();
+        }
         const res = await fetch("/api/auth/club-account", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            mode: "register",
-            pseudo: params.pseudo,
-            firstName: params.firstName,
-            password: params.password,
-          }),
+          body: JSON.stringify(payload),
         });
         const data = (await res.json().catch(() => null)) as
           | ClubAccountApiPayload

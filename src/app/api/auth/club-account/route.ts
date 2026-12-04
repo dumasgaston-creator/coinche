@@ -34,6 +34,7 @@ const clubAuthSchema = z.discriminatedUnion("mode", [
     pseudo: z.string().trim().min(2).max(40),
     firstName: z.string().trim().min(2).max(40),
     password: z.string().min(6).max(100),
+    linkedGuestName: z.string().trim().min(2).max(40).optional(),
   }),
   z.object({
     mode: z.literal("login"),
@@ -194,6 +195,88 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
       const saveResult = await upsertClubAccountResilient(newRecord);
 
+      // Si l'utilisateur associe son nouveau compte a un nom invite deja existant,
+      // on fusionne directement l'ancien nom vers le nouveau pseudo sans creer de doublon.
+      if (
+        data.linkedGuestName !== undefined &&
+        data.linkedGuestName.trim().length >= 2
+      ) {
+        const cleanGuest = sanitizePlainName(data.linkedGuestName).slice(0, 40);
+        const guestKey = normalizeComparisonKey(cleanGuest);
+        if (guestKey.length >= 2 && guestKey !== normPseudo) {
+          const conflictingAccount = await findClubAccountResilient(guestKey);
+          if (conflictingAccount === null) {
+            await savePersistedSeasonState(
+              ({ directory, games, adjustments, markAdminPurge }) => {
+                for (const [gId, game] of games.entries()) {
+                  let changed = false;
+                  const replaceIfGuest = (name: string): string => {
+                    if (normalizeComparisonKey(name) === guestKey) {
+                      changed = true;
+                      return cleanPseudo;
+                    }
+                    return name;
+                  };
+                  const nextA0 = replaceIfGuest(game.teamA[0]);
+                  const nextA1 = replaceIfGuest(game.teamA[1]);
+                  const nextB0 = replaceIfGuest(game.teamB[0]);
+                  const nextB1 = replaceIfGuest(game.teamB[1]);
+                  if (changed) {
+                    const uniq = new Set([
+                      normalizeComparisonKey(nextA0),
+                      normalizeComparisonKey(nextA1),
+                      normalizeComparisonKey(nextB0),
+                      normalizeComparisonKey(nextB1),
+                    ]);
+                    if (uniq.size === 4) {
+                      games.set(gId, {
+                        ...game,
+                        teamA: [nextA0, nextA1],
+                        teamB: [nextB0, nextB1],
+                      });
+                    }
+                  }
+                }
+                const oldDir = directory.get(guestKey);
+                if (oldDir !== undefined) {
+                  if (!directory.has(normPseudo)) {
+                    directory.set(normPseudo, {
+                      ...oldDir,
+                      name: cleanPseudo,
+                      normalizedKey: normPseudo,
+                      addedByPseudo: cleanPseudo,
+                    });
+                  }
+                  directory.delete(guestKey);
+                }
+                const oldAdj = adjustments.get(guestKey);
+                if (oldAdj !== undefined) {
+                  const curAdj = adjustments.get(normPseudo);
+                  if (curAdj !== undefined) {
+                    adjustments.set(normPseudo, {
+                      ...curAdj,
+                      bonusPoints: curAdj.bonusPoints + oldAdj.bonusPoints,
+                      bonusWins: curAdj.bonusWins + oldAdj.bonusWins,
+                      bonusLosses: curAdj.bonusLosses + oldAdj.bonusLosses,
+                      updatedAt: new Date().toISOString(),
+                    });
+                  } else {
+                    adjustments.set(normPseudo, {
+                      ...oldAdj,
+                      playerKey: normPseudo,
+                      displayName: cleanPseudo,
+                      updatedAt: new Date().toISOString(),
+                    });
+                  }
+                  adjustments.delete(guestKey);
+                }
+                markAdminPurge();
+              },
+            );
+          }
+        }
+      }
+
       await setClubAccountSessionCookie({
         accountId: newRecord.id,
         pseudo: newRecord.pseudo,
@@ -217,40 +300,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    // Mode login (si le pseudo n'existe pas encore, creation automatique du compte)
+    // Mode login : ne cree PAS un nouveau compte fantome sur une faute de frappe
     const existing = await findClubAccountResilient(normPseudo);
     if (existing === null) {
-      const passwordHash = await hashSecret(data.password);
-      const accountId = `acc-${crypto.randomUUID()}`;
-      const autoRecord: StoredClubAccountRecord = {
-        id: accountId,
-        pseudo: cleanPseudo,
-        normalizedPseudo: normPseudo,
-        firstName: cleanPseudo,
-        passwordHash,
-        schoolYear: "2026-2027",
-        createdAt: new Date().toISOString(),
-      };
-      const saveResult = await upsertClubAccountResilient(autoRecord);
-      await setClubAccountSessionCookie({
-        accountId: autoRecord.id,
-        pseudo: autoRecord.pseudo,
-        firstName: autoRecord.firstName,
-        schoolYear: autoRecord.schoolYear,
-      });
       return NextResponse.json(
         {
-          authenticated: true,
-          persistedToSupabase: saveResult.persistedToSupabase,
-          account: {
-            id: autoRecord.id,
-            pseudo: autoRecord.pseudo,
-            firstName: autoRecord.firstName,
-            schoolYear: autoRecord.schoolYear,
-          },
-          verifiedPseudos: await listVerifiedPseudos(),
+          error:
+            "Aucun compte trouvé avec ce pseudo. Cliquez sur « Créer » pour associer votre nom existant.",
         },
-        { status: 200 },
+        { status: 404 },
       );
     }
 

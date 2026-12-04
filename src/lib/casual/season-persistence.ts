@@ -10,6 +10,7 @@ import type {
 import type { CommunityMemeItem } from "@/lib/memes/meme-bank";
 
 import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
+import { normalizeUploadedExcelTournamentState } from "@/lib/tournament/excel-test-tournament";
 
 const SEASON_SNAPSHOT_ID = "casual-annual-season";
 
@@ -81,24 +82,12 @@ const serverFeedbackIdeasById = new Map<string, SiteFeedbackIdeaRecord>();
 const serverCommunityMemesById = new Map<string, CommunityMemeItem>();
 const serverPlayerWarningsById = new Map<string, PlayerWarningRecord>();
 let serverLastResetAt = "2026-11-30T00:00:00.000Z";
-let hydratedFromSupabase = false;
+let seasonMutationChain: Promise<unknown> = Promise.resolve();
 
-function isSupabaseConfigured(): boolean {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (url === undefined || anon === undefined || service === undefined) {
-    return false;
-  }
-  if (
-    url.length < 16 ||
-    anon.length < 20 ||
-    service.length < 20 ||
-    url.includes("your-project-ref")
-  ) {
-    return false;
-  }
-  return true;
+function runSerializedSeasonMutation<T>(task: () => Promise<T>): Promise<T> {
+  const next = seasonMutationChain.then(task, task);
+  seasonMutationChain = next.catch(() => undefined);
+  return next;
 }
 
 export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> {
@@ -129,7 +118,24 @@ export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> 
         if (Array.isArray(raw.archivedTournaments)) {
           for (const t of raw.archivedTournaments) {
             if (t && typeof t.id === "string") {
-              serverArchivedTournaments.set(t.id, t);
+              let normalizedArch = t;
+              if (
+                t.snapshotState !== undefined &&
+                t.snapshotState !== null
+              ) {
+                const patchedSnap = normalizeUploadedExcelTournamentState(
+                  t.snapshotState,
+                );
+                if (patchedSnap !== t.snapshotState) {
+                  normalizedArch = {
+                    ...t,
+                    winnerPairLabel: "Mathis / Showshow",
+                    finalistPairLabel: "Maxence / Ghezzouz",
+                    snapshotState: patchedSnap,
+                  };
+                }
+              }
+              serverArchivedTournaments.set(normalizedArch.id, normalizedArch);
             }
           }
         }
@@ -167,7 +173,6 @@ export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> 
         if (typeof raw.resetAt === "string" && raw.resetAt.length > 0) {
           serverLastResetAt = raw.resetAt;
         }
-        hydratedFromSupabase = true;
       }
     }
   } catch {
@@ -208,51 +213,53 @@ export async function savePersistedSeasonState(
     markAdminPurge: () => void;
   }) => void,
 ): Promise<PersistedSeasonState> {
-  if (!hydratedFromSupabase) {
+  return runSerializedSeasonMutation(async () => {
+    // Recharge toujours le dernier snapshot distant avant d'appliquer la mutation
+    // pour ne jamais travailler sur un cache memoire perime entre /api/casual/sync et /api/admin/manage.
     await loadPersistedSeasonState();
-  }
 
-  updater({
-    directory: serverDirectoryByKey,
-    games: serverCasualGamesById,
-    archivedTournaments: serverArchivedTournaments,
-    adjustments: serverAdjustmentsByKey,
-    feedbackIdeas: serverFeedbackIdeasById,
-    communityMemes: serverCommunityMemesById,
-    playerWarnings: serverPlayerWarningsById,
-    markAdminPurge: () => {
-      serverLastResetAt = new Date().toISOString();
-    },
+    updater({
+      directory: serverDirectoryByKey,
+      games: serverCasualGamesById,
+      archivedTournaments: serverArchivedTournaments,
+      adjustments: serverAdjustmentsByKey,
+      feedbackIdeas: serverFeedbackIdeasById,
+      communityMemes: serverCommunityMemesById,
+      playerWarnings: serverPlayerWarningsById,
+      markAdminPurge: () => {
+        serverLastResetAt = new Date().toISOString();
+      },
+    });
+
+    const snapshot: PersistedSeasonState = {
+      directory: Array.from(serverDirectoryByKey.values()),
+      games: Array.from(serverCasualGamesById.values()).sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt),
+      ),
+      archivedTournaments: Array.from(serverArchivedTournaments.values()).sort(
+        (a, b) => b.archivedAt.localeCompare(a.archivedAt),
+      ),
+      adjustments: Array.from(serverAdjustmentsByKey.values()),
+      feedbackIdeas: Array.from(serverFeedbackIdeasById.values()).sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt),
+      ),
+      communityMemes: Array.from(serverCommunityMemesById.values()).sort(
+        (a, b) => b.createdAt.localeCompare(a.createdAt),
+      ),
+      playerWarnings: Array.from(serverPlayerWarningsById.values()).sort(
+        (a, b) => b.createdAt.localeCompare(a.createdAt),
+      ),
+      resetAt: serverLastResetAt,
+    };
+
+    await writeSnapshotRowResilient({
+      id: SEASON_SNAPSHOT_ID,
+      revision: Date.now(),
+      state_json: snapshot,
+      last_event_json: null,
+      updated_at: new Date().toISOString(),
+    });
+
+    return snapshot;
   });
-
-  const snapshot: PersistedSeasonState = {
-    directory: Array.from(serverDirectoryByKey.values()),
-    games: Array.from(serverCasualGamesById.values()).sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt),
-    ),
-    archivedTournaments: Array.from(serverArchivedTournaments.values()).sort(
-      (a, b) => b.archivedAt.localeCompare(a.archivedAt),
-    ),
-    adjustments: Array.from(serverAdjustmentsByKey.values()),
-    feedbackIdeas: Array.from(serverFeedbackIdeasById.values()).sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt),
-    ),
-    communityMemes: Array.from(serverCommunityMemesById.values()).sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt),
-    ),
-    playerWarnings: Array.from(serverPlayerWarningsById.values()).sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt),
-    ),
-    resetAt: serverLastResetAt,
-  };
-
-  await writeSnapshotRowResilient({
-    id: SEASON_SNAPSHOT_ID,
-    revision: Date.now(),
-    state_json: snapshot,
-    last_event_json: null,
-    updated_at: new Date().toISOString(),
-  });
-
-  return snapshot;
 }

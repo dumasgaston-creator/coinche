@@ -35,6 +35,7 @@ import {
   type UnifiedTournamentState,
 } from "@/lib/tournament/live-store";
 import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
+import { useMemeBankStore } from "@/lib/memes/use-meme-bank";
 import type { TournamentStatus } from "@/types/database";
 
 const SLIDE_DURATION_MS = 16000;
@@ -363,6 +364,8 @@ export function LiveProjectorApp() {
     summary: storeSummary,
     syncMode,
   } = useTournamentStore();
+  // Hydrate la banque complete des memes approuves pour tous les pop-ups /live
+  useMemeBankStore();
   const [supabaseSnapshot, setSupabaseSnapshot] =
     useState<LiveTournamentSnapshot | null>(null);
   const [connectionMode, setConnectionMode] =

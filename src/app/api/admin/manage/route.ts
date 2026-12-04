@@ -133,9 +133,9 @@ const adminManageActionSchema = z.discriminatedUnion("action", [
       .array(
         z.object({
           id: z.string().min(1).max(120),
-          dealNumber: z.number().int().min(1).max(60),
-          pointsTeamA: z.number().int().min(0).max(5000),
-          pointsTeamB: z.number().int().min(0).max(5000),
+          dealNumber: z.number().int().min(1).max(100),
+          pointsTeamA: z.number().int().min(0).max(20000),
+          pointsTeamB: z.number().int().min(0).max(20000),
           specialTag: z
             .enum([
               "capot",
@@ -145,10 +145,11 @@ const adminManageActionSchema = z.discriminatedUnion("action", [
               "parlante",
               "belote",
             ])
-            .nullable(),
+            .nullable()
+            .optional(),
         }),
       )
-      .max(60)
+      .max(100)
       .optional(),
     resolveDispute: z.boolean().optional(),
   }),
@@ -440,18 +441,27 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     if (data.action === "resolve_dispute") {
+      let foundGame = false;
       const season = await savePersistedSeasonState(
         ({ games, markAdminPurge }) => {
           const existing = games.get(data.gameId);
           if (existing !== undefined) {
+            foundGame = true;
             games.set(data.gameId, {
               ...existing,
               disputeStatus: "resolved",
+              adminEditedAt: new Date().toISOString(),
             });
             markAdminPurge();
           }
         },
       );
+      if (!foundGame) {
+        return NextResponse.json(
+          { error: "Partie introuvable sur le serveur." },
+          { status: 404 },
+        );
+      }
       return NextResponse.json(
         { ok: true, message: "Signalement enlevé (partie conservée).", season },
         { status: 200 },
@@ -468,13 +478,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           }
           foundGame = true;
           let nextDeals = existing.deals;
-          let nextScoreA = data.scoreA;
-          let nextScoreB = data.scoreB;
+          const nextScoreA = data.scoreA;
+          const nextScoreB = data.scoreB;
 
           if (data.deals !== undefined) {
             nextDeals = data.deals.map((d, idx) => ({
-              ...d,
+              id: d.id,
               dealNumber: idx + 1,
+              pointsTeamA: d.pointsTeamA,
+              pointsTeamB: d.pointsTeamB,
+              specialTag: d.specialTag ?? null,
             }));
           }
 
@@ -618,6 +631,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
               games.set(data.resolveGameId, {
                 ...g,
                 disputeStatus: "resolved",
+                adminEditedAt: new Date().toISOString(),
               });
               markAdminPurge();
             }

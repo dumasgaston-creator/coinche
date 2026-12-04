@@ -25,10 +25,12 @@ import {
 import { useCasualGamesStore } from "@/lib/casual/use-casual-store";
 import {
   deriveTournamentViews,
+  findUnifiedTeam,
   formatPlayersPrimaryName,
   type DerivedTournamentSummary,
   type UnifiedTournamentState,
 } from "@/lib/tournament/live-store";
+import { isUploadedNonRankedExcelTournament } from "@/lib/tournament/excel-test-tournament";
 import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
 import {
   AlertTriangleIcon,
@@ -130,6 +132,135 @@ const CL_BRACKET_COLUMNS: ReadonlyArray<{
   { phase: "final", label: "Grande Finale", targetLabel: "1000 pts" },
 ];
 
+interface OrderedTournamentStandingRow {
+  rank: number;
+  teamId: string;
+  pairLabel: string;
+  pointsScored: number;
+  matchesWon: number;
+  matchesLost: number;
+  stageLabel: string;
+  stagePriority: number;
+}
+
+/**
+ * Classe toutes les equipes d'un tournoi dans l'ordre sportif reel :
+ * Vainqueurs (#1) -> Finalistes (#2) -> Demi-finalistes (#3-4) -> Quarts -> 8es -> Poules.
+ */
+function buildOrderedTournamentStandings(
+  state: UnifiedTournamentState,
+): OrderedTournamentStandingRow[] {
+  const finalMatch = state.matches.find((m) => m.phase === "final") ?? null;
+  const semiMatches = state.matches.filter((m) => m.phase === "semifinals");
+  const qfMatches = state.matches.filter((m) => m.phase === "quarterfinals");
+  const r16Matches = state.matches.filter((m) => m.phase === "round_of_16");
+
+  const rows: OrderedTournamentStandingRow[] = state.teams.map((t) => {
+    let wins = 0;
+    let losses = 0;
+    let pts = 0;
+    for (const m of state.matches) {
+      if (m.status !== "completed" && m.status !== "forfeit") {
+        continue;
+      }
+      if (m.teamAId === t.id) {
+        pts += m.scoreTeamA;
+        if (m.winnerTeamId === t.id) {
+          wins += 1;
+        } else {
+          losses += 1;
+        }
+      } else if (m.teamBId === t.id) {
+        pts += m.scoreTeamB;
+        if (m.winnerTeamId === t.id) {
+          wins += 1;
+        } else {
+          losses += 1;
+        }
+      }
+    }
+
+    let stagePriority = 6;
+    let stageLabel = "Poules";
+    if (
+      finalMatch !== null &&
+      (finalMatch.status === "completed" || finalMatch.status === "forfeit") &&
+      finalMatch.winnerTeamId !== null
+    ) {
+      if (finalMatch.winnerTeamId === t.id) {
+        stagePriority = 1;
+        stageLabel = "Vainqueurs";
+      } else if (finalMatch.teamAId === t.id || finalMatch.teamBId === t.id) {
+        stagePriority = 2;
+        stageLabel = "Finalistes";
+      }
+    } else if (
+      finalMatch !== null &&
+      (finalMatch.teamAId === t.id || finalMatch.teamBId === t.id)
+    ) {
+      stagePriority = 2;
+      stageLabel = "Finale";
+    }
+
+    if (stagePriority === 6) {
+      const inSemi = semiMatches.some(
+        (m) => m.teamAId === t.id || m.teamBId === t.id,
+      );
+      if (inSemi) {
+        stagePriority = 3;
+        stageLabel = "Demi-finalistes";
+      }
+    }
+    if (stagePriority === 6) {
+      const inQf = qfMatches.some(
+        (m) => m.teamAId === t.id || m.teamBId === t.id,
+      );
+      if (inQf) {
+        stagePriority = 4;
+        stageLabel = "Quarts de finale";
+      }
+    }
+    if (stagePriority === 6) {
+      const inR16 = r16Matches.some(
+        (m) => m.teamAId === t.id || m.teamBId === t.id,
+      );
+      if (inR16) {
+        stagePriority = 5;
+        stageLabel = "Huitièmes de finale";
+      }
+    }
+
+    return {
+      rank: 0,
+      teamId: t.id,
+      pairLabel: formatPlayersPrimaryName(t.player1Name, t.player2Name),
+      pointsScored: pts,
+      matchesWon: wins,
+      matchesLost: losses,
+      stageLabel,
+      stagePriority,
+    };
+  });
+
+  rows.sort((a, b) => {
+    if (a.stagePriority !== b.stagePriority) {
+      return a.stagePriority - b.stagePriority;
+    }
+    if (b.matchesWon !== a.matchesWon) {
+      return b.matchesWon - a.matchesWon;
+    }
+    if (b.pointsScored !== a.pointsScored) {
+      return b.pointsScored - a.pointsScored;
+    }
+    return a.pairLabel.localeCompare(b.pairLabel, "fr");
+  });
+
+  return rows.map((row, idx) => ({
+    ...row,
+    rank: idx + 1,
+  }));
+}
+
 function buildLiveClassementDataset(
   state: UnifiedTournamentState,
   summary: DerivedTournamentSummary,
@@ -205,6 +336,129 @@ function buildLiveClassementDataset(
     },
   );
 
+  // Calcul reel du podium (Vainqueurs, Finalistes, Demi-finalistes)
+  const totalPointsByTeam = new Map<string, number>();
+  for (const m of state.matches) {
+    if (m.status !== "completed" && m.status !== "forfeit") {
+      continue;
+    }
+    if (m.teamAId !== null) {
+      totalPointsByTeam.set(
+        m.teamAId,
+        (totalPointsByTeam.get(m.teamAId) ?? 0) + m.scoreTeamA,
+      );
+    }
+    if (m.teamBId !== null) {
+      totalPointsByTeam.set(
+        m.teamBId,
+        (totalPointsByTeam.get(m.teamBId) ?? 0) + m.scoreTeamB,
+      );
+    }
+  }
+
+  let podium = staticFallback.eveningStats.podium;
+  const finalMatch = state.matches.find((m) => m.phase === "final") ?? null;
+  if (
+    finalMatch !== null &&
+    (finalMatch.status === "completed" || finalMatch.status === "forfeit") &&
+    finalMatch.winnerTeamId !== null
+  ) {
+    const winId = finalMatch.winnerTeamId;
+    let loseId = finalMatch.teamAId;
+    let winScore = finalMatch.scoreTeamB;
+    let loseScore = finalMatch.scoreTeamA;
+    let winSeed = finalMatch.seedB ?? 1;
+    let loseSeed = finalMatch.seedA ?? 2;
+
+    if (winId === finalMatch.teamAId) {
+      loseId = finalMatch.teamBId;
+      winScore = finalMatch.scoreTeamA;
+      loseScore = finalMatch.scoreTeamB;
+      winSeed = finalMatch.seedA ?? 1;
+      loseSeed = finalMatch.seedB ?? 2;
+    }
+
+    const winTeam = findUnifiedTeam(state.teams, winId);
+    const loseTeam = findUnifiedTeam(state.teams, loseId);
+
+    let winName = "Vainqueurs";
+    if (winTeam !== null) {
+      winName = formatPlayersPrimaryName(
+        winTeam.player1Name,
+        winTeam.player2Name,
+      );
+    }
+    let loseName = "Finalistes";
+    if (loseTeam !== null) {
+      loseName = formatPlayersPrimaryName(
+        loseTeam.player1Name,
+        loseTeam.player2Name,
+      );
+    }
+
+    const semifinalists: Array<{
+      teamName: string;
+      binome: string;
+      seed: number;
+      semiScore: string;
+      totalEveningPoints: number;
+    }> = [];
+    for (const sf of state.matches) {
+      if (
+        sf.phase !== "semifinals" ||
+        (sf.status !== "completed" && sf.status !== "forfeit") ||
+        sf.winnerTeamId === null
+      ) {
+        continue;
+      }
+      let sfLoserId = sf.teamAId;
+      let sfLoserSeed = sf.seedA ?? 3;
+      let sfScoreStr = `${sf.scoreTeamA} – ${sf.scoreTeamB}`;
+      if (sf.winnerTeamId === sf.teamAId) {
+        sfLoserId = sf.teamBId;
+        sfLoserSeed = sf.seedB ?? 4;
+        sfScoreStr = `${sf.scoreTeamB} – ${sf.scoreTeamA}`;
+      }
+      const sfLoser = findUnifiedTeam(state.teams, sfLoserId);
+      if (sfLoser !== null) {
+        const label = formatPlayersPrimaryName(
+          sfLoser.player1Name,
+          sfLoser.player2Name,
+        );
+        semifinalists.push({
+          teamName: label,
+          binome: label,
+          seed: sfLoserSeed,
+          semiScore: sfScoreStr,
+          totalEveningPoints: totalPointsByTeam.get(sfLoser.id) ?? 0,
+        });
+      }
+    }
+
+    let loseEveningPoints = loseScore;
+    if (loseId !== null) {
+      loseEveningPoints = totalPointsByTeam.get(loseId) ?? loseScore;
+    }
+
+    podium = {
+      winner: {
+        teamName: winName,
+        binome: winName,
+        seed: winSeed,
+        finalScore: `${winScore} – ${loseScore}`,
+        totalEveningPoints: totalPointsByTeam.get(winId) ?? winScore,
+      },
+      finalist: {
+        teamName: loseName,
+        binome: loseName,
+        seed: loseSeed,
+        finalScore: `${loseScore} – ${winScore}`,
+        totalEveningPoints: loseEveningPoints,
+      },
+      semifinalists,
+    };
+  }
+
   return {
     ...staticFallback,
     tournamentTitle: state.tournament.title,
@@ -214,6 +468,16 @@ function buildLiveClassementDataset(
     qualification: summary.qualification,
     qualifiedLookup,
     knockoutMatches,
+    eveningStats: {
+      ...staticFallback.eveningStats,
+      tournamentTitle: state.tournament.title,
+      eventDateLabel: state.tournament.eventDateLabel,
+      schoolYear: state.tournament.schoolYear,
+      totalTeams: state.teams.length,
+      totalDealsPlayed: summary.totalDealsPlayed,
+      totalPointsScoredAllMatches: summary.totalPointsAllMatches,
+      podium,
+    },
   };
 }
 
@@ -648,6 +912,98 @@ export function ClassementView() {
     }
     return dataset;
   }, [activeArchivedTournament, dataset, staticDataset]);
+
+  const activeTournamentStateForView = useMemo(() => {
+    if (
+      activeArchivedTournament !== null &&
+      activeArchivedTournament.snapshotState !== undefined
+    ) {
+      return activeArchivedTournament.snapshotState;
+    }
+    return state;
+  }, [activeArchivedTournament, state]);
+
+  const orderedTournamentStandings = useMemo(() => {
+    return buildOrderedTournamentStandings(activeTournamentStateForView);
+  }, [activeTournamentStateForView]);
+
+  const activeTournamentExcludedFromAnnual = useMemo(() => {
+    return isUploadedNonRankedExcelTournament(activeTournamentStateForView);
+  }, [activeTournamentStateForView]);
+
+  const activeTournamentFinalSummary = useMemo(() => {
+    const finalMatch =
+      activeTournamentStateForView.matches.find((m) => m.phase === "final") ??
+      null;
+    if (
+      finalMatch !== null &&
+      (finalMatch.status === "completed" || finalMatch.status === "forfeit") &&
+      finalMatch.winnerTeamId !== null
+    ) {
+      const winnerTeam = findUnifiedTeam(
+        activeTournamentStateForView.teams,
+        finalMatch.winnerTeamId,
+      );
+      let loserTeamId = finalMatch.teamAId;
+      let winScore = finalMatch.scoreTeamB;
+      let loseScore = finalMatch.scoreTeamA;
+      if (finalMatch.winnerTeamId === finalMatch.teamAId) {
+        loserTeamId = finalMatch.teamBId;
+        winScore = finalMatch.scoreTeamA;
+        loseScore = finalMatch.scoreTeamB;
+      }
+      const loserTeam = findUnifiedTeam(
+        activeTournamentStateForView.teams,
+        loserTeamId,
+      );
+      let winnerLabel = "Vainqueurs";
+      if (winnerTeam !== null) {
+        winnerLabel = formatPlayersPrimaryName(
+          winnerTeam.player1Name,
+          winnerTeam.player2Name,
+        );
+      }
+      let finalistLabel = "Finalistes";
+      if (loserTeam !== null) {
+        finalistLabel = formatPlayersPrimaryName(
+          loserTeam.player1Name,
+          loserTeam.player2Name,
+        );
+      }
+      return {
+        hasWinner: true,
+        winnerLabel,
+        finalistLabel,
+        scoreLabel: `${winScore} – ${loseScore}`,
+        semifinalists: displayedTournamentDataset.eveningStats.podium.semifinalists,
+      };
+    }
+
+    if (
+      activeArchivedTournament !== null &&
+      activeArchivedTournament.winnerPairLabel.trim().length > 0
+    ) {
+      return {
+        hasWinner: true,
+        winnerLabel: activeArchivedTournament.winnerPairLabel,
+        finalistLabel: activeArchivedTournament.finalistPairLabel,
+        scoreLabel: null,
+        semifinalists: displayedTournamentDataset.eveningStats.podium.semifinalists,
+      };
+    }
+
+    return {
+      hasWinner: false,
+      winnerLabel: "",
+      finalistLabel: "",
+      scoreLabel: null,
+      semifinalists: [],
+    };
+  }, [
+    activeTournamentStateForView,
+    activeArchivedTournament,
+    displayedTournamentDataset.eveningStats.podium.semifinalists,
+  ]);
 
   const visiblePools = useMemo(() => {
     if (selectedPoolNumber === 0) {
@@ -2718,6 +3074,186 @@ export function ClassementView() {
             )}
           </div>
 
+          {/* VAINQUEURS DU TOURNOI MIS EN AVANT TOUT EN HAUT DE LA CATEGORIE TOURNOIS */}
+          {activeTournamentFinalSummary.hasWinner && (
+            <div
+              className="card"
+              style={{
+                backgroundColor: "#161210",
+                color: "#F7F2E8",
+                border: "2px solid #E8A628",
+                padding: "16px 18px",
+                display: "flex",
+                flexDirection: "column",
+                gap: "12px",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "10px",
+                  flexWrap: "wrap",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <span
+                    className="badge badge-amber"
+                    style={{
+                      backgroundColor: "#E8A628",
+                      color: "#161210",
+                      fontWeight: 800,
+                    }}
+                  >
+                    <TrophyIcon size={13} />
+                    <span>Vainqueurs du tournoi</span>
+                  </span>
+                  {activeTournamentExcludedFromAnnual && (
+                    <span
+                      className="badge"
+                      style={{
+                        backgroundColor: "rgba(247, 242, 232, 0.12)",
+                        color: "#DFD4C0",
+                        border: "1px solid rgba(247, 242, 232, 0.25)",
+                      }}
+                    >
+                      Hors classement annuel
+                    </span>
+                  )}
+                </div>
+
+                {activeTournamentFinalSummary.scoreLabel !== null && (
+                  <span
+                    className="font-display tabular-nums"
+                    style={{
+                      fontSize: "24px",
+                      fontWeight: 800,
+                      color: "#E8A628",
+                      letterSpacing: "0.02em",
+                    }}
+                  >
+                    Finale : {activeTournamentFinalSummary.scoreLabel}
+                  </span>
+                )}
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                  gap: "10px",
+                }}
+              >
+                <div
+                  style={{
+                    padding: "12px 14px",
+                    borderRadius: "10px",
+                    backgroundColor: "rgba(232, 166, 40, 0.14)",
+                    border: "1.5px solid #E8A628",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: "11px",
+                      fontWeight: 800,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.06em",
+                      color: "#E8A628",
+                    }}
+                  >
+                    #1 · Champions
+                  </div>
+                  <div
+                    className="font-display"
+                    style={{
+                      fontSize: "28px",
+                      fontWeight: 800,
+                      textTransform: "uppercase",
+                      lineHeight: 1.05,
+                      marginTop: "3px",
+                      color: "#FFFDF8",
+                    }}
+                  >
+                    {activeTournamentFinalSummary.winnerLabel}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: "12px 14px",
+                    borderRadius: "10px",
+                    backgroundColor: "rgba(255, 253, 248, 0.06)",
+                    border: "1px solid rgba(247, 242, 232, 0.18)",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: "11px",
+                      fontWeight: 800,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.06em",
+                      color: "#CBBCA8",
+                    }}
+                  >
+                    #2 · Finalistes
+                  </div>
+                  <div
+                    className="font-display"
+                    style={{
+                      fontSize: "24px",
+                      fontWeight: 800,
+                      textTransform: "uppercase",
+                      lineHeight: 1.05,
+                      marginTop: "3px",
+                      color: "#F7F2E8",
+                    }}
+                  >
+                    {activeTournamentFinalSummary.finalistLabel}
+                  </div>
+                </div>
+
+                {activeTournamentFinalSummary.semifinalists.length > 0 && (
+                  <div
+                    style={{
+                      padding: "12px 14px",
+                      borderRadius: "10px",
+                      backgroundColor: "rgba(255, 253, 248, 0.04)",
+                      border: "1px solid rgba(247, 242, 232, 0.14)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: "11px",
+                        fontWeight: 800,
+                        textTransform: "uppercase",
+                        letterSpacing: "0.06em",
+                        color: "#A64622",
+                      }}
+                    >
+                      #3–4 · Demi-finalistes
+                    </div>
+                    <div
+                      style={{
+                        marginTop: "4px",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "2px",
+                        fontSize: "14px",
+                        fontWeight: 700,
+                        color: "#F7F2E8",
+                      }}
+                    >
+                      {activeTournamentFinalSummary.semifinalists.map((sf) => (
+                        <span key={sf.teamName}>{sf.teamName}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* BANDEAU D'IDENTITE DU TOURNOI SELECTIONNE (AVEC SON AFFICHE) */}
           {activeArchivedTournament !== null && (
             <div
@@ -3002,70 +3538,108 @@ export function ClassementView() {
             </div>
           )}
 
-          {/* VUE PODIUM & EQUIPES (DIRECT OU ARCHIVE) */}
+          {/* VUE PODIUM & EQUIPES (DIRECT OU ARCHIVE, VAINQUEURS TOUJOURS EN HAUT) */}
           {tournamentTab === "podium" && (
             <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              {activeArchivedTournament !== null && (
+              {orderedTournamentStandings.length > 0 && (
                 <div className="card">
                   <h3 className="section-title" style={{ marginBottom: "8px" }}>
-                    Bilan des équipes ({activeArchivedTournament.standings.length})
+                    Classement complet du tournoi ({orderedTournamentStandings.length} équipes)
                   </h3>
-                  {activeArchivedTournament.standings.map((row) => (
-                    <div
-                      key={`${row.rank}-${row.pairLabel}`}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        padding: "8px 0",
-                        borderBottom: "1px solid var(--border-subtle)",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                        <strong className="font-display" style={{ fontSize: "20px", width: "26px" }}>
-                          #{row.rank}
-                        </strong>
-                        <div>
-                          <strong>{row.pairLabel}</strong>
-                          <div style={{ fontSize: "12px", color: "var(--ink-muted)" }}>
-                            {row.stageLabel} · {row.matchesWon}V–{row.matchesLost}D
+                  {orderedTournamentStandings.map((row) => {
+                    let rankBadgeColor = "var(--ink-muted)";
+                    if (row.rank === 1) {
+                      rankBadgeColor = "#E8A628";
+                    } else if (row.rank === 2) {
+                      rankBadgeColor = "var(--ink-primary)";
+                    } else if (row.rank <= 4) {
+                      rankBadgeColor = "#A64622";
+                    }
+                    return (
+                      <div
+                        key={`${row.rank}-${row.teamId}`}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          padding: "9px 0",
+                          borderBottom: "1px solid var(--border-subtle)",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                          <strong
+                            className="font-display tabular-nums"
+                            style={{
+                              fontSize: "21px",
+                              width: "30px",
+                              color: rankBadgeColor,
+                            }}
+                          >
+                            #{row.rank}
+                          </strong>
+                          <div>
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                              <strong>{row.pairLabel}</strong>
+                              {row.rank === 1 && (
+                                <span className="badge badge-amber" style={{ fontSize: "10px", padding: "1px 6px" }}>
+                                  Vainqueurs
+                                </span>
+                              )}
+                              {row.rank === 2 && (
+                                <span className="badge badge-neutral" style={{ fontSize: "10px", padding: "1px 6px" }}>
+                                  Finalistes
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ fontSize: "12px", color: "var(--ink-muted)" }}>
+                              {row.stageLabel} · {row.matchesWon}V–{row.matchesLost}D
+                            </div>
                           </div>
                         </div>
+                        <strong className="font-display tabular-nums" style={{ fontSize: "22px" }}>
+                          {row.pointsScored} pts
+                        </strong>
                       </div>
-                      <strong className="font-display tabular-nums" style={{ fontSize: "22px" }}>
-                        {row.pointsScored} pts
-                      </strong>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
-              {activeArchivedTournament === null && (
-                <div className="podium-grid">
-                  <article className="card-ruled">
-                    <span className="eyebrow">1re Place · Finale 1000 pts</span>
-                    <h2 className="section-title" style={{ marginTop: "6px" }}>
-                      {displayedTournamentDataset.eveningStats.podium.winner.teamName}
-                    </h2>
-                    <p style={{ margin: "4px 0", fontSize: "13px" }}>
-                      {displayedTournamentDataset.eveningStats.podium.winner.finalScore} ·{" "}
-                      {displayedTournamentDataset.eveningStats.podium.winner.totalEveningPoints} pts
-                    </p>
-                  </article>
-
-                  <article className="card">
-                    <span className="eyebrow">Finaliste · 2e Place</span>
-                    <h2 className="section-title" style={{ marginTop: "6px" }}>
-                      {displayedTournamentDataset.eveningStats.podium.finalist.teamName}
-                    </h2>
-                    <p style={{ margin: "4px 0", fontSize: "13px" }}>
-                      {displayedTournamentDataset.eveningStats.podium.finalist.finalScore} ·{" "}
-                      {displayedTournamentDataset.eveningStats.podium.finalist.totalEveningPoints}{" "}
-                      pts
-                    </p>
-                  </article>
-                </div>
-              )}
+              {orderedTournamentStandings.length === 0 &&
+                activeArchivedTournament !== null && (
+                  <div className="card">
+                    <h3 className="section-title" style={{ marginBottom: "8px" }}>
+                      Bilan des équipes ({activeArchivedTournament.standings.length})
+                    </h3>
+                    {activeArchivedTournament.standings.map((row) => (
+                      <div
+                        key={`${row.rank}-${row.pairLabel}`}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          padding: "8px 0",
+                          borderBottom: "1px solid var(--border-subtle)",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                          <strong className="font-display" style={{ fontSize: "20px", width: "26px" }}>
+                            #{row.rank}
+                          </strong>
+                          <div>
+                            <strong>{row.pairLabel}</strong>
+                            <div style={{ fontSize: "12px", color: "var(--ink-muted)" }}>
+                              {row.stageLabel} · {row.matchesWon}V–{row.matchesLost}D
+                            </div>
+                          </div>
+                        </div>
+                        <strong className="font-display tabular-nums" style={{ fontSize: "22px" }}>
+                          {row.pointsScored} pts
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+                )}
             </div>
           )}
         </section>

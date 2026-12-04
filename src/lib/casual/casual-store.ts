@@ -8,6 +8,7 @@ import {
   formatPlayersPrimaryName,
   type UnifiedTournamentState,
 } from "@/lib/tournament/live-store-types";
+import { isUploadedNonRankedExcelTournament } from "@/lib/tournament/excel-test-tournament";
 
 export const CASUAL_STORE_KEY = "coincheirb-casual-games-v2";
 export const PLAYER_DIRECTORY_STORE_KEY = "coincheirb-player-directory-v1";
@@ -1262,16 +1263,25 @@ export function computeCombinedAnnualLeaderboard(
     ensurePlayer(entry.name);
   }
 
-  // Rassemble tous les tournois a comptabiliser (archives + tournoi actif)
+  // Rassemble tous les tournois a comptabiliser (archives + tournoi actif),
+  // en excluant uniquement les tournois marques hors classement annuel (ex. tournoi Excel uploade).
   const allTournaments: UnifiedTournamentState[] = [];
   if (archivedSnapshots !== undefined) {
     for (const snap of archivedSnapshots) {
-      if (snap && Array.isArray(snap.teams) && snap.teams.length > 0) {
+      if (
+        snap &&
+        Array.isArray(snap.teams) &&
+        snap.teams.length > 0 &&
+        !isUploadedNonRankedExcelTournament(snap)
+      ) {
         allTournaments.push(snap);
       }
     }
   }
-  if (tournamentState.teams.length > 0) {
+  if (
+    tournamentState.teams.length > 0 &&
+    !isUploadedNonRankedExcelTournament(tournamentState)
+  ) {
     allTournaments.push(tournamentState);
   }
 
@@ -1869,12 +1879,20 @@ export function computeEnseirbTeamLeaderboard(
   const allTournaments: UnifiedTournamentState[] = [];
   if (archivedSnapshots !== undefined) {
     for (const snap of archivedSnapshots) {
-      if (snap && Array.isArray(snap.teams) && snap.teams.length > 0) {
+      if (
+        snap &&
+        Array.isArray(snap.teams) &&
+        snap.teams.length > 0 &&
+        !isUploadedNonRankedExcelTournament(snap)
+      ) {
         allTournaments.push(snap);
       }
     }
   }
-  if (tournamentState.teams.length > 0) {
+  if (
+    tournamentState.teams.length > 0 &&
+    !isUploadedNonRankedExcelTournament(tournamentState)
+  ) {
     allTournaments.push(tournamentState);
   }
 
@@ -2400,16 +2418,24 @@ export function computePlayerMatchHistoryMap(
     }
   }
 
-  // 2. Matchs de tournois officiels (archives + actif)
+  // 2. Matchs de tournois officiels (archives + actif, hors tournois exclus du classement annuel)
   const allTournaments: UnifiedTournamentState[] = [];
   if (archivedSnapshots !== undefined) {
     for (const snap of archivedSnapshots) {
-      if (snap && Array.isArray(snap.teams) && snap.teams.length > 0) {
+      if (
+        snap &&
+        Array.isArray(snap.teams) &&
+        snap.teams.length > 0 &&
+        !isUploadedNonRankedExcelTournament(snap)
+      ) {
         allTournaments.push(snap);
       }
     }
   }
-  if (tournamentState.teams.length > 0) {
+  if (
+    tournamentState.teams.length > 0 &&
+    !isUploadedNonRankedExcelTournament(tournamentState)
+  ) {
     allTournaments.push(tournamentState);
   }
 
@@ -2676,12 +2702,20 @@ export function computeDuoMatchHistoryMap(
   const allTournaments: UnifiedTournamentState[] = [];
   if (archivedSnapshots !== undefined) {
     for (const snap of archivedSnapshots) {
-      if (snap && Array.isArray(snap.teams) && snap.teams.length > 0) {
+      if (
+        snap &&
+        Array.isArray(snap.teams) &&
+        snap.teams.length > 0 &&
+        !isUploadedNonRankedExcelTournament(snap)
+      ) {
         allTournaments.push(snap);
       }
     }
   }
-  if (tournamentState.teams.length > 0) {
+  if (
+    tournamentState.teams.length > 0 &&
+    !isUploadedNonRankedExcelTournament(tournamentState)
+  ) {
     allTournaments.push(tournamentState);
   }
 
@@ -2937,55 +2971,57 @@ export function computePartnerCompatibilityProfile(params: {
       );
     }
 
-    for (const m of params.tournamentState.matches) {
-      if (
-        (m.status !== "completed" && m.status !== "forfeit") ||
-        m.winnerTeamId === null
-      ) {
-        continue;
-      }
-      const tA = findUnifiedTeam(params.tournamentState.teams, m.teamAId);
-      const tB = findUnifiedTeam(params.tournamentState.teams, m.teamBId);
-      if (tA === null || tB === null) {
-        continue;
-      }
-      let winSide: "team_a" | "team_b" = "team_a";
-      if (m.winnerTeamId === tB.id) {
-        winSide = "team_b";
-      }
-      let cA = 0;
-      let cB = 0;
-      let genA = 0;
-      let genB = 0;
-      for (const d of m.deals) {
-        if (d.specialAnnouncement === "capot" && d.announcementOutcome === "passed") {
-          if (d.pointsTeamA >= d.pointsTeamB) {
-            cA += 1;
-          } else {
-            cB += 1;
-          }
-        } else if (
-          d.specialAnnouncement === "generale" &&
-          d.announcementOutcome === "passed"
+    if (!isUploadedNonRankedExcelTournament(params.tournamentState)) {
+      for (const m of params.tournamentState.matches) {
+        if (
+          (m.status !== "completed" && m.status !== "forfeit") ||
+          m.winnerTeamId === null
         ) {
-          if (d.pointsTeamA >= d.pointsTeamB) {
-            genA += 1;
-          } else {
-            genB += 1;
+          continue;
+        }
+        const tA = findUnifiedTeam(params.tournamentState.teams, m.teamAId);
+        const tB = findUnifiedTeam(params.tournamentState.teams, m.teamBId);
+        if (tA === null || tB === null) {
+          continue;
+        }
+        let winSide: "team_a" | "team_b" = "team_a";
+        if (m.winnerTeamId === tB.id) {
+          winSide = "team_b";
+        }
+        let cA = 0;
+        let cB = 0;
+        let genA = 0;
+        let genB = 0;
+        for (const d of m.deals) {
+          if (d.specialAnnouncement === "capot" && d.announcementOutcome === "passed") {
+            if (d.pointsTeamA >= d.pointsTeamB) {
+              cA += 1;
+            } else {
+              cB += 1;
+            }
+          } else if (
+            d.specialAnnouncement === "generale" &&
+            d.announcementOutcome === "passed"
+          ) {
+            if (d.pointsTeamA >= d.pointsTeamB) {
+              genA += 1;
+            } else {
+              genB += 1;
+            }
           }
         }
+        inspectMatch(
+          [tA.player1Name, tA.player2Name],
+          [tB.player1Name, tB.player2Name],
+          m.scoreTeamA,
+          m.scoreTeamB,
+          winSide,
+          cA,
+          cB,
+          genA,
+          genB,
+        );
       }
-      inspectMatch(
-        [tA.player1Name, tA.player2Name],
-        [tB.player1Name, tB.player2Name],
-        m.scoreTeamA,
-        m.scoreTeamB,
-        winSide,
-        cA,
-        cB,
-        genA,
-        genB,
-      );
     }
   }
 

@@ -451,11 +451,45 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       teamB: [sanitizePlainName(g.teamB[0]), sanitizePlainName(g.teamB[1])],
     };
 
+    let persistedGame: CasualGameRecord = cleanGame;
+
     await savePersistedSeasonState(({ games }) => {
+      const existing = games.get(cleanGame.id);
+      if (existing !== undefined && existing.adminEditedAt !== undefined && existing.adminEditedAt !== null) {
+        const existingAdminTs = existing.adminEditedAt;
+        const incomingAdminTs = cleanGame.adminEditedAt ?? "";
+        const incomingDisputeTs = cleanGame.disputeAt ?? "";
+
+        // Un client avec une copie locale perimee ne peut JAMAIS ecraser une correction
+        // ou une cloture de signalement validee par l'Administrateur.
+        if (incomingAdminTs < existingAdminTs) {
+          if (
+            cleanGame.disputeStatus === "open" &&
+            incomingDisputeTs.length > 0 &&
+            incomingDisputeTs > existingAdminTs
+          ) {
+            persistedGame = {
+              ...existing,
+              disputeStatus: "open",
+              disputeBy: cleanGame.disputeBy,
+              disputeReason: cleanGame.disputeReason,
+              disputeAt: cleanGame.disputeAt,
+              disputeDealNumber: cleanGame.disputeDealNumber,
+              disputeTarget: cleanGame.disputeTarget,
+            };
+            games.set(cleanGame.id, persistedGame);
+          } else {
+            persistedGame = existing;
+          }
+          return;
+        }
+      }
+
+      persistedGame = cleanGame;
       games.set(cleanGame.id, cleanGame);
     });
 
-    return NextResponse.json({ ok: true, game: cleanGame }, { status: 200 });
+    return NextResponse.json({ ok: true, game: persistedGame }, { status: 200 });
   } catch (error) {
     return buildSafeErrorResponse(error);
   }

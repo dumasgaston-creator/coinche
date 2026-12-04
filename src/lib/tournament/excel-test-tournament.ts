@@ -409,7 +409,7 @@ export function createExcelTestTournamentWithHuitiemesState(): UnifiedTournament
     updatedAtLabel: "22h40",
   });
 
-  // Grande Finale (Maxence / Ghezzouz vs Mathis / Showshow)
+  // Grande Finale (Maxence / Ghezzouz vs Mathis / Showshow : 890 - 1000)
   matches.push({
     id: "ko-final-1",
     phase: "final",
@@ -422,32 +422,32 @@ export function createExcelTestTournamentWithHuitiemesState(): UnifiedTournament
     teamBId: sf2B,
     seedA: 1,
     seedB: 4,
-    scoreTeamA: 0,
-    scoreTeamB: 0,
+    scoreTeamA: 890,
+    scoreTeamB: 1000,
     targetScore: 1000,
     maxDeals: null,
-    dealsPlayed: 0,
-    deals: [],
-    isDirectFinalScore: false,
-    status: "in_progress",
-    winnerTeamId: null,
+    dealsPlayed: 6,
+    deals: makeSyntheticDeals("ko-final-1", 890, 1000),
+    isDirectFinalScore: true,
+    status: "completed",
+    winnerTeamId: sf2B,
     forfeitTeamId: null,
     lockedByAdmin: false,
     nextMatchId: null,
     nextMatchSlot: null,
-    highlightNote: "Grande Finale 1000 pts",
+    highlightNote: "Grande Finale 1000 pts · Vainqueurs Mathis / Showshow (1000 – 890)",
     updatedByRole: "admin",
-    updatedAtLabel: "22h50",
+    updatedAtLabel: "23h15",
   });
 
   const tournament: UnifiedTournamentMeta = {
     id: "00000000-0000-4000-8000-000000000001",
     title: "Voulez-vous coincher avec moi ce soir ?",
     eventDate: "2026-11-29",
-    eventDateLabel: "Tournoi Officiel · 23 équipes & Huitièmes",
+    eventDateLabel: "Tournoi Hors Classement Annuel · 23 équipes & Huitièmes",
     startsAtLabel: "18h30",
     schoolYear: "2026-2027",
-    status: "final",
+    status: "completed",
     registrationsLocked: true,
     playerScoreEditingEnabled: true,
     roundOf16Threshold: 12,
@@ -460,7 +460,8 @@ export function createExcelTestTournamentWithHuitiemesState(): UnifiedTournament
     posterMimeLabel: "image/jpeg",
     posterSizeLabel: "Affiche officielle",
     winnerPhotoUrl: "/assets/vainqueurs/vainqueur-01.jpg",
-    winnerPhotoCaption: "Finalistes : Maxence / Ghezzouz vs Mathis / Showshow",
+    winnerPhotoCaption: "Vainqueurs : Mathis / Showshow (1000 – 890 vs Maxence / Ghezzouz)",
+    excludeFromAnnualRanking: true,
   };
 
   return {
@@ -472,5 +473,98 @@ export function createExcelTestTournamentWithHuitiemesState(): UnifiedTournament
     matches,
     alerts: [],
     liveFeed: [],
+  };
+}
+
+/**
+ * Identifie uniquement le tournoi Excel uploade (23 equipes, Mathis/Showshow vs Maxence/Ghezzouz)
+ * qui ne compte pas pour le classement annuel.
+ */
+export function isUploadedNonRankedExcelTournament(
+  state: UnifiedTournamentState | null | undefined,
+): boolean {
+  if (state === null || state === undefined || !state.tournament) {
+    return false;
+  }
+  if (state.tournament.excludeFromAnnualRanking === true) {
+    return true;
+  }
+  if (!Array.isArray(state.teams) || state.teams.length !== 23) {
+    return false;
+  }
+  const hasMathisShowshow = state.teams.some(
+    (t) =>
+      t.id === "team-f3" ||
+      (normalizeComparisonKey(t.player1Name) === "mathis" &&
+        normalizeComparisonKey(t.player2Name) === "showshow"),
+  );
+  const hasMaxenceGhezzouz = state.teams.some(
+    (t) =>
+      t.id === "team-e4" ||
+      (normalizeComparisonKey(t.player1Name) === "maxence" &&
+        normalizeComparisonKey(t.player2Name) === "ghezzouz"),
+  );
+  return hasMathisShowshow && hasMaxenceGhezzouz;
+}
+
+/**
+ * Si ce tournoi Excel deja uploade est encore sauvegarde sans score de finale (0-0),
+ * applique automatiquement le score officiel 1000 / 890 pour Mathis / Showshow
+ * et marque `excludeFromAnnualRanking: true`.
+ */
+export function normalizeUploadedExcelTournamentState(
+  state: UnifiedTournamentState,
+): UnifiedTournamentState {
+  if (!isUploadedNonRankedExcelTournament(state)) {
+    return state;
+  }
+
+  let changed = state.tournament.excludeFromAnnualRanking !== true;
+  const nextMatches = state.matches.map((m) => {
+    if (
+      m.id === "ko-final-1" &&
+      m.phase === "final" &&
+      m.scoreTeamA === 0 &&
+      m.scoreTeamB === 0 &&
+      m.status !== "completed"
+    ) {
+      changed = true;
+      const winnerId = m.teamBId;
+      return {
+        ...m,
+        scoreTeamA: 890,
+        scoreTeamB: 1000,
+        dealsPlayed: 6,
+        deals: makeSyntheticDeals("ko-final-1", 890, 1000),
+        isDirectFinalScore: true,
+        status: "completed" as const,
+        winnerTeamId: winnerId,
+        highlightNote:
+          "Grande Finale 1000 pts · Vainqueurs Mathis / Showshow (1000 – 890)",
+      };
+    }
+    return m;
+  });
+
+  if (!changed) {
+    return state;
+  }
+
+  const finalMatch = nextMatches.find((m) => m.phase === "final");
+  let nextStatus = state.tournament.status;
+  if (finalMatch !== undefined && finalMatch.status === "completed") {
+    nextStatus = "completed";
+  }
+
+  return {
+    ...state,
+    tournament: {
+      ...state.tournament,
+      status: nextStatus,
+      excludeFromAnnualRanking: true,
+      winnerPhotoCaption:
+        "Vainqueurs : Mathis / Showshow (1000 – 890 vs Maxence / Ghezzouz)",
+    },
+    matches: nextMatches,
   };
 }

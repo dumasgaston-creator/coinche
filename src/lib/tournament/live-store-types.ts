@@ -117,6 +117,7 @@ export interface UnifiedTournamentMeta {
   posterSizeLabel: string;
   winnerPhotoUrl?: string;
   winnerPhotoCaption?: string;
+  excludeFromAnnualRanking?: boolean;
 }
 
 export interface UnifiedTournamentState {

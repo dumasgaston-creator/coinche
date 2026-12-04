@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   CheckIcon,
   EditIcon,
@@ -94,6 +94,25 @@ export function AdminTablesLiveGrid(props: AdminTablesLiveGridProps) {
     "team_a",
   );
   const [releaseNotice, setReleaseNotice] = useState<string | null>(null);
+  const [overrideFeedback, setOverrideFeedback] = useState<{
+    tone: "ok" | "error";
+    text: string;
+  } | null>(null);
+
+  // Synchronise le formulaire quand les matchs s'hydratent apres le 1er rendu
+  const resolvedSelectedId = selectedMatch?.id ?? "";
+  useEffect(() => {
+    if (resolvedSelectedId.length > 0 && selectedMatchId === "") {
+      const found = props.matches.find((m) => m.id === resolvedSelectedId);
+      if (found !== undefined) {
+        setSelectedMatchId(found.id);
+        setEditScoreA(String(found.scoreTeamA));
+        setEditScoreB(String(found.scoreTeamB));
+        setEditStatus(found.status);
+        setEditLocked(found.lockedByAdmin);
+      }
+    }
+  }, [resolvedSelectedId, selectedMatchId, props.matches]);
 
   async function handleReleaseTableMarker(matchId: string) {
     setReleaseNotice(null);
@@ -121,31 +140,65 @@ export function AdminTablesLiveGrid(props: AdminTablesLiveGridProps) {
     setEditScoreB(String(match.scoreTeamB));
     setEditStatus(match.status);
     setEditLocked(match.lockedByAdmin);
+    setOverrideFeedback(null);
   }
 
-  function handleSaveOverride(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submitOverrideWithStatus(forcedStatus?: MatchStatus) {
     if (selectedMatch === null) {
       return;
     }
+    setOverrideFeedback(null);
 
     const parsedA = Math.max(
       0,
-      Math.min(5000, Number.parseInt(editScoreA, 10) || 0),
+      Math.min(5000, Number.parseInt(editScoreA.trim(), 10) || 0),
     );
     const parsedB = Math.max(
       0,
-      Math.min(5000, Number.parseInt(editScoreB, 10) || 0),
+      Math.min(5000, Number.parseInt(editScoreB.trim(), 10) || 0),
     );
+
+    let targetStatus: MatchStatus = editStatus;
+    if (forcedStatus !== undefined) {
+      targetStatus = forcedStatus;
+      setEditStatus(forcedStatus);
+    }
+
+    if (targetStatus === "completed" && parsedA === parsedB) {
+      setOverrideFeedback({
+        tone: "error",
+        text: "Impossible de terminer un match sur une égalité : saisissez deux scores différents avant de valider.",
+      });
+      return;
+    }
+
+    setEditScoreA(String(parsedA));
+    setEditScoreB(String(parsedB));
 
     props.onForceUpdateMatch({
       matchId: selectedMatch.id,
       scoreTeamA: parsedA,
       scoreTeamB: parsedB,
-      status: editStatus,
+      status: targetStatus,
       lockedByAdmin: editLocked,
       forfeitTeamId: selectedMatch.forfeitTeamId,
     });
+
+    let statusWord = "mis à jour";
+    if (targetStatus === "completed") {
+      statusWord = "terminé et validé";
+    } else if (targetStatus === "forfeit") {
+      statusWord = "marqué forfait";
+    }
+    setOverrideFeedback({
+      tone: "ok",
+      text: `Match ${statusWord} : ${parsedA} – ${parsedB}. Poules, arbre et /live synchronisés.`,
+    });
+  }
+
+  function handleSaveOverride(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    submitOverrideWithStatus();
   }
 
   function handleDeclareForfeit(forfeitSide: "team_a" | "team_b") {
@@ -349,7 +402,11 @@ export function AdminTablesLiveGrid(props: AdminTablesLiveGridProps) {
       </div>
 
       {selectedMatch !== null && (
-        <form className="admin-override-box" onSubmit={handleSaveOverride}>
+        <form
+          className="admin-override-box"
+          onSubmit={handleSaveOverride}
+          noValidate
+        >
           <div className="admin-panel-header">
             <div>
               <span className="eyebrow">
@@ -452,9 +509,10 @@ export function AdminTablesLiveGrid(props: AdminTablesLiveGridProps) {
               <input
                 id="admin-override-score-a"
                 type="number"
+                inputMode="numeric"
                 min={0}
                 max={5000}
-                step={10}
+                step={1}
                 className="field-input field-input-score"
                 value={editScoreA}
                 onChange={(e) => setEditScoreA(e.target.value)}
@@ -471,9 +529,10 @@ export function AdminTablesLiveGrid(props: AdminTablesLiveGridProps) {
               <input
                 id="admin-override-score-b"
                 type="number"
+                inputMode="numeric"
                 min={0}
                 max={5000}
-                step={10}
+                step={1}
                 className="field-input field-input-score"
                 value={editScoreB}
                 onChange={(e) => setEditScoreB(e.target.value)}
@@ -495,9 +554,18 @@ export function AdminTablesLiveGrid(props: AdminTablesLiveGridProps) {
               <option value="forfeit">Forfait</option>
             </select>
 
+            <button
+              type="button"
+              className="btn btn-sm btn-pass"
+              onClick={() => submitOverrideWithStatus("completed")}
+            >
+              <CheckIcon size={15} />
+              <span>Terminer &amp; Valider ce match</span>
+            </button>
+
             <button type="submit" className="btn btn-sm btn-primary">
               <CheckIcon size={15} />
-              <span>Enregistrer le score force</span>
+              <span>Enregistrer le score forcé</span>
             </button>
 
             <button
@@ -518,6 +586,26 @@ export function AdminTablesLiveGrid(props: AdminTablesLiveGridProps) {
               <span>Forfait {selectedTeamBName}</span>
             </button>
           </div>
+
+          {overrideFeedback !== null && overrideFeedback.tone === "ok" && (
+            <div
+              className="banner banner-pass"
+              role="status"
+              style={{ marginTop: "8px" }}
+            >
+              <span>{overrideFeedback.text}</span>
+            </div>
+          )}
+
+          {overrideFeedback !== null && overrideFeedback.tone === "error" && (
+            <div
+              className="banner banner-fail"
+              role="alert"
+              style={{ marginTop: "8px" }}
+            >
+              <span>{overrideFeedback.text}</span>
+            </div>
+          )}
 
           <div
             style={{

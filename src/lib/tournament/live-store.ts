@@ -2,6 +2,7 @@ import {
   normalizeComparisonKey,
   sanitizePlainName,
 } from "@/lib/security/sanitize";
+import { normalizeUploadedExcelTournamentState } from "@/lib/tournament/excel-test-tournament";
 import { generateKnockoutBracket } from "@/lib/tournament/bracket";
 import {
   LIVE_ANNOUNCEMENT_STORAGE_KEY,
@@ -58,6 +59,7 @@ let cachedState: UnifiedTournamentState | null = null;
 let lastSyncedRevision = 0;
 let remoteSyncMode: "supabase" | "local" = "local";
 let inFlightRemoteMutationCount = 0;
+let remoteMutationQueue: Promise<unknown> = Promise.resolve();
 const seenRemoteEventIds = new Set<string>();
 
 export function getRemoteSyncMeta(): {
@@ -131,23 +133,36 @@ export function hydrateUnifiedStateFromRemote(params: {
   if (params.revision > lastSyncedRevision) {
     lastSyncedRevision = params.revision;
   }
-  writeUnifiedTournamentState(params.state, { skipRemoteAdminSync: true });
+  const normalizedRemote = normalizeUploadedExcelTournamentState(params.state);
+  writeUnifiedTournamentState(normalizedRemote, { skipRemoteAdminSync: true });
   return true;
 }
 
-function pushRemoteSyncAction(body: Record<string, unknown>): void {
+function pushRemoteSyncAction(
+  body: Record<string, unknown>,
+): Promise<{ ok: boolean; error: string | null }> {
   if (typeof window === "undefined") {
-    return;
+    return Promise.resolve({ ok: true, error: null });
   }
   inFlightRemoteMutationCount += 1;
-  void fetch("/api/tournament/state", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  })
-    .then(async (res) => {
+
+  const runRequest = async (): Promise<{ ok: boolean; error: string | null }> => {
+    try {
+      const res = await fetch("/api/tournament/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
       if (!res.ok) {
-        return;
+        const errBody = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        return {
+          ok: false,
+          error:
+            errBody?.error ??
+            `Erreur de synchronisation serveur (${res.status}).`,
+        };
       }
       const data = (await res.json().catch(() => null)) as {
         mode?: string;
@@ -157,7 +172,7 @@ function pushRemoteSyncAction(body: Record<string, unknown>): void {
         lastEvent?: unknown;
       } | null;
       if (data === null) {
-        return;
+        return { ok: true, error: null };
       }
       if (data.mode === "supabase") {
         remoteSyncMode = "supabase";
@@ -177,16 +192,23 @@ function pushRemoteSyncAction(body: Record<string, unknown>): void {
       } else if (data.mode === "local_fallback") {
         remoteSyncMode = "local";
       }
-    })
-    .catch(() => {
-      // Repli silencieux sur le stockage local en cas de coupure reseau
-    })
-    .finally(() => {
+      return { ok: true, error: null };
+    } catch {
+      return {
+        ok: false,
+        error: "Connexion serveur interrompue (sauvegarde locale conservée).",
+      };
+    } finally {
       inFlightRemoteMutationCount = Math.max(
         0,
         inFlightRemoteMutationCount - 1,
       );
-    });
+    }
+  };
+
+  const chained = remoteMutationQueue.then(runRequest, runRequest);
+  remoteMutationQueue = chained.catch(() => undefined);
+  return chained;
 }
 
 function isValidStoredState(raw: unknown): raw is UnifiedTournamentState {
@@ -248,8 +270,9 @@ export function readUnifiedTournamentState(): UnifiedTournamentState {
     if (raw !== null && raw.length > 0) {
       const parsed: unknown = JSON.parse(raw);
       if (isValidStoredState(parsed)) {
-        cachedState = parsed;
-        return parsed;
+        const normalized = normalizeUploadedExcelTournamentState(parsed);
+        cachedState = normalized;
+        return normalized;
       }
     }
   } catch {
@@ -947,16 +970,19 @@ function formatKnockoutEliminationLabel(phase: MatchPhase): string {
 /**
  * Diffuse un pop-up special /live (Capri-Seum elimination, Champions, Premiere donne).
  */
-export function broadcastSpecialLiveEventFromStore(params: {
-  specialKind: "elimination" | "almost_there" | "champion" | "first_deal";
-  tableNumber: number;
-  teamName: string;
-  opponentName: string | null;
-  pointsAwarded: number | null;
-  customHeadline: string;
-  customBadge: string;
-  contractNote: string | null;
-}): void {
+export function broadcastSpecialLiveEventFromStore(
+  params: {
+    specialKind: "elimination" | "almost_there" | "champion" | "first_deal";
+    tableNumber: number;
+    teamName: string;
+    opponentName: string | null;
+    pointsAwarded: number | null;
+    customHeadline: string;
+    customBadge: string;
+    contractNote: string | null;
+  },
+  options?: { skipRemoteSync?: boolean },
+): Record<string, unknown> {
   let phase: LivePopupPhase = "announced";
   if (params.specialKind === "elimination") {
     phase = "failed";
@@ -970,7 +996,7 @@ export function broadcastSpecialLiveEventFromStore(params: {
   const eventId = `special-${params.specialKind}-${Date.now()}`;
   seenRemoteEventIds.add(eventId);
 
-  dispatchLiveEventPayload({
+  const eventPayload: Record<string, unknown> = {
     id: eventId,
     specialKind: params.specialKind,
     table_number: params.tableNumber,
@@ -983,19 +1009,27 @@ export function broadcastSpecialLiveEventFromStore(params: {
     customBadge: params.customBadge,
     contractNote: params.contractNote,
     created_at: new Date().toISOString(),
-  });
+  };
 
-  pushRemoteSyncAction({
-    action: "broadcast_special_event",
-    payload: params,
-  });
+  dispatchLiveEventPayload(eventPayload);
+
+  if (options?.skipRemoteSync !== true) {
+    void pushRemoteSyncAction({
+      action: "broadcast_special_event",
+      payload: params,
+    });
+  }
+
+  return eventPayload;
 }
 
 function triggerAutomaticScorePopups(
   prevState: UnifiedTournamentState,
   nextState: UnifiedTournamentState,
   targetMatchId: string,
-): void {
+  options?: { skipRemoteSync?: boolean },
+): Record<string, unknown> | null {
+  let primaryEvent: Record<string, unknown> | null = null;
   // 1. Pop-up video "Premiere donne" si c'est la toute 1re donne jouee du tournoi
   let prevTotalDeals = 0;
   for (const m of prevState.matches) {
@@ -1009,7 +1043,7 @@ function triggerAutomaticScorePopups(
   const prevMatch = prevState.matches.find((m) => m.id === targetMatchId);
   const nextMatch = nextState.matches.find((m) => m.id === targetMatchId);
   if (nextMatch === undefined) {
-    return;
+    return null;
   }
 
   if (prevTotalDeals === 0 && nextTotalDeals > 0) {
@@ -1023,16 +1057,19 @@ function triggerAutomaticScorePopups(
     if (tB !== null) {
       labelB = formatPlayersPrimaryName(tB.player1Name, tB.player2Name);
     }
-    broadcastSpecialLiveEventFromStore({
-      specialKind: "first_deal",
-      tableNumber: nextMatch.tableNumber ?? 1,
-      teamName: labelA,
-      opponentName: labelB,
-      pointsAwarded: null,
-      customHeadline: "PREMIÈRE DONNE !",
-      customBadge: "COUP D'ENVOI · COINCH'EIRB",
-      contractNote: "La soirée est officiellement lancée",
-    });
+    primaryEvent = broadcastSpecialLiveEventFromStore(
+      {
+        specialKind: "first_deal",
+        tableNumber: nextMatch.tableNumber ?? 1,
+        teamName: labelA,
+        opponentName: labelB,
+        pointsAwarded: null,
+        customHeadline: "C'EST L'HEURE DE LA MÉLANGEANTE !",
+        customBadge: "PREMIÈRE DONNE · COINCH'EIRB",
+        contractNote: "C'est l'heure de la mélangeante · La soirée est lancée",
+      },
+      options,
+    );
   }
 
   // 2. Pop-ups de fin de manche :
@@ -1086,39 +1123,48 @@ function triggerAutomaticScorePopups(
       if (nextMatch.poolLabel !== null) {
         poolTag = `${nextMatch.poolLabel.toUpperCase()} · TOUR ${nextMatch.roundNumber}`;
       }
-      broadcastSpecialLiveEventFromStore({
-        specialKind: "almost_there",
-        tableNumber: nextMatch.tableNumber ?? 1,
-        teamName: winnerName,
-        opponentName: loserName,
-        pointsAwarded: winScore,
-        customHeadline: "TU Y ES PRESQUE !",
-        customBadge: `MANCHE GAGNÉE · ${poolTag}`,
-        contractNote: `Victoire ${winScore} – ${loseScore} · En route vers le trophée`,
-      });
+      primaryEvent = broadcastSpecialLiveEventFromStore(
+        {
+          specialKind: "almost_there",
+          tableNumber: nextMatch.tableNumber ?? 1,
+          teamName: winnerName,
+          opponentName: loserName,
+          pointsAwarded: winScore,
+          customHeadline: "TU Y ES PRESQUE !",
+          customBadge: `MANCHE GAGNÉE · ${poolTag}`,
+          contractNote: `Victoire ${winScore} – ${loseScore} · En route vers le trophée`,
+        },
+        options,
+      );
     } else if (nextMatch.phase === "final") {
-      broadcastSpecialLiveEventFromStore({
-        specialKind: "champion",
-        tableNumber: nextMatch.tableNumber ?? 1,
-        teamName: winnerName,
-        opponentName: loserName,
-        pointsAwarded: winScore,
-        customHeadline: "CHAMPIONS COINCH'EIRB !",
-        customBadge: `FINALE · ${winScore} – ${loseScore}`,
-        contractNote: `Victoire finale face à ${loserName}`,
-      });
+      primaryEvent = broadcastSpecialLiveEventFromStore(
+        {
+          specialKind: "champion",
+          tableNumber: nextMatch.tableNumber ?? 1,
+          teamName: winnerName,
+          opponentName: loserName,
+          pointsAwarded: winScore,
+          customHeadline: "CHAMPIONS COINCH'EIRB !",
+          customBadge: `FINALE · ${winScore} – ${loseScore}`,
+          contractNote: `Victoire finale face à ${loserName}`,
+        },
+        options,
+      );
     } else {
       const stageTag = formatKnockoutEliminationLabel(nextMatch.phase);
-      broadcastSpecialLiveEventFromStore({
-        specialKind: "elimination",
-        tableNumber: nextMatch.tableNumber ?? 1,
-        teamName: loserName,
-        opponentName: winnerName,
-        pointsAwarded: winScore,
-        customHeadline: "CAPRI-SEUM !",
-        customBadge: `ÉLIMINÉS EN ${stageTag}`,
-        contractNote: `Sortis ${loseScore} – ${winScore} par ${winnerName}`,
-      });
+      primaryEvent = broadcastSpecialLiveEventFromStore(
+        {
+          specialKind: "elimination",
+          tableNumber: nextMatch.tableNumber ?? 1,
+          teamName: loserName,
+          opponentName: winnerName,
+          pointsAwarded: winScore,
+          customHeadline: "CAPRI-SEUM !",
+          customBadge: `ÉLIMINÉS EN ${stageTag}`,
+          contractNote: `Sortis ${loseScore} – ${winScore} par ${winnerName}`,
+        },
+        options,
+      );
 
       let nextStepMsg = "Qualifiés pour le tour suivant";
       if (nextMatch.phase === "round_of_16") {
@@ -1142,13 +1188,15 @@ function triggerAutomaticScorePopups(
 
       if (typeof window !== "undefined") {
         window.setTimeout(() => {
-          broadcastSpecialLiveEventFromStore(almostParams);
+          broadcastSpecialLiveEventFromStore(almostParams, options);
         }, 180);
       } else {
-        broadcastSpecialLiveEventFromStore(almostParams);
+        broadcastSpecialLiveEventFromStore(almostParams, options);
       }
     }
   }
+
+  return primaryEvent;
 }
 
 /**
@@ -1201,8 +1249,10 @@ export function recordDealInStore(params: {
     { skipRemoteAdminSync: true },
   );
 
-  triggerAutomaticScorePopups(before, after, params.matchId);
-  pushRemoteSyncAction({ action: "record_deal", payload: params });
+  triggerAutomaticScorePopups(before, after, params.matchId, {
+    skipRemoteSync: true,
+  });
+  void pushRemoteSyncAction({ action: "record_deal", payload: params });
   return after;
 }
 
@@ -1288,8 +1338,10 @@ export function recordDirectFinalScoreInStore(params: {
     { skipRemoteAdminSync: true },
   );
 
-  triggerAutomaticScorePopups(before, after, params.matchId);
-  pushRemoteSyncAction({ action: "record_direct_score", payload: params });
+  triggerAutomaticScorePopups(before, after, params.matchId, {
+    skipRemoteSync: true,
+  });
+  void pushRemoteSyncAction({ action: "record_direct_score", payload: params });
   return after;
 }
 
@@ -1501,59 +1553,78 @@ export function adminForceUpdateMatchInStore(params: {
   status: MatchStatus;
   lockedByAdmin: boolean;
   forfeitTeamId: string | null;
-}): UnifiedTournamentState {
+}): {
+  state: UnifiedTournamentState;
+  syncPromise: Promise<{ ok: boolean; error: string | null }>;
+} {
   const before = readUnifiedTournamentState();
-  const after = updateUnifiedTournamentState((state) => {
-    const updatedMatches = state.matches.map((match) => {
-      if (match.id !== params.matchId) {
-        return match;
-      }
-
-      let winnerId: string | null = null;
-      if (params.status === "forfeit" && params.forfeitTeamId !== null) {
-        if (params.forfeitTeamId === match.teamAId) {
-          winnerId = match.teamBId;
-        } else {
-          winnerId = match.teamAId;
+  const after = updateUnifiedTournamentState(
+    (state) => {
+      const updatedMatches = state.matches.map((match) => {
+        if (match.id !== params.matchId) {
+          return match;
         }
-      } else if (params.status === "completed") {
-        if (params.scoreTeamA > params.scoreTeamB) {
-          winnerId = match.teamAId;
-        } else if (params.scoreTeamB > params.scoreTeamA) {
-          winnerId = match.teamBId;
+
+        let winnerId: string | null = null;
+        if (params.status === "forfeit" && params.forfeitTeamId !== null) {
+          if (params.forfeitTeamId === match.teamAId) {
+            winnerId = match.teamBId;
+          } else {
+            winnerId = match.teamAId;
+          }
+        } else if (params.status === "completed") {
+          if (params.scoreTeamA > params.scoreTeamB) {
+            winnerId = match.teamAId;
+          } else if (params.scoreTeamB > params.scoreTeamA) {
+            winnerId = match.teamBId;
+          }
         }
-      }
 
-      return {
-        ...match,
-        scoreTeamA: params.scoreTeamA,
-        scoreTeamB: params.scoreTeamB,
-        status: params.status,
-        lockedByAdmin: params.lockedByAdmin,
-        forfeitTeamId: params.forfeitTeamId,
-        winnerTeamId: winnerId,
-        isDirectFinalScore: true,
-        updatedByRole: "admin" as const,
-        updatedAtLabel: formatStoreTimeLabel(),
-      };
-    });
+        return {
+          ...match,
+          scoreTeamA: params.scoreTeamA,
+          scoreTeamB: params.scoreTeamB,
+          status: params.status,
+          lockedByAdmin: params.lockedByAdmin,
+          forfeitTeamId: params.forfeitTeamId,
+          winnerTeamId: winnerId,
+          isDirectFinalScore: true,
+          updatedByRole: "admin" as const,
+          updatedAtLabel: formatStoreTimeLabel(),
+        };
+      });
 
-    const updatedTeams = state.teams.map((team) => {
-      if (params.status === "forfeit" && team.id === params.forfeitTeamId) {
-        return { ...team, isForfeit: true };
-      }
-      return team;
-    });
+      const updatedTeams = state.teams.map((team) => {
+        if (params.status === "forfeit" && team.id === params.forfeitTeamId) {
+          return { ...team, isForfeit: true };
+        }
+        return team;
+      });
 
-    return autoAdvanceTournamentStage({
-      ...state,
-      matches: updatedMatches,
-      teams: updatedTeams,
-    });
+      return autoAdvanceTournamentStage({
+        ...state,
+        matches: updatedMatches,
+        teams: updatedTeams,
+      });
+    },
+    { skipRemoteAdminSync: true },
+  );
+
+  // Diffuse le pop-up localement sans lancer de 2e requete reseau concurrente,
+  // puis pousse etat + pop-up en une seule requete atomique serialisee.
+  const popupEvent = triggerAutomaticScorePopups(before, after, params.matchId, {
+    skipRemoteSync: true,
   });
 
-  triggerAutomaticScorePopups(before, after, params.matchId);
-  return after;
+  const syncPromise = pushRemoteSyncAction({
+    action: "admin_replace_state",
+    payload: {
+      state: after,
+      popupEvent,
+    },
+  });
+
+  return { state: after, syncPromise };
 }
 
 function applyPoolPlanToTournamentState(
@@ -1870,6 +1941,36 @@ export function adminImportTeamsIntoStore(
       pools: [],
       matches: [],
     };
+  });
+}
+
+export async function linkClubAccountToTeamSlotInStore(params: {
+  teamId: string;
+  slot: "player_1" | "player_2";
+  accountPseudo: string;
+}): Promise<{ ok: boolean; error: string | null }> {
+  updateUnifiedTournamentState(
+    (state) => ({
+      ...state,
+      teams: state.teams.map((t) => {
+        if (t.id !== params.teamId) {
+          return t;
+        }
+        if (params.slot === "player_1") {
+          return { ...t, player1LinkedAccount: params.accountPseudo };
+        }
+        return { ...t, player2LinkedAccount: params.accountPseudo };
+      }),
+    }),
+    { skipRemoteAdminSync: true },
+  );
+
+  return pushRemoteSyncAction({
+    action: "link_team_player",
+    payload: {
+      teamId: params.teamId,
+      slot: params.slot,
+    },
   });
 }
 

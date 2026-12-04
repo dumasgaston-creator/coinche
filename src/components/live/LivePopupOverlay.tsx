@@ -91,7 +91,7 @@ function resolvePopupMedia(
     return {
       src: "/assets/media/popup-premiere-donne.mp4",
       kind: "video",
-      caption: "Coup d'envoi · Première donne",
+      caption: "C'est l'heure de la mélangeante · Première donne",
     };
   }
   if (event.specialKind === "almost_there") {
@@ -258,10 +258,10 @@ export function LivePopupOverlay(props: LivePopupOverlayProps) {
   if (event.specialKind === "first_deal") {
     cardVariantClass = "live-popup-card live-popup-announced";
     statusBadgeIcon = <SpadeSuitIcon size={18} />;
-    topBadgeText = event.customBadge ?? "PREMIÈRE DONNE";
-    mainHeadline = event.customHeadline ?? "C'EST PARTI !";
+    topBadgeText = event.customBadge ?? "PREMIÈRE DONNE · COINCH'EIRB";
+    mainHeadline = event.customHeadline ?? "C'EST L'HEURE DE LA MÉLANGEANTE !";
     verdictPillText = `TABLE ${event.tableNumber}`;
-    footerHint = event.contractNote ?? "Première donne lancée";
+    footerHint = event.contractNote ?? "C'est l'heure de la mélangeante";
   } else if (event.specialKind === "elimination") {
     cardVariantClass = "live-popup-card live-popup-failed";
     statusBadgeIcon = <XIcon size={19} />;

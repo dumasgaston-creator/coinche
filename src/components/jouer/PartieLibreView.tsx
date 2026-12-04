@@ -1429,6 +1429,26 @@ export function PartieLibreView() {
                 </button>
               </div>
 
+              {/* BANDEAU 1RE DONNE : C'EST L'HEURE DE LA MELANGEANTE */}
+              {activeGame.status === "in_progress" &&
+                activeGame.deals.length === 0 && (
+                  <div
+                    role="status"
+                    style={{
+                      padding: "8px 12px",
+                      borderRadius: "10px",
+                      backgroundColor: "rgba(232, 166, 40, 0.16)",
+                      border: "1px solid rgba(232, 166, 40, 0.55)",
+                      color: "#F7F2E8",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      textAlign: "center",
+                    }}
+                  >
+                    Donne #1 : C&apos;est l&apos;heure de la mélangeante !
+                  </div>
+                )}
+
               {/* SAISIE ULTRA-COMPACTE COLLEE SOUS LE SCORE */}
               {activeGame.status === "in_progress" && (
                 <form

@@ -37,7 +37,6 @@ import { PartieLibreView } from "@/components/jouer/PartieLibreView";
 import { AbandonModal, RefereeModal } from "@/components/table/ActionModals";
 import { ClashRoyaleSoundboardBar } from "@/components/live/ClashRoyaleSoundboardBar";
 import {
-  playBuiltinSoundPreset,
   playMatchOutcomeSound,
 } from "@/components/live/sound-engine";
 import type {
@@ -63,7 +62,7 @@ type EntryMode = "deal" | "direct";
 
 const SELECTED_MATCH_STORAGE_KEY = "coincheirb-active-match-id";
 const QUICK_POINTS: readonly number[] = [
-  80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 250, 500,
+  80, 90, 100, 110, 120, 130, 140, 150, 160, 170,
 ];
 
 function QuickFreeTableCounter() {
@@ -569,6 +568,13 @@ export function MaTableView() {
 
   const [inputA, setInputA] = useState<string>("");
   const [inputB, setInputB] = useState<string>("");
+  const [dealPointsInput, setDealPointsInput] = useState<string>("");
+  const [dealMultiplier, setDealMultiplier] = useState<
+    "normal" | "coinche" | "surcoinche"
+  >("normal");
+  const [specialBid, setSpecialBid] = useState<"capot" | "generale" | null>(
+    null,
+  );
   const [quickTargetSide, setQuickTargetSide] = useState<TeamSide>("team_a");
   const [parlantePenalty, setParlantePenalty] = useState<boolean>(false);
   const [editingDealId, setEditingDealId] = useState<string | null>(null);
@@ -756,6 +762,9 @@ export function MaTableView() {
     setEditingDealId(null);
     setInputA("");
     setInputB("");
+    setDealPointsInput("");
+    setDealMultiplier("normal");
+    setSpecialBid(null);
     setFormError(null);
     setFormNotice(null);
     setPendingAnnouncement(null);
@@ -1006,22 +1015,31 @@ export function MaTableView() {
     statusBadgeClass = "badge badge-terracotta";
   }
 
-  function handleQuickChip(value: number) {
-    if (isInputDisabled) {
+  function handleQuickBeloteDirect(side: TeamSide) {
+    if (activeMatch === null || isInputDisabled) {
       return;
     }
     setFormError(null);
-    if (quickTargetSide === "team_a") {
-      setInputA(String(value));
-      if (inputB === "") {
-        setInputB("0");
-      }
+    setFormNotice(null);
+    let pointsTeamA = 0;
+    let pointsTeamB = 0;
+    let teamLabel = teamAInfo.name;
+    if (side === "team_a") {
+      pointsTeamA = 20;
     } else {
-      setInputB(String(value));
-      if (inputA === "") {
-        setInputA("0");
-      }
+      pointsTeamB = 20;
+      teamLabel = teamBInfo.name;
     }
+
+    recordDealInStore({
+      matchId: activeMatch.id,
+      pointsTeamA,
+      pointsTeamB,
+      specialAnnouncement: null,
+      announcementOutcome: null,
+      parlantePenalty: false,
+    });
+    setFormNotice(`+20 pts (Belote) ajoutés à ${teamLabel} · Synchronisé en direct.`);
   }
 
   function handleDealSubmit(event: FormEvent<HTMLFormElement>) {
@@ -1046,24 +1064,24 @@ export function MaTableView() {
       return;
     }
 
-    const parsedA = parseNonNegativeInt(inputA);
-    const parsedB = parseNonNegativeInt(inputB);
-
-    if (parsedA === null || parsedB === null) {
-      setFormError(
-        "Saisissez uniquement des nombres entiers positifs (ex. 110 et 0).",
-      );
-      return;
-    }
-
-    if (parsedA === 0 && parsedB === 0) {
-      setFormError(
-        "Au moins une des deux équipes doit marquer des points sur la donne.",
-      );
-      return;
-    }
-
     if (editingDealId !== null) {
+      const parsedA = parseNonNegativeInt(inputA);
+      const parsedB = parseNonNegativeInt(inputB);
+
+      if (parsedA === null || parsedB === null) {
+        setFormError(
+          "Saisissez uniquement des nombres entiers positifs (ex. 110 et 0).",
+        );
+        return;
+      }
+
+      if (parsedA === 0 && parsedB === 0) {
+        setFormError(
+          "Au moins une des deux équipes doit marquer des points sur la donne.",
+        );
+        return;
+      }
+
       editDealInStore({
         matchId: activeMatch.id,
         dealId: editingDealId,
@@ -1081,28 +1099,73 @@ export function MaTableView() {
       return;
     }
 
+    // Mode fluide calque sur Partie Libre au BAR (1 clic sur l'equipe + palier/score + multiplicateur)
+    const parsedBase = parseNonNegativeInt(dealPointsInput);
+    if (parsedBase === null || parsedBase <= 0) {
+      setFormError(
+        "Choisis un palier (+80 à +170) ou tape les points marqués sur la donne.",
+      );
+      return;
+    }
+
+    let mult = 1;
+    if (dealMultiplier === "coinche") {
+      mult = 2;
+    } else if (dealMultiplier === "surcoinche") {
+      mult = 4;
+    }
+
+    const totalDealPts = parsedBase * mult;
+    if (totalDealPts > 5000) {
+      setFormError("Le score calculé dépasse le plafond autorisé (5000 pts).");
+      return;
+    }
+
+    let pointsTeamA = 0;
+    let pointsTeamB = 0;
+    if (quickTargetSide === "team_a") {
+      pointsTeamA = totalDealPts;
+    } else {
+      pointsTeamB = totalDealPts;
+    }
+
     let specialType: AnnouncementType | null = null;
     let specialOutcome: AnnouncementOutcome | null = null;
     if (resolvedAnnouncementForDeal !== null) {
       specialType = resolvedAnnouncementForDeal.type;
       specialOutcome = resolvedAnnouncementForDeal.outcome;
+    } else if (dealMultiplier === "surcoinche") {
+      specialType = "surcoinche";
+      specialOutcome = "passed";
+    } else if (dealMultiplier === "coinche") {
+      specialType = "coinche";
+      specialOutcome = "passed";
+    } else if (specialBid === "generale") {
+      specialType = "generale";
+      specialOutcome = "passed";
+    } else if (specialBid === "capot") {
+      specialType = "capot";
+      specialOutcome = "passed";
     }
 
     recordDealInStore({
       matchId: activeMatch.id,
-      pointsTeamA: parsedA,
-      pointsTeamB: parsedB,
+      pointsTeamA,
+      pointsTeamB,
       specialAnnouncement: specialType,
       announcementOutcome: specialOutcome,
       parlantePenalty,
     });
 
+    setDealPointsInput("");
+    setDealMultiplier("normal");
+    setSpecialBid(null);
     setInputA("");
     setInputB("");
     setParlantePenalty(false);
     setResolvedAnnouncementForDeal(null);
     setFormNotice(
-      `Donne ${nextDealNumber} enregistrée · Poules, arbre et écran /live mis à jour en direct.`,
+      `Donne ${nextDealNumber} enregistrée (+${totalDealPts} pts) · Poules, arbre et écran /live mis à jour en direct.`,
     );
   }
 
@@ -1282,75 +1345,39 @@ export function MaTableView() {
     }
 
     if (outcome === "passed") {
+      setQuickTargetSide(pendingAnnouncement.teamSide);
       if (pendingAnnouncement.type === "capot") {
-        if (pendingAnnouncement.teamSide === "team_a") {
-          setInputA("250");
-          setInputB("0");
-        } else {
-          setInputA("0");
-          setInputB("250");
-        }
+        setSpecialBid("capot");
+        setDealMultiplier("normal");
+        setDealPointsInput("250");
       } else if (pendingAnnouncement.type === "generale") {
-        if (pendingAnnouncement.teamSide === "team_a") {
-          setInputA("500");
-          setInputB("0");
-        } else {
-          setInputA("0");
-          setInputB("500");
-        }
-      } else if (
-        pendingAnnouncement.type === "coinche" ||
-        pendingAnnouncement.type === "surcoinche"
-      ) {
-        let factor = 2;
-        if (pendingAnnouncement.type === "surcoinche") {
-          factor = 4;
-        }
-        if (pendingAnnouncement.teamSide === "team_a") {
-          const curA = parseNonNegativeInt(inputA);
-          if (curA !== null && curA > 0) {
-            setInputA(String(curA * factor));
-            setInputB("0");
-          }
-        } else {
-          const curB = parseNonNegativeInt(inputB);
-          if (curB !== null && curB > 0) {
-            setInputB(String(curB * factor));
-            setInputA("0");
-          }
-        }
+        setSpecialBid("generale");
+        setDealMultiplier("normal");
+        setDealPointsInput("500");
+      } else if (pendingAnnouncement.type === "coinche") {
+        setDealMultiplier("coinche");
+      } else if (pendingAnnouncement.type === "surcoinche") {
+        setDealMultiplier("surcoinche");
       }
-    } else if (
-      pendingAnnouncement.type === "capot" ||
-      pendingAnnouncement.type === "generale"
-    ) {
-      if (pendingAnnouncement.teamSide === "team_a") {
-        setInputA("0");
-        setInputB("160");
-      } else {
-        setInputA("160");
-        setInputB("0");
+    } else {
+      let oppSide: TeamSide = "team_b";
+      if (pendingAnnouncement.teamSide === "team_b") {
+        oppSide = "team_a";
       }
-    } else if (pendingAnnouncement.type === "coinche") {
-      if (pendingAnnouncement.teamSide === "team_a") {
-        setInputA("0");
-        setInputB("320");
+      setQuickTargetSide(oppSide);
+      setSpecialBid(null);
+      setDealMultiplier("normal");
+      if (pendingAnnouncement.type === "coinche") {
+        setDealPointsInput("320");
+      } else if (pendingAnnouncement.type === "surcoinche") {
+        setDealPointsInput("640");
       } else {
-        setInputA("320");
-        setInputB("0");
-      }
-    } else if (pendingAnnouncement.type === "surcoinche") {
-      if (pendingAnnouncement.teamSide === "team_a") {
-        setInputA("0");
-        setInputB("640");
-      } else {
-        setInputA("640");
-        setInputB("0");
+        setDealPointsInput("160");
       }
     }
 
     setLastLiveFeedMessage(
-      `Pop-up diffusé en direct sur /live : ${label} ${outcomeLabel} (${pendingAnnouncement.teamName}). Validez la donne ci-dessus pour enregistrer les points.`,
+      `Pop-up diffusé sur le grand écran /live : ${label} ${outcomeLabel} (${pendingAnnouncement.teamName}). Validez la donne ci-dessus pour enregistrer les points.`,
     );
     setPendingAnnouncement(null);
   }
@@ -1407,22 +1434,6 @@ export function MaTableView() {
     dealModeActive = "true";
   } else {
     directModeActive = "true";
-  }
-
-  let quickSideAActive = "false";
-  let quickSideBActive = "false";
-  let quickSideABorder = "var(--border-subtle)";
-  let quickSideABg = "var(--bg-surface)";
-  let quickSideBBorder = "var(--border-subtle)";
-  let quickSideBBg = "var(--bg-surface)";
-  if (quickTargetSide === "team_a") {
-    quickSideAActive = "true";
-    quickSideABorder = "var(--accent-amber)";
-    quickSideABg = "var(--accent-amber-soft)";
-  } else {
-    quickSideBActive = "true";
-    quickSideBBorder = "var(--accent-amber)";
-    quickSideBBg = "var(--accent-amber-soft)";
   }
 
   let scoreboardLeftMeta = `${formatMatchContextBadge(activeMatch)}`;
@@ -1924,596 +1935,733 @@ export function MaTableView() {
           </div>
         )}
 
-        {/* Tableau de score principal */}
-        <section className="scoreboard-card" aria-label="Score du match">
-          <div className="scoreboard-meta">
-            <span>{scoreboardLeftMeta}</span>
-            <span className="tabular-nums">{scoreboardProgressText}</span>
-          </div>
+        {/* TABLEAU DE SCORE + SAISIE CALQUES SUR PARTIE LIBRE AU BAR */}
+        {(() => {
+          const parsedCurrentPts = parseNonNegativeInt(dealPointsInput);
+          const hasValidBasePts =
+            parsedCurrentPts !== null && parsedCurrentPts > 0;
+          let previewMult = 1;
+          if (dealMultiplier === "coinche") {
+            previewMult = 2;
+          } else if (dealMultiplier === "surcoinche") {
+            previewMult = 4;
+          }
+          let previewScoringPts = 0;
+          if (hasValidBasePts && parsedCurrentPts !== null) {
+            previewScoringPts = parsedCurrentPts * previewMult;
+          }
 
-          <div className="scoreboard-columns">
-            <div className="scoreboard-team" data-leading={teamALeading}>
-              <h2 className="scoreboard-team-name">{teamAInfo.name}</h2>
-              {teamAInfo.nickname !== null && (
-                <p className="scoreboard-players">{teamAInfo.nickname}</p>
-              )}
-              <div className="scoreboard-points">{totalScoreA}</div>
-            </div>
+          let selectedTeamShortName = teamAInfo.name;
+          if (quickTargetSide === "team_b") {
+            selectedTeamShortName = teamBInfo.name;
+          }
 
-            <div className="scoreboard-team" data-leading={teamBLeading}>
-              <h2 className="scoreboard-team-name">{teamBInfo.name}</h2>
-              {teamBInfo.nickname !== null && (
-                <p className="scoreboard-players">{teamBInfo.nickname}</p>
-              )}
-              <div className="scoreboard-points">{totalScoreB}</div>
-            </div>
-          </div>
+          let validateDealBtnText = `Valider la donne #${nextDealNumber}`;
+          if (hasValidBasePts) {
+            validateDealBtnText = `Valider +${previewScoringPts} pts · ${selectedTeamShortName}`;
+          }
 
-          {activeMatch.phase === "pool" && (
-            <div className="scoreboard-footer">
-              <span style={{ fontWeight: 600 }}>Progression des donnes</span>
-              <span
-                className="deal-dots"
-                aria-label={`${deals.length} donnes jouées`}
-              >
-                {dealSlots.map((slotNumber) => {
-                  let filled = "false";
-                  if (deals.length >= slotNumber) {
-                    filled = "true";
-                  }
-                  return (
-                    <span
-                      key={slotNumber}
-                      className="deal-dot"
-                      data-filled={filled}
-                    />
-                  );
-                })}
-                {(matchProgress.requiresTiebreakerDeal ||
-                  deals.length > state.tournament.dealsPerPoolMatch) && (
-                  <span className="deal-dot" data-tiebreaker="true" />
-                )}
-              </span>
-            </div>
-          )}
-        </section>
+          let dealCalculationSummary: string | null = null;
+          if (hasValidBasePts && parsedCurrentPts !== null) {
+            if (dealMultiplier === "coinche") {
+              dealCalculationSummary = `Coinche ×2 : ${parsedCurrentPts} × 2 = +${previewScoringPts} pts pour ${selectedTeamShortName}`;
+            } else if (dealMultiplier === "surcoinche") {
+              dealCalculationSummary = `Surcoinche ×4 : ${parsedCurrentPts} × 4 = +${previewScoringPts} pts pour ${selectedTeamShortName}`;
+            } else if (specialBid === "capot") {
+              dealCalculationSummary = `Capot : +${previewScoringPts} pts pour ${selectedTeamShortName}`;
+            } else if (specialBid === "generale") {
+              dealCalculationSummary = `Générale : +${previewScoringPts} pts pour ${selectedTeamShortName}`;
+            }
+          }
 
-        {/* Bandeau 6e donne obligatoire si égalité */}
-        {matchProgress.requiresTiebreakerDeal && (
-          <div className="banner banner-info" role="status">
-            <AlertTriangleIcon
-              size={18}
-              style={{ flexShrink: 0, marginTop: "1px" }}
-            />
-            <span>
-              Égalité parfaite après {state.tournament.dealsPerPoolMatch}{" "}
-              donnes : jouez une 6e donne décisive.
-            </span>
-          </div>
-        )}
-
-        {/* Formulaire de saisie (Par donne ou Score final direct) */}
-        <section className="card-ruled" aria-labelledby="score-entry-heading">
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "8px",
-              marginBottom: "10px",
-            }}
-          >
-            <h2 id="score-entry-heading" className="section-title">
-              {scoreEntryHeadingText}
-            </h2>
-            {editingDealId !== null && (
-              <button
-                type="button"
-                className="btn btn-sm btn-secondary"
-                onClick={handleCancelEdit}
-              >
-                <XIcon size={14} />
-                <span>Annuler</span>
-              </button>
-            )}
-          </div>
-
-          {editingDealId === null && (
-            <div
-              className="segmented"
-              role="tablist"
-              aria-label="Mode de saisie du score"
-              style={{ marginBottom: "12px" }}
+          return (
+            <section
+              className="jouer-live-board"
+              aria-label="Feuille de marque tournoi"
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={entryMode === "deal"}
-                className="segmented-btn"
-                data-active={dealModeActive}
-                onClick={() => {
-                  setEntryMode("deal");
-                  setFormError(null);
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "8px",
+                  flexWrap: "wrap",
+                  fontSize: "12px",
+                  color: "#d5c7b8",
                 }}
               >
-                Par donne
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={entryMode === "direct"}
-                className="segmented-btn"
-                data-active={directModeActive}
-                onClick={() => {
-                  setEntryMode("direct");
-                  setFormError(null);
-                }}
-              >
-                Score final direct
-              </button>
-            </div>
-          )}
-
-          {entryMode === "deal" && (
-            <form onSubmit={handleDealSubmit} noValidate>
-              <div className="score-inputs-grid">
-                <div>
-                  <label htmlFor="deal-score-a" className="field-label">
-                    {teamAInfo.name}
-                  </label>
-                  <input
-                    id="deal-score-a"
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    className="field-input field-input-score"
-                    style={{
-                      fontSize: "38px",
-                      minHeight: "64px",
-                      fontWeight: 800,
-                    }}
-                    placeholder="0"
-                    value={inputA}
-                    disabled={isInputDisabled}
-                    onFocus={() => setQuickTargetSide("team_a")}
-                    onChange={(event) => setInputA(event.target.value)}
-                  />
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: "6px",
-                      marginTop: "6px",
-                    }}
-                  >
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-secondary"
-                      disabled={isInputDisabled}
-                      onClick={() => {
-                        setQuickTargetSide("team_a");
-                        const cur = parseNonNegativeInt(inputA) ?? 0;
-                        setInputA(String(Math.max(0, cur - 10)));
-                      }}
-                    >
-                      -10
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      disabled={isInputDisabled}
-                      onClick={() => {
-                        setQuickTargetSide("team_a");
-                        const cur = parseNonNegativeInt(inputA) ?? 0;
-                        setInputA(String(cur + 10));
-                        if (inputB === "") {
-                          setInputB("0");
-                        }
-                      }}
-                    >
-                      +10
-                    </button>
-                  </div>
+                <div
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "7px",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <span>{scoreboardLeftMeta}</span>
+                  <span className="jouer-target-pill-btn" style={{ cursor: "default" }}>
+                    <span className="tabular-nums">{scoreboardProgressText}</span>
+                  </span>
                 </div>
 
-                <div>
-                  <label htmlFor="deal-score-b" className="field-label">
-                    {teamBInfo.name}
-                  </label>
-                  <input
-                    id="deal-score-b"
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    className="field-input field-input-score"
-                    style={{
-                      fontSize: "38px",
-                      minHeight: "64px",
-                      fontWeight: 800,
-                    }}
-                    placeholder="0"
-                    value={inputB}
-                    disabled={isInputDisabled}
-                    onFocus={() => setQuickTargetSide("team_b")}
-                    onChange={(event) => setInputB(event.target.value)}
-                  />
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: "6px",
-                      marginTop: "6px",
-                    }}
+                {activeMatch.phase === "pool" && (
+                  <span
+                    className="deal-dots"
+                    aria-label={`${deals.length} donnes jouées`}
                   >
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-secondary"
-                      disabled={isInputDisabled}
-                      onClick={() => {
-                        setQuickTargetSide("team_b");
-                        const cur = parseNonNegativeInt(inputB) ?? 0;
-                        setInputB(String(Math.max(0, cur - 10)));
-                      }}
-                    >
-                      -10
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      disabled={isInputDisabled}
-                      onClick={() => {
-                        setQuickTargetSide("team_b");
-                        const cur = parseNonNegativeInt(inputB) ?? 0;
-                        setInputB(String(cur + 10));
-                        if (inputA === "") {
-                          setInputA("0");
-                        }
-                      }}
-                    >
-                      +10
-                    </button>
-                  </div>
-                </div>
+                    {dealSlots.map((slotNumber) => {
+                      let filled = "false";
+                      if (deals.length >= slotNumber) {
+                        filled = "true";
+                      }
+                      return (
+                        <span
+                          key={slotNumber}
+                          className="deal-dot"
+                          data-filled={filled}
+                        />
+                      );
+                    })}
+                    {(matchProgress.requiresTiebreakerDeal ||
+                      deals.length > state.tournament.dealsPerPoolMatch) && (
+                      <span className="deal-dot" data-tiebreaker="true" />
+                    )}
+                  </span>
+                )}
               </div>
 
-              <div style={{ marginTop: "10px" }}>
+              {/* BANDEAU 1RE DONNE : C'EST L'HEURE DE LA MELANGEANTE */}
+              {!isMatchClosed && deals.length === 0 && (
+                <div
+                  role="status"
+                  style={{
+                    padding: "8px 12px",
+                    borderRadius: "10px",
+                    backgroundColor: "rgba(232, 166, 40, 0.16)",
+                    border: "1px solid rgba(232, 166, 40, 0.55)",
+                    color: "#F7F2E8",
+                    fontSize: "13px",
+                    fontWeight: 700,
+                    textAlign: "center",
+                  }}
+                >
+                  Donne #1 : C&apos;est l&apos;heure de la mélangeante !
+                </div>
+              )}
+
+              {/* TABLEAU DES SCORES CLIQUABLE POUR CHOISIR QUI MARQUE LA DONNE */}
+              <div
+                className="jouer-live-scores"
+                role="radiogroup"
+                aria-label="Choisir l'équipe qui marque la donne"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={quickTargetSide === "team_a"}
+                  disabled={isInputDisabled}
+                  className="jouer-live-team"
+                  data-leading={teamALeading}
+                  data-selected={String(
+                    !isInputDisabled && quickTargetSide === "team_a",
+                  )}
+                  onClick={() => {
+                    if (!isInputDisabled) {
+                      setQuickTargetSide("team_a");
+                      setFormError(null);
+                    }
+                  }}
+                >
+                  <span className="jouer-live-names">{teamAInfo.name}</span>
+                  {teamAInfo.nickname !== null && (
+                    <span style={{ fontSize: "11px", color: "#cbbeb0" }}>
+                      {teamAInfo.nickname}
+                    </span>
+                  )}
+                  <span className="jouer-live-pts">{totalScoreA}</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={quickTargetSide === "team_b"}
+                  disabled={isInputDisabled}
+                  className="jouer-live-team"
+                  data-leading={teamBLeading}
+                  data-selected={String(
+                    !isInputDisabled && quickTargetSide === "team_b",
+                  )}
+                  onClick={() => {
+                    if (!isInputDisabled) {
+                      setQuickTargetSide("team_b");
+                      setFormError(null);
+                    }
+                  }}
+                >
+                  <span className="jouer-live-names">{teamBInfo.name}</span>
+                  {teamBInfo.nickname !== null && (
+                    <span style={{ fontSize: "11px", color: "#cbbeb0" }}>
+                      {teamBInfo.nickname}
+                    </span>
+                  )}
+                  <span className="jouer-live-pts">{totalScoreB}</span>
+                </button>
+              </div>
+
+              {/* Bandeau 6e donne obligatoire si égalité */}
+              {matchProgress.requiresTiebreakerDeal && (
+                <div className="banner banner-info" role="status">
+                  <AlertTriangleIcon
+                    size={18}
+                    style={{ flexShrink: 0, marginTop: "1px" }}
+                  />
+                  <span>
+                    Égalité parfaite après {state.tournament.dealsPerPoolMatch}{" "}
+                    donnes : jouez une 6e donne décisive.
+                  </span>
+                </div>
+              )}
+
+              {/* BASCULE PAR DONNE / SCORE FINAL DIRECT */}
+              {editingDealId === null && !isTableWriteBlocked && !isForfeited && (
                 <div
                   style={{
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
                     gap: "8px",
-                    marginBottom: "6px",
+                    flexWrap: "wrap",
                   }}
                 >
-                  <span className="field-label" style={{ marginBottom: 0 }}>
-                    Paliers rapides pour :
-                  </span>
-                  <div
-                    style={{ display: "inline-flex", gap: "4px" }}
-                    role="group"
-                    aria-label="Cible des paliers rapides"
-                  >
+                  <div className="jouer-tag-pills" role="tablist" aria-label="Mode de saisie du score">
                     <button
                       type="button"
-                      className="btn btn-sm btn-secondary"
-                      data-active={quickSideAActive}
-                      style={{
-                        minHeight: "28px",
-                        padding: "0 8px",
-                        borderColor: quickSideABorder,
-                        backgroundColor: quickSideABg,
+                      role="tab"
+                      aria-selected={entryMode === "deal"}
+                      className="jouer-tag-pill"
+                      data-active={dealModeActive}
+                      onClick={() => {
+                        setEntryMode("deal");
+                        setFormError(null);
                       }}
-                      onClick={() => setQuickTargetSide("team_a")}
                     >
-                      Éq. A
+                      Par donne
                     </button>
                     <button
                       type="button"
-                      className="btn btn-sm btn-secondary"
-                      data-active={quickSideBActive}
-                      style={{
-                        minHeight: "28px",
-                        padding: "0 8px",
-                        borderColor: quickSideBBorder,
-                        backgroundColor: quickSideBBg,
+                      role="tab"
+                      aria-selected={entryMode === "direct"}
+                      className="jouer-tag-pill"
+                      data-active={directModeActive}
+                      onClick={() => {
+                        setEntryMode("direct");
+                        setFormError(null);
                       }}
-                      onClick={() => setQuickTargetSide("team_b")}
                     >
-                      Éq. B
+                      Score final direct
                     </button>
                   </div>
+                  <span style={{ fontSize: "11.5px", color: "#cbbeb0" }}>
+                    Touchez une équipe au-dessus pour lui attribuer la donne
+                  </span>
                 </div>
+              )}
 
-                <div
+              {/* MODE EDITION D'UNE DONNE PASSEE */}
+              {editingDealId !== null && (
+                <form
+                  onSubmit={handleDealSubmit}
                   style={{
                     display: "flex",
-                    flexWrap: "nowrap",
-                    gap: "6px",
-                    overflowX: "auto",
-                    scrollSnapType: "x proximity",
-                    WebkitOverflowScrolling: "touch",
-                    paddingBottom: "4px",
+                    flexDirection: "column",
+                    gap: "8px",
+                    padding: "10px",
+                    borderRadius: "14px",
+                    backgroundColor: "rgba(255, 253, 248, 0.05)",
+                    border: "1px solid rgba(232, 166, 40, 0.45)",
                   }}
+                  noValidate
                 >
-                  {QUICK_POINTS.map((pts) => (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "8px",
+                    }}
+                  >
+                    <strong style={{ fontSize: "13px", color: "#e8a628" }}>
+                      {scoreEntryHeadingText}
+                    </strong>
                     <button
-                      key={pts}
                       type="button"
-                      className="chip-btn"
-                      style={{
-                        flex: "0 0 auto",
-                        minWidth: "56px",
-                        minHeight: "40px",
-                        scrollSnapAlign: "start",
-                      }}
-                      disabled={isInputDisabled}
-                      onClick={() => handleQuickChip(pts)}
+                      className="btn btn-sm btn-secondary"
+                      onClick={handleCancelEdit}
                     >
-                      +{pts}
+                      <XIcon size={14} />
+                      <span>Annuler</span>
                     </button>
-                  ))}
-                </div>
+                  </div>
 
-                <div
+                  <div className="score-inputs-grid">
+                    <div>
+                      <label htmlFor="deal-score-a" className="field-label" style={{ color: "#d5c7b8" }}>
+                        {teamAInfo.name}
+                      </label>
+                      <input
+                        id="deal-score-a"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        className="jouer-input-soft tabular-nums"
+                        style={{ textAlign: "center", fontSize: "22px", fontWeight: 800 }}
+                        placeholder="0"
+                        value={inputA}
+                        disabled={isInputDisabled}
+                        onChange={(event) => setInputA(event.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="deal-score-b" className="field-label" style={{ color: "#d5c7b8" }}>
+                        {teamBInfo.name}
+                      </label>
+                      <input
+                        id="deal-score-b"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        className="jouer-input-soft tabular-nums"
+                        style={{ textAlign: "center", fontSize: "22px", fontWeight: 800 }}
+                        placeholder="0"
+                        value={inputB}
+                        disabled={isInputDisabled}
+                        onChange={(event) => setInputB(event.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-full"
+                    disabled={isInputDisabled}
+                  >
+                    <CheckIcon size={18} />
+                    <span>{dealSubmitButtonText}</span>
+                  </button>
+                </form>
+              )}
+
+              {/* MODE PAR DONNE FLUIDE (IDENTIQUE A PARTIE LIBRE AU BAR) */}
+              {editingDealId === null && entryMode === "deal" && !isMatchClosed && (
+                <form
+                  onSubmit={handleDealSubmit}
                   style={{
                     display: "flex",
-                    flexWrap: "wrap",
-                    gap: "6px",
-                    marginTop: "8px",
+                    flexDirection: "column",
+                    gap: "8px",
+                    padding: "10px",
+                    borderRadius: "14px",
+                    backgroundColor: "rgba(255, 253, 248, 0.04)",
+                    border: "1px solid rgba(255, 253, 248, 0.1)",
                   }}
+                  noValidate
                 >
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-secondary"
-                    disabled={isInputDisabled}
-                    onClick={() => {
-                      setFormError(null);
-                      if (quickTargetSide === "team_a") {
-                        const cur = parseNonNegativeInt(inputA);
-                        if (cur !== null && cur > 0) {
-                          setInputA(String(cur * 2));
-                        } else {
-                          setFormError(
-                            "Sélectionne d'abord un contrat (ex. 130 ou 160) avant de cliquer Coinche ×2.",
-                          );
-                        }
-                      } else {
-                        const cur = parseNonNegativeInt(inputB);
-                        if (cur !== null && cur > 0) {
-                          setInputB(String(cur * 2));
-                        } else {
-                          setFormError(
-                            "Sélectionne d'abord un contrat (ex. 130 ou 160) avant de cliquer Coinche ×2.",
-                          );
-                        }
-                      }
+                  <div
+                    className="jouer-pts-rail"
+                    role="listbox"
+                    aria-label="Paliers de points de 80 à 170"
+                  >
+                    {QUICK_POINTS.map((pts) => {
+                      const isSelectedChip = parsedCurrentPts === pts;
+                      return (
+                        <button
+                          key={pts}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelectedChip}
+                          className="jouer-pts-chip"
+                          data-active={String(isSelectedChip)}
+                          disabled={isInputDisabled}
+                          onClick={() => {
+                            setDealPointsInput(String(pts));
+                            setSpecialBid(null);
+                            setFormError(null);
+                          }}
+                        >
+                          +{pts}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      flexWrap: "wrap",
                     }}
                   >
-                    Coinche ×2
-                  </button>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className="jouer-input-soft tabular-nums"
+                      style={{
+                        maxWidth: "126px",
+                        minHeight: "38px",
+                        textAlign: "center",
+                        fontSize: "17px",
+                        fontWeight: 800,
+                      }}
+                      placeholder="Autre score..."
+                      value={dealPointsInput}
+                      disabled={isInputDisabled}
+                      onChange={(e) => {
+                        setDealPointsInput(e.target.value);
+                        setSpecialBid(null);
+                        setFormError(null);
+                      }}
+                    />
 
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-secondary"
-                    disabled={isInputDisabled}
-                    onClick={() => {
-                      setFormError(null);
-                      if (quickTargetSide === "team_a") {
-                        const cur = parseNonNegativeInt(inputA);
-                        if (cur !== null && cur > 0) {
-                          setInputA(String(cur * 4));
-                        } else {
-                          setFormError(
-                            "Sélectionne d'abord un contrat (ex. 130 ou 160) avant de cliquer Surcoinche ×4.",
-                          );
-                        }
-                      } else {
-                        const cur = parseNonNegativeInt(inputB);
-                        if (cur !== null && cur > 0) {
-                          setInputB(String(cur * 4));
-                        } else {
-                          setFormError(
-                            "Sélectionne d'abord un contrat (ex. 130 ou 160) avant de cliquer Surcoinche ×4.",
-                          );
-                        }
-                      }
+                    <div className="jouer-tag-pills">
+                      <button
+                        type="button"
+                        className="jouer-tag-pill"
+                        data-active={String(specialBid === "capot")}
+                        disabled={isInputDisabled}
+                        onClick={() => {
+                          if (specialBid === "capot") {
+                            setSpecialBid(null);
+                          } else {
+                            setSpecialBid("capot");
+                            setDealPointsInput("250");
+                            setFormError(null);
+                          }
+                        }}
+                      >
+                        Capot
+                      </button>
+
+                      <button
+                        type="button"
+                        className="jouer-tag-pill"
+                        data-active={String(specialBid === "generale")}
+                        disabled={isInputDisabled}
+                        onClick={() => {
+                          if (specialBid === "generale") {
+                            setSpecialBid(null);
+                          } else {
+                            setSpecialBid("generale");
+                            setDealPointsInput("500");
+                            setFormError(null);
+                          }
+                        }}
+                      >
+                        Générale
+                      </button>
+
+                      <button
+                        type="button"
+                        className="jouer-tag-pill"
+                        data-active={String(dealMultiplier === "coinche")}
+                        disabled={isInputDisabled}
+                        onClick={() => {
+                          if (dealMultiplier === "coinche") {
+                            setDealMultiplier("normal");
+                          } else {
+                            setDealMultiplier("coinche");
+                          }
+                          setFormError(null);
+                        }}
+                      >
+                        Coinche ×2
+                      </button>
+
+                      <button
+                        type="button"
+                        className="jouer-tag-pill"
+                        data-active={String(dealMultiplier === "surcoinche")}
+                        disabled={isInputDisabled}
+                        onClick={() => {
+                          if (dealMultiplier === "surcoinche") {
+                            setDealMultiplier("normal");
+                          } else {
+                            setDealMultiplier("surcoinche");
+                          }
+                          setFormError(null);
+                        }}
+                      >
+                        Surcoinche ×4
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* +20 BELOTE DIRECT */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "6px",
                     }}
                   >
-                    Surcoinche ×4
-                  </button>
+                    <button
+                      type="button"
+                      disabled={isInputDisabled}
+                      onClick={() => handleQuickBeloteDirect("team_a")}
+                      style={{
+                        minHeight: "34px",
+                        padding: "4px 8px",
+                        borderRadius: "9px",
+                        border: "1px solid rgba(232, 166, 40, 0.45)",
+                        backgroundColor: "rgba(232, 166, 40, 0.12)",
+                        color: "#f7f2e8",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      +20 Belote · {teamAInfo.player1}/{teamAInfo.player2}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isInputDisabled}
+                      onClick={() => handleQuickBeloteDirect("team_b")}
+                      style={{
+                        minHeight: "34px",
+                        padding: "4px 8px",
+                        borderRadius: "9px",
+                        border: "1px solid rgba(232, 166, 40, 0.45)",
+                        backgroundColor: "rgba(232, 166, 40, 0.12)",
+                        color: "#f7f2e8",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      +20 Belote · {teamBInfo.player1}/{teamBInfo.player2}
+                    </button>
+                  </div>
 
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-secondary"
-                    disabled={isInputDisabled}
-                    onClick={() => {
-                      setFormError(null);
-                      if (quickTargetSide === "team_a") {
-                        const curOpp = parseNonNegativeInt(inputB) ?? 0;
-                        const nextOpp = curOpp + 20;
-                        setInputB(String(nextOpp));
-                        if (inputA === "") {
-                          setInputA("0");
-                        }
-                        setFormNotice(
-                          `Belote défensive (+20) ajoutée à ${teamBInfo.name} (${nextOpp} pts).`,
-                        );
-                      } else {
-                        const curOpp = parseNonNegativeInt(inputA) ?? 0;
-                        const nextOpp = curOpp + 20;
-                        setInputA(String(nextOpp));
-                        if (inputB === "") {
-                          setInputB("0");
-                        }
-                        setFormNotice(
-                          `Belote défensive (+20) ajoutée à ${teamAInfo.name} (${nextOpp} pts).`,
-                        );
-                      }
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      color: "#d5c7b8",
+                      cursor: "pointer",
                     }}
                   >
-                    Belote défensive (+20 adv.)
-                  </button>
-                </div>
-              </div>
+                    <input
+                      type="checkbox"
+                      checked={parlantePenalty}
+                      disabled={isInputDisabled}
+                      onChange={(event) =>
+                        setParlantePenalty(event.target.checked)
+                      }
+                      style={{
+                        width: "16px",
+                        height: "16px",
+                        accentColor: "#E8A628",
+                      }}
+                    />
+                    <span>Parlante signalée sur cette donne (+160 pts)</span>
+                  </label>
 
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "8px",
-                  marginTop: "12px",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  color: "var(--ink-secondary)",
-                  cursor: "pointer",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={parlantePenalty}
-                  disabled={isInputDisabled}
-                  onChange={(event) => setParlantePenalty(event.target.checked)}
+                  {dealCalculationSummary !== null && (
+                    <div
+                      className="tabular-nums"
+                      style={{
+                        padding: "6px 10px",
+                        borderRadius: "9px",
+                        backgroundColor: "rgba(232, 166, 40, 0.14)",
+                        border: "1px solid rgba(232, 166, 40, 0.35)",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        color: "#f7f2e8",
+                      }}
+                    >
+                      {dealCalculationSummary}
+                    </div>
+                  )}
+
+                  {hasValidBasePts && (() => {
+                    let addA = 0;
+                    let addB = 0;
+                    if (quickTargetSide === "team_a") {
+                      addA = previewScoringPts;
+                    } else {
+                      addB = previewScoringPts;
+                    }
+                    const projA = totalScoreA + addA;
+                    const projB = totalScoreB + addB;
+                    return (
+                      <div
+                        className="tabular-nums"
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          padding: "6px 11px",
+                          borderRadius: "10px",
+                          backgroundColor: "rgba(255, 253, 248, 0.08)",
+                          border: "1px solid rgba(232, 166, 40, 0.4)",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                        }}
+                      >
+                        <span style={{ color: "#d5c7b8" }}>
+                          Score après validation :
+                        </span>
+                        <span
+                          className="font-display tabular-nums"
+                          style={{
+                            fontSize: "20px",
+                            fontWeight: 800,
+                            color: "#e8a628",
+                          }}
+                        >
+                          {projA} – {projB}
+                        </span>
+                      </div>
+                    );
+                  })()}
+
+                  {formError !== null && (
+                    <div className="banner banner-fail" role="alert">
+                      <AlertTriangleIcon
+                        size={16}
+                        style={{ flexShrink: 0, marginTop: "1px" }}
+                      />
+                      <span>{formError}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-full"
+                    disabled={isInputDisabled}
+                    style={{
+                      minHeight: "46px",
+                      borderRadius: "12px",
+                      fontSize: "15px",
+                    }}
+                  >
+                    <CheckIcon size={18} />
+                    <span>{validateDealBtnText}</span>
+                  </button>
+                </form>
+              )}
+
+              {/* MODE SCORE FINAL DIRECT */}
+              {editingDealId === null && entryMode === "direct" && (
+                <form
+                  onSubmit={handleDirectScoreSubmit}
                   style={{
-                    width: "18px",
-                    height: "18px",
-                    accentColor: "#A64622",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "10px",
+                    padding: "10px",
+                    borderRadius: "14px",
+                    backgroundColor: "rgba(255, 253, 248, 0.04)",
+                    border: "1px solid rgba(255, 253, 248, 0.1)",
                   }}
-                />
-                <span>Signaler une parlante sur cette donne (+160 pts)</span>
-              </label>
-
-              {formError !== null && (
-                <div
-                  className="banner banner-fail"
-                  role="alert"
-                  style={{ marginTop: "10px" }}
+                  noValidate
                 >
-                  <AlertTriangleIcon
-                    size={16}
-                    style={{ flexShrink: 0, marginTop: "1px" }}
-                  />
-                  <span>{formError}</span>
-                </div>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: "12px",
+                      color: "#d5c7b8",
+                    }}
+                  >
+                    En cas d&apos;oubli donne par donne, renseignez directement
+                    le score final du match (hors égalité).
+                  </p>
+
+                  <div className="score-inputs-grid">
+                    <div>
+                      <label
+                        htmlFor="direct-score-a"
+                        className="field-label"
+                        style={{ color: "#d5c7b8" }}
+                      >
+                        Total {teamAInfo.name}
+                      </label>
+                      <input
+                        id="direct-score-a"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        className="jouer-input-soft tabular-nums"
+                        style={{ textAlign: "center", fontSize: "22px", fontWeight: 800 }}
+                        placeholder="420"
+                        value={directInputA}
+                        disabled={isTableWriteBlocked || isForfeited}
+                        onChange={(event) => setDirectInputA(event.target.value)}
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="direct-score-b"
+                        className="field-label"
+                        style={{ color: "#d5c7b8" }}
+                      >
+                        Total {teamBInfo.name}
+                      </label>
+                      <input
+                        id="direct-score-b"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        className="jouer-input-soft tabular-nums"
+                        style={{ textAlign: "center", fontSize: "22px", fontWeight: 800 }}
+                        placeholder="310"
+                        value={directInputB}
+                        disabled={isTableWriteBlocked || isForfeited}
+                        onChange={(event) => setDirectInputB(event.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  {formError !== null && (
+                    <div className="banner banner-fail" role="alert">
+                      <AlertTriangleIcon
+                        size={16}
+                        style={{ flexShrink: 0, marginTop: "1px" }}
+                      />
+                      <span>{formError}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-full"
+                    disabled={isTableWriteBlocked || isForfeited}
+                  >
+                    <CheckIcon size={18} />
+                    <span>Valider le score final direct</span>
+                  </button>
+                </form>
               )}
 
               {formNotice !== null && (
                 <div
                   className="banner banner-pass"
                   role="status"
-                  style={{ marginTop: "10px" }}
+                  style={{ padding: "7px 11px", fontSize: "12.5px" }}
                 >
-                  <CheckIcon
-                    size={16}
-                    style={{ flexShrink: 0, marginTop: "1px" }}
-                  />
+                  <CheckIcon size={14} style={{ flexShrink: 0 }} />
                   <span>{formNotice}</span>
                 </div>
               )}
+            </section>
+          );
+        })()}
 
-              <button
-                type="submit"
-                className="btn btn-primary btn-full"
-                disabled={isInputDisabled}
-                style={{ marginTop: "12px" }}
-              >
-                <CheckIcon size={18} />
-                <span>{dealSubmitButtonText}</span>
-              </button>
-            </form>
-          )}
-
-          {entryMode === "direct" && (
-            <form onSubmit={handleDirectScoreSubmit} noValidate>
-              <p
-                style={{
-                  margin: "0 0 10px",
-                  fontSize: "12.5px",
-                  color: "var(--ink-secondary)",
-                }}
-              >
-                En cas d&apos;oubli donne par donne, renseignez directement le
-                score final du match (hors égalité).
-              </p>
-
-              <div className="score-inputs-grid">
-                <div>
-                  <label htmlFor="direct-score-a" className="field-label">
-                    Total {teamAInfo.name}
-                  </label>
-                  <input
-                    id="direct-score-a"
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    className="field-input field-input-score"
-                    placeholder="420"
-                    value={directInputA}
-                    disabled={isTableWriteBlocked || isForfeited}
-                    onChange={(event) => setDirectInputA(event.target.value)}
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="direct-score-b" className="field-label">
-                    Total {teamBInfo.name}
-                  </label>
-                  <input
-                    id="direct-score-b"
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    className="field-input field-input-score"
-                    placeholder="310"
-                    value={directInputB}
-                    disabled={isTableWriteBlocked || isForfeited}
-                    onChange={(event) => setDirectInputB(event.target.value)}
-                  />
-                </div>
-              </div>
-
-              {formError !== null && (
-                <div
-                  className="banner banner-fail"
-                  role="alert"
-                  style={{ marginTop: "10px" }}
-                >
-                  <AlertTriangleIcon
-                    size={16}
-                    style={{ flexShrink: 0, marginTop: "1px" }}
-                  />
-                  <span>{formError}</span>
-                </div>
-              )}
-
-              {formNotice !== null && (
-                <div
-                  className="banner banner-pass"
-                  role="status"
-                  style={{ marginTop: "10px" }}
-                >
-                  <CheckIcon
-                    size={16}
-                    style={{ flexShrink: 0, marginTop: "1px" }}
-                  />
-                  <span>{formNotice}</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                className="btn btn-primary btn-full"
-                disabled={isTableWriteBlocked || isForfeited}
-                style={{ marginTop: "12px" }}
-              >
-                <CheckIcon size={18} />
-                <span>Valider le score final direct</span>
-              </button>
-            </form>
-          )}
-        </section>
-
-        {/* Panneau Annonces manuelles temps réel (/live) */}
+        {/* Panneau Annonces en direct -> Pop-ups & mèmes sur le grand écran /live UNIQUEMENT */}
         <AnnouncementPanel
           teamA={teamAInfo}
           teamB={teamBInfo}

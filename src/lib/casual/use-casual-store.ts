@@ -103,8 +103,18 @@ export function useCasualGamesStore(): {
           const localResetAt =
             window.localStorage.getItem(LAST_RESET_KEY) ?? "";
           const remoteResetAt = payload.resetAt ?? "";
+
+          // Ignore un GET en vol plus ancien que la derniere validation/purge Admin deja appliquee localement
+          if (
+            localResetAt.length > 0 &&
+            remoteResetAt.length > 0 &&
+            remoteResetAt < localResetAt
+          ) {
+            return;
+          }
+
           const adminPurged =
-            remoteResetAt.length > 0 && remoteResetAt !== localResetAt;
+            remoteResetAt.length > 0 && remoteResetAt > localResetAt;
 
           if (adminPurged) {
             window.localStorage.setItem(LAST_RESET_KEY, remoteResetAt);
@@ -176,14 +186,23 @@ export function useCasualGamesStore(): {
                   const localDone = existingLocal.status === "completed";
                   const remoteDone = rg.status === "completed";
                   const remoteDisputed = rg.disputeStatus === "open";
+                  const remoteResolvedDispute =
+                    rg.disputeStatus === "resolved" &&
+                    existingLocal.disputeStatus === "open";
                   const localAdminEdit = existingLocal.adminEditedAt ?? "";
                   const remoteAdminEdit = rg.adminEditedAt ?? "";
                   const remoteNewerAdminEdit =
                     remoteAdminEdit.length > 0 &&
-                    remoteAdminEdit > localAdminEdit;
+                    remoteAdminEdit >= localAdminEdit;
+                  const localNewerAdminEdit =
+                    localAdminEdit.length > 0 &&
+                    localAdminEdit > remoteAdminEdit;
 
-                  if (
+                  if (localNewerAdminEdit) {
+                    mapG.set(rg.id, existingLocal);
+                  } else if (
                     remoteNewerAdminEdit ||
+                    remoteResolvedDispute ||
                     remoteDisputed ||
                     remoteDealsCount > localDealsCount ||
                     (remoteDone && !localDone)

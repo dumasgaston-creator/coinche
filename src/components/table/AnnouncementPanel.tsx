@@ -103,7 +103,8 @@ export function AnnouncementPanel(props: AnnouncementPanelProps) {
           color: "var(--ink-secondary)",
         }}
       >
-        Déclenchement manuel sur le vidéoprojecteur. Sélectionnez l&apos;équipe
+        Diffuse le pop-up et les mèmes associés uniquement sur le grand écran{" "}
+        <strong>/live</strong> (pas sur le téléphone). Choisissez l&apos;équipe
         puis cliquez sur l&apos;annonce.
       </p>
 

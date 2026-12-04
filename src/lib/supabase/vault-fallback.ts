@@ -70,8 +70,30 @@ export interface ResilientSnapshotRow {
   updated_at: string;
 }
 
-const memoryClubAccountsByNorm = new Map<string, StoredClubAccountRecord>();
-const memorySnapshotsById = new Map<string, ResilientSnapshotRow>();
+interface VaultFallbackGlobalStore {
+  clubAccountsByNorm: Map<string, StoredClubAccountRecord>;
+  snapshotsById: Map<string, ResilientSnapshotRow>;
+}
+
+const vaultGlobalSymbol = Symbol.for("coincheirb.vaultFallbackStore");
+
+function getVaultGlobalStore(): VaultFallbackGlobalStore {
+  const g = globalThis as Record<symbol, VaultFallbackGlobalStore | undefined>;
+  const existing = g[vaultGlobalSymbol];
+  if (existing !== undefined) {
+    return existing;
+  }
+  const created: VaultFallbackGlobalStore = {
+    clubAccountsByNorm: new Map<string, StoredClubAccountRecord>(),
+    snapshotsById: new Map<string, ResilientSnapshotRow>(),
+  };
+  g[vaultGlobalSymbol] = created;
+  return created;
+}
+
+const vaultStore = getVaultGlobalStore();
+const memoryClubAccountsByNorm = vaultStore.clubAccountsByNorm;
+const memorySnapshotsById = vaultStore.snapshotsById;
 let bucketInitialized = false;
 
 export function isSupabaseBackendConfigured(): boolean {

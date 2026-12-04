@@ -380,9 +380,9 @@ function buildAutomaticPopupEvent(
       announcement_type: "coinche",
       phase: "announced",
       points_awarded: null,
-      customHeadline: "PREMIÈRE DONNE !",
-      customBadge: "COUP D'ENVOI · COINCH'EIRB",
-      contractNote: "La soirée est officiellement lancée",
+      customHeadline: "C'EST L'HEURE DE LA MÉLANGEANTE !",
+      customBadge: "PREMIÈRE DONNE · COINCH'EIRB",
+      contractNote: "C'est l'heure de la mélangeante · La soirée est lancée",
       created_at: new Date().toISOString(),
     };
   }
@@ -798,6 +798,75 @@ export function applyLiveAnnouncementReducer(
       updatedAt: new Date().toISOString(),
     },
     popupEvent,
+  };
+}
+
+export function applyAdminForceUpdateMatchReducer(
+  state: UnifiedTournamentState,
+  params: {
+    matchId: string;
+    scoreTeamA: number;
+    scoreTeamB: number;
+    status: MatchStatus;
+    lockedByAdmin: boolean;
+    forfeitTeamId: string | null;
+  },
+): ReducerOutcome {
+  const existing = state.matches.find((m) => m.id === params.matchId);
+  if (existing === undefined) {
+    throw new ReducerLockError("Match introuvable.", 404);
+  }
+
+  const updatedMatches = state.matches.map((match) => {
+    if (match.id !== params.matchId) {
+      return match;
+    }
+
+    let winnerId: string | null = null;
+    if (params.status === "forfeit" && params.forfeitTeamId !== null) {
+      if (params.forfeitTeamId === match.teamAId) {
+        winnerId = match.teamBId;
+      } else {
+        winnerId = match.teamAId;
+      }
+    } else if (params.status === "completed") {
+      if (params.scoreTeamA > params.scoreTeamB) {
+        winnerId = match.teamAId;
+      } else if (params.scoreTeamB > params.scoreTeamA) {
+        winnerId = match.teamBId;
+      }
+    }
+
+    return {
+      ...match,
+      scoreTeamA: params.scoreTeamA,
+      scoreTeamB: params.scoreTeamB,
+      status: params.status,
+      lockedByAdmin: params.lockedByAdmin,
+      forfeitTeamId: params.forfeitTeamId,
+      winnerTeamId: winnerId,
+      isDirectFinalScore: true,
+      updatedByRole: "admin" as const,
+      updatedAtLabel: formatStoreTimeLabel(),
+    };
+  });
+
+  const updatedTeams = state.teams.map((team) => {
+    if (params.status === "forfeit" && team.id === params.forfeitTeamId) {
+      return { ...team, isForfeit: true };
+    }
+    return team;
+  });
+
+  const nextState = autoAdvanceTournamentStatePure({
+    ...state,
+    matches: updatedMatches,
+    teams: updatedTeams,
+  });
+
+  return {
+    nextState,
+    popupEvent: buildAutomaticPopupEvent(state, nextState, params.matchId),
   };
 }
 
