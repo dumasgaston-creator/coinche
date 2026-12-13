@@ -102,7 +102,15 @@ export function useTournamentStore(): {
 
     let cancelled = false;
     let pollTimer: number | null = null;
+    let realtimeConnected = false;
     let cleanupSupabase: (() => void) | null = null;
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible" && !cancelled) {
+        void fetchRemoteSnapshot();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     async function fetchRemoteSnapshot(): Promise<"supabase" | "local"> {
       try {
@@ -182,27 +190,47 @@ export function useTournamentStore(): {
                 syncFromStorage();
               },
             )
-            .subscribe();
+            .subscribe((status) => {
+              if (status === "SUBSCRIBED") {
+                realtimeConnected = true;
+              } else if (
+                status === "CHANNEL_ERROR" ||
+                status === "TIMED_OUT" ||
+                status === "CLOSED"
+              ) {
+                realtimeConnected = false;
+              }
+            });
 
           cleanupSupabase = () => {
+            realtimeConnected = false;
             void client.removeChannel(rtChannel);
           };
         } catch {
+          realtimeConnected = false;
           // Repli sur le polling de securite si le websocket est bloque
         }
       }
 
+      // Tick toutes les 10s : si Realtime est OK -> 1 filet de secu toutes les 60s
+      let ticksSinceFetch = 0;
       pollTimer = window.setInterval(() => {
-        if (document.visibilityState === "visible") {
+        if (document.visibilityState !== "visible") {
+          return;
+        }
+        ticksSinceFetch += 1;
+        if (!realtimeConnected || ticksSinceFetch >= 6) {
+          ticksSinceFetch = 0;
           void fetchRemoteSnapshot();
         }
-      }, 5000);
+      }, 10000);
     }
 
     void bootstrapRealtimeSync();
 
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener(UNIFIED_LOCAL_EVENT_NAME, syncFromStorage);
       window.removeEventListener("storage", handleStorageEvent);
       if (channel !== null) {

@@ -75,11 +75,12 @@ export function useMemeBankStore(): {
     window.addEventListener(MEME_BANK_LOCAL_EVENT, refresh);
     window.addEventListener("storage", onStorage);
 
+    // 3 min -> les memes changent rarement, inutile de taper /api/casual/sync toutes les 8s
     const pollId = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         syncMemesFromServer();
       }
-    }, 8000);
+    }, 180000);
 
     let channel: BroadcastChannel | null = null;
     if ("BroadcastChannel" in window) {

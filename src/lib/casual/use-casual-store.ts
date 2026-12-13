@@ -269,11 +269,19 @@ export function useCasualGamesStore(): {
     window.addEventListener(CASUAL_LOCAL_EVENT, refreshLocalOnly);
     window.addEventListener("storage", onStorage);
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        syncFromServer();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    // 60s -> limite les requetes Vercel tout en gardant un filet de secu
     const pollInterval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         syncFromServer();
       }
-    }, 6000);
+    }, 60000);
 
     let channel: BroadcastChannel | null = null;
     if ("BroadcastChannel" in window) {
@@ -289,6 +297,7 @@ export function useCasualGamesStore(): {
 
     return () => {
       window.clearInterval(pollInterval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener(CASUAL_LOCAL_EVENT, refreshLocalOnly);
       window.removeEventListener("storage", onStorage);
       if (channel !== null) {
