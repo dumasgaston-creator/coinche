@@ -21,6 +21,7 @@ function buildContentSecurityPolicy(isProd: boolean): string {
     "img-src 'self' data: blob: https://*.supabase.co",
     "media-src 'self' data: blob: https://*.supabase.co",
     connectSrc,
+    "worker-src 'self'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -90,6 +91,28 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: buildSecurityHeaders(),
+      },
+      {
+        source: "/sw.js",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
+          },
+          {
+            key: "Service-Worker-Allowed",
+            value: "/",
+          },
+        ],
+      },
+      {
+        source: "/assets/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=604800, stale-while-revalidate=86400",
+          },
+        ],
       },
     ];
   },

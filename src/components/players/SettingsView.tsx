@@ -20,6 +20,7 @@ import {
   readSoundEnabledPreference,
   writeSoundEnabledPreference,
 } from "@/components/live/sound-engine";
+import { useOfflineMode } from "@/lib/offline/use-offline-mode";
 
 const A11Y_CONTRAST_KEY = "coincheirb-a11y-contrast";
 
@@ -31,6 +32,8 @@ const A11Y_CONTRAST_KEY = "coincheirb-a11y-contrast";
  */
 export function SettingsView() {
   const { theme, setTheme } = useTheme();
+  const { offlineMode, isBrowserOffline, effectiveOffline, toggleOfflineMode } =
+    useOfflineMode();
   const [highContrast, setHighContrast] = useState<boolean>(false);
   const [casualMemesEnabled, setCasualMemesEnabled] = useState<boolean>(true);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
@@ -156,6 +159,63 @@ export function SettingsView() {
             >
               <MoonIcon size={15} />
               <span>Sombre (BAR)</span>
+            </button>
+          </div>
+        </section>
+
+        {/* 2A. MODE HORS-LIGNE & ECO BATTERIE */}
+        <section className="card" aria-labelledby="offline-mode-heading">
+          <span className="eyebrow">Économie de batterie · Compteur local</span>
+          <h2
+            id="offline-mode-heading"
+            className="section-title"
+            style={{ marginTop: "2px", marginBottom: "8px" }}
+          >
+            Mode Hors-ligne (sans serveur)
+          </h2>
+          <p
+            style={{
+              margin: "0 0 12px",
+              fontSize: "12.5px",
+              color: "var(--ink-muted)",
+              lineHeight: 1.45,
+            }}
+          >
+            Coupe toutes les connexions serveur (synchro, WebSocket temps réel,
+            vérification de compte) pour compter les points localement au BAR
+            sans consommer de batterie ni de réseau.
+          </p>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "10px",
+              flexWrap: "wrap",
+            }}
+          >
+            <div>
+              <strong style={{ fontSize: "13.5px" }}>
+                {effectiveOffline && "Mode Hors-ligne actif"}
+                {!effectiveOffline && "Connexion serveur active"}
+              </strong>
+              <div style={{ fontSize: "11.5px", color: "var(--ink-muted)" }}>
+                {isBrowserOffline && "Ton téléphone est actuellement sans réseau."}
+                {!isBrowserOffline &&
+                  offlineMode &&
+                  "0 requête réseau · Sauvegarde locale sur l'appareil."}
+                {!effectiveOffline &&
+                  "Active-le pour jouer en local sans connexion."}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              onClick={toggleOfflineMode}
+            >
+              {offlineMode && "Repasser en ligne"}
+              {!offlineMode && "Activer (0 réseau)"}
             </button>
           </div>
         </section>

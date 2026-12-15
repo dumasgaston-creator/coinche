@@ -6,6 +6,10 @@ import {
   CASUAL_STORE_KEY,
   PLAYER_DIRECTORY_STORE_KEY,
 } from "@/lib/casual/casual-store";
+import {
+  OFFLINE_MODE_EVENT,
+  isNetworkSyncDisabled,
+} from "@/lib/offline/offline-mode";
 
 export interface ClubAccountProfile {
   id: string;
@@ -28,6 +32,51 @@ interface ClubAccountApiPayload {
 
 const CLUB_ACCOUNT_EVENT = "coincheirb-club-account-changed";
 
+// Cache memoire partage pour eviter 3 appels GET identiques au montage de la page
+let cachedAccount: ClubAccountProfile | null = null;
+let cachedVerifiedPseudos: string[] = [];
+let hasFetchedAccountOnce = false;
+let accountFetchInFlight: Promise<void> | null = null;
+let lastAccountFetchMs = 0;
+
+async function fetchClubAccountShared(force: boolean): Promise<void> {
+  if (typeof window === "undefined" || isNetworkSyncDisabled()) {
+    return;
+  }
+  const now = Date.now();
+  if (!force && hasFetchedAccountOnce && now - lastAccountFetchMs < 30_000) {
+    return;
+  }
+  if (accountFetchInFlight !== null) {
+    await accountFetchInFlight;
+    return;
+  }
+
+  lastAccountFetchMs = now;
+  accountFetchInFlight = fetch("/api/auth/club-account", {
+    method: "GET",
+    cache: "no-store",
+  })
+    .then(async (res) => {
+      if (res.ok) {
+        const data = (await res.json()) as ClubAccountApiPayload;
+        cachedAccount = data.account ?? null;
+        if (Array.isArray(data.verifiedPseudos)) {
+          cachedVerifiedPseudos = data.verifiedPseudos;
+        }
+        hasFetchedAccountOnce = true;
+      }
+    })
+    .catch(() => {
+      // Ignore erreur reseau
+    })
+    .finally(() => {
+      accountFetchInFlight = null;
+    });
+
+  await accountFetchInFlight;
+}
+
 export function useClubAccount(): {
   account: ClubAccountProfile | null;
   verifiedPseudos: string[];
@@ -49,40 +98,55 @@ export function useClubAccount(): {
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 } {
-  const [account, setAccount] = useState<ClubAccountProfile | null>(null);
-  const [verifiedPseudos, setVerifiedPseudos] = useState<string[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [account, setAccount] = useState<ClubAccountProfile | null>(
+    () => cachedAccount,
+  );
+  const [verifiedPseudos, setVerifiedPseudos] = useState<string[]>(
+    () => cachedVerifiedPseudos,
+  );
+  const [loading, setLoading] = useState<boolean>(() => !hasFetchedAccountOnce);
+
+  const syncFromCache = useCallback(() => {
+    setAccount(cachedAccount);
+    setVerifiedPseudos(cachedVerifiedPseudos);
+  }, []);
 
   const refresh = useCallback(async () => {
-    try {
-      const res = await fetch("/api/auth/club-account", {
-        method: "GET",
-        cache: "no-store",
-      });
-      if (res.ok) {
-        const data = (await res.json()) as ClubAccountApiPayload;
-        setAccount(data.account ?? null);
-        if (Array.isArray(data.verifiedPseudos)) {
-          setVerifiedPseudos(data.verifiedPseudos);
-        }
-      }
-    } catch {
-      // Ignore erreur reseau
-    } finally {
+    if (isNetworkSyncDisabled()) {
+      syncFromCache();
       setLoading(false);
+      return;
     }
-  }, []);
+    await fetchClubAccountShared(false);
+    syncFromCache();
+    setLoading(false);
+  }, [syncFromCache]);
 
   useEffect(() => {
     void refresh();
     const onChanged = () => {
-      void refresh();
+      syncFromCache();
+      if (!isNetworkSyncDisabled()) {
+        void fetchClubAccountShared(true).then(() => {
+          syncFromCache();
+          setLoading(false);
+        });
+      }
+    };
+    const onNetworkModeChanged = () => {
+      if (!isNetworkSyncDisabled()) {
+        void refresh();
+      }
     };
     window.addEventListener(CLUB_ACCOUNT_EVENT, onChanged);
+    window.addEventListener(OFFLINE_MODE_EVENT, onNetworkModeChanged);
+    window.addEventListener("online", onNetworkModeChanged);
     return () => {
       window.removeEventListener(CLUB_ACCOUNT_EVENT, onChanged);
+      window.removeEventListener(OFFLINE_MODE_EVENT, onNetworkModeChanged);
+      window.removeEventListener("online", onNetworkModeChanged);
     };
-  }, [refresh]);
+  }, [refresh, syncFromCache]);
 
   const register = useCallback(
     async (params: {
@@ -118,10 +182,13 @@ export function useClubAccount(): {
             error: data?.error ?? "Création de compte impossible.",
           };
         }
-        setAccount(data?.account ?? null);
+        cachedAccount = data?.account ?? null;
         if (Array.isArray(data?.verifiedPseudos)) {
-          setVerifiedPseudos(data.verifiedPseudos);
+          cachedVerifiedPseudos = data.verifiedPseudos;
         }
+        hasFetchedAccountOnce = true;
+        setAccount(cachedAccount);
+        setVerifiedPseudos(cachedVerifiedPseudos);
         window.dispatchEvent(new CustomEvent(CLUB_ACCOUNT_EVENT));
         return { ok: true, error: null };
       } catch {
@@ -152,10 +219,13 @@ export function useClubAccount(): {
             error: data?.error ?? "Identifiants incorrects.",
           };
         }
-        setAccount(data?.account ?? null);
+        cachedAccount = data?.account ?? null;
         if (Array.isArray(data?.verifiedPseudos)) {
-          setVerifiedPseudos(data.verifiedPseudos);
+          cachedVerifiedPseudos = data.verifiedPseudos;
         }
+        hasFetchedAccountOnce = true;
+        setAccount(cachedAccount);
+        setVerifiedPseudos(cachedVerifiedPseudos);
         window.dispatchEvent(new CustomEvent(CLUB_ACCOUNT_EVENT));
         return { ok: true, error: null };
       } catch {
@@ -185,10 +255,13 @@ export function useClubAccount(): {
             error: data?.error ?? "Modification impossible.",
           };
         }
-        setAccount(data?.account ?? null);
+        cachedAccount = data?.account ?? null;
         if (Array.isArray(data?.verifiedPseudos)) {
-          setVerifiedPseudos(data.verifiedPseudos);
+          cachedVerifiedPseudos = data.verifiedPseudos;
         }
+        hasFetchedAccountOnce = true;
+        setAccount(cachedAccount);
+        setVerifiedPseudos(cachedVerifiedPseudos);
         if (
           typeof window !== "undefined" &&
           data?.renamedSeason !== undefined &&
@@ -229,6 +302,7 @@ export function useClubAccount(): {
     } catch {
       // Ignore
     }
+    cachedAccount = null;
     setAccount(null);
     window.dispatchEvent(new CustomEvent(CLUB_ACCOUNT_EVENT));
   }, []);

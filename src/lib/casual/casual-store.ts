@@ -9,6 +9,7 @@ import {
   type UnifiedTournamentState,
 } from "@/lib/tournament/live-store-types";
 import { isUploadedNonRankedExcelTournament } from "@/lib/tournament/excel-test-tournament";
+import { isNetworkSyncDisabled } from "@/lib/offline/offline-mode";
 
 export const CASUAL_STORE_KEY = "coincheirb-casual-games-v2";
 export const PLAYER_DIRECTORY_STORE_KEY = "coincheirb-player-directory-v1";
@@ -78,6 +79,118 @@ export interface CasualGameRecord {
   disputeDealNumber?: number | null;
   disputeTarget?: string | null;
   adminEditedAt?: string | null;
+  revision?: number;
+  updatedAt?: string | null;
+  localOnly?: boolean;
+}
+
+// Revision monotone pour departager ajout vs annulation de donne
+export function getEffectiveCasualGameRevision(game: CasualGameRecord): number {
+  if (
+    typeof game.revision === "number" &&
+    Number.isFinite(game.revision) &&
+    game.revision >= 0
+  ) {
+    return Math.floor(game.revision);
+  }
+  let fallback = game.deals.length;
+  if (game.status === "completed") {
+    fallback += 1;
+  }
+  return fallback;
+}
+
+export function bumpCasualGameRevision(game: CasualGameRecord): number {
+  return getEffectiveCasualGameRevision(game) + 1;
+}
+
+// Fusionne une partie locale et sa copie serveur sans jamais ressusciter une donne annulee
+export function mergeRemoteCasualGameWithLocal(
+  localGame: CasualGameRecord,
+  remoteGame: CasualGameRecord,
+): { chosen: CasualGameRecord; shouldPushLocal: boolean } {
+  if (localGame.localOnly === true) {
+    return { chosen: localGame, shouldPushLocal: false };
+  }
+
+  const localAdminEdit = localGame.adminEditedAt ?? "";
+  const remoteAdminEdit = remoteGame.adminEditedAt ?? "";
+  if (localAdminEdit.length > 0 && localAdminEdit > remoteAdminEdit) {
+    return { chosen: localGame, shouldPushLocal: false };
+  }
+  if (remoteAdminEdit.length > 0 && remoteAdminEdit > localAdminEdit) {
+    return { chosen: remoteGame, shouldPushLocal: false };
+  }
+
+  if (
+    remoteGame.disputeStatus === "resolved" &&
+    localGame.disputeStatus === "open"
+  ) {
+    return { chosen: remoteGame, shouldPushLocal: false };
+  }
+
+  const localRev = getEffectiveCasualGameRevision(localGame);
+  const remoteRev = getEffectiveCasualGameRevision(remoteGame);
+
+  if (localRev > remoteRev) {
+    // Si un autre joueur a ouvert un signalement entre-temps, on garde notre revision locale + le signalement
+    if (
+      remoteGame.disputeStatus === "open" &&
+      localGame.disputeStatus !== "open"
+    ) {
+      return {
+        chosen: {
+          ...localGame,
+          disputeStatus: remoteGame.disputeStatus,
+          disputeBy: remoteGame.disputeBy,
+          disputeReason: remoteGame.disputeReason,
+          disputeAt: remoteGame.disputeAt,
+          disputeDealNumber: remoteGame.disputeDealNumber,
+          disputeTarget: remoteGame.disputeTarget,
+        },
+        shouldPushLocal: true,
+      };
+    }
+    return { chosen: localGame, shouldPushLocal: true };
+  }
+
+  if (remoteRev > localRev) {
+    return { chosen: remoteGame, shouldPushLocal: false };
+  }
+
+  // Meme revision : on departage par horodatage updatedAt, sinon serveur
+  const localUpdatedAt = localGame.updatedAt ?? "";
+  const remoteUpdatedAt = remoteGame.updatedAt ?? "";
+  if (
+    localUpdatedAt.length > 0 &&
+    remoteUpdatedAt.length > 0 &&
+    localUpdatedAt > remoteUpdatedAt
+  ) {
+    return { chosen: localGame, shouldPushLocal: true };
+  }
+
+  if (
+    remoteGame.disputeStatus === "open" &&
+    localGame.disputeStatus !== "open"
+  ) {
+    return { chosen: remoteGame, shouldPushLocal: false };
+  }
+
+  // Legacy sans revision explicite : evite d'ecraser une donne en cours de saisie
+  const bothLegacy =
+    localGame.revision === undefined && remoteGame.revision === undefined;
+  if (bothLegacy) {
+    const localDone = localGame.status === "completed";
+    const remoteDone = remoteGame.status === "completed";
+    if (
+      localGame.deals.length > remoteGame.deals.length ||
+      (localDone && !remoteDone)
+    ) {
+      return { chosen: localGame, shouldPushLocal: true };
+    }
+  }
+
+  return { chosen: remoteGame, shouldPushLocal: false };
 }
 
 export interface PlayerMatchHistoryDeal {
@@ -387,7 +500,7 @@ export function registerOrUpdateDirectoryPlayer(params: {
       const nextList = [...current];
       nextList[existingIdx] = updatedEntry;
       writePlayerDirectory(nextList);
-      if (typeof window !== "undefined") {
+      if (typeof window !== "undefined" && !isNetworkSyncDisabled()) {
         void fetch("/api/casual/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -411,7 +524,7 @@ export function registerOrUpdateDirectoryPlayer(params: {
   };
 
   writePlayerDirectory([created, ...current]);
-  if (typeof window !== "undefined") {
+  if (typeof window !== "undefined" && !isNetworkSyncDisabled()) {
     void fetch("/api/casual/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -434,6 +547,7 @@ export function startCasualGame(params: {
   targetScore: number | null;
   locationLabel?: string;
   createdByPseudo?: string | null;
+  localOnly?: boolean;
 }): CasualGameRecord {
   const pA1 = sanitizePlainName(params.playerA1);
   const pA2 = sanitizePlainName(params.playerA2);
@@ -464,9 +578,12 @@ export function startCasualGame(params: {
     creator = sanitizePlainName(params.createdByPseudo);
   }
 
+  const nowIso = new Date().toISOString();
+  const isLocalOnly = params.localOnly === true || isNetworkSyncDisabled();
+
   const game: CasualGameRecord = {
     id: `casual-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    createdAt: new Date().toISOString(),
+    createdAt: nowIso,
     completedAt: null,
     locationLabel: params.locationLabel ?? "Au BAR",
     targetScore: params.targetScore,
@@ -482,11 +599,69 @@ export function startCasualGame(params: {
     disputeBy: null,
     disputeReason: null,
     disputeAt: null,
+    revision: 1,
+    updatedAt: nowIso,
+    localOnly: isLocalOnly,
   };
 
   const current = readCasualGames();
   writeCasualGames([game, ...current]);
   pushCasualGameToServer(game);
+  return game;
+}
+
+// Lance un compteur 100% local sans reseau ni saisie des 4 comptes
+export function startQuickLocalCounterGame(params?: {
+  teamALabel?: string;
+  teamBLabel?: string;
+  targetScore?: number | null;
+}): CasualGameRecord {
+  let labelA = "Nous";
+  let labelB = "Eux";
+  if (
+    params?.teamALabel !== undefined &&
+    sanitizePlainName(params.teamALabel).length > 0
+  ) {
+    labelA = sanitizePlainName(params.teamALabel).slice(0, 24);
+  }
+  if (
+    params?.teamBLabel !== undefined &&
+    sanitizePlainName(params.teamBLabel).length > 0
+  ) {
+    labelB = sanitizePlainName(params.teamBLabel).slice(0, 24);
+  }
+
+  let target: number | null = 1000;
+  if (params !== undefined && params.targetScore !== undefined) {
+    target = params.targetScore;
+  }
+
+  const nowIso = new Date().toISOString();
+  const game: CasualGameRecord = {
+    id: `local-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    createdAt: nowIso,
+    completedAt: null,
+    locationLabel: "Compteur local (hors-ligne)",
+    targetScore: target,
+    teamA: [labelA, "J2"],
+    teamB: [labelB, "J4"],
+    scoreA: 0,
+    scoreB: 0,
+    deals: [],
+    status: "in_progress",
+    winnerSide: null,
+    createdByPseudo: "Local",
+    disputeStatus: null,
+    disputeBy: null,
+    disputeReason: null,
+    disputeAt: null,
+    revision: 1,
+    updatedAt: nowIso,
+    localOnly: true,
+  };
+
+  const current = readCasualGames();
+  writeCasualGames([game, ...current]);
   return game;
 }
 
@@ -524,14 +699,17 @@ export function reportCasualGameDisputeInStore(params: {
     if (g.id !== params.gameId) {
       return g;
     }
+    const nowIso = new Date().toISOString();
     const nextG: CasualGameRecord = {
       ...g,
       disputeStatus: "open",
       disputeBy: cleanReporter,
       disputeReason: cleanReason,
-      disputeAt: new Date().toISOString(),
+      disputeAt: nowIso,
       disputeDealNumber: cleanDealNum,
       disputeTarget: cleanTarget,
+      revision: bumpCasualGameRevision(g),
+      updatedAt: nowIso,
     };
     changedGame = nextG;
     return nextG;
@@ -569,13 +747,14 @@ export function applyDealToCasualGame(
   let winnerSide: "team_a" | "team_b" | null = null;
   let completedAt: string | null = game.completedAt;
 
+  const nowIso = new Date().toISOString();
   if (
     game.targetScore !== null &&
     (sumA >= game.targetScore || sumB >= game.targetScore) &&
     sumA !== sumB
   ) {
     status = "completed";
-    completedAt = new Date().toISOString();
+    completedAt = nowIso;
     if (sumA > sumB) {
       winnerSide = "team_a";
     } else {
@@ -591,18 +770,58 @@ export function applyDealToCasualGame(
     status,
     winnerSide,
     completedAt,
+    revision: bumpCasualGameRevision(game),
+    updatedAt: nowIso,
   };
 }
 
-function pushCasualGameToServer(game: CasualGameRecord): void {
+// File d'envoi serie par partie -> evite qu'un POST lent d'ajout n'ecrase une annulation qui suit
+const casualPushChains = new Map<string, Promise<void>>();
+const pendingCasualPushPayload = new Map<string, CasualGameRecord>();
+
+export function pushCasualGameToServer(game: CasualGameRecord): void {
   if (typeof window === "undefined") {
     return;
   }
-  void fetch("/api/casual/sync", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "upsert_game", game }),
-  }).catch(() => {});
+  if (game.localOnly === true || isNetworkSyncDisabled()) {
+    return;
+  }
+
+  pendingCasualPushPayload.set(game.id, game);
+
+  if (casualPushChains.has(game.id)) {
+    return;
+  }
+
+  const runFlush = async () => {
+    try {
+      while (pendingCasualPushPayload.has(game.id)) {
+        const latest = pendingCasualPushPayload.get(game.id);
+        pendingCasualPushPayload.delete(game.id);
+        if (
+          latest === undefined ||
+          latest.localOnly === true ||
+          isNetworkSyncDisabled()
+        ) {
+          break;
+        }
+        try {
+          await fetch("/api/casual/sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "upsert_game", game: latest }),
+          });
+        } catch {
+          // Ignore erreur reseau, la copie locale reste intacte
+          break;
+        }
+      }
+    } finally {
+      casualPushChains.delete(game.id);
+    }
+  };
+
+  casualPushChains.set(game.id, runFlush());
 }
 
 export function addDealToCasualGameInStore(params: {
@@ -657,6 +876,8 @@ export function undoLastDealInCasualGameStore(
       status: "in_progress" as const,
       winnerSide: null,
       completedAt: null,
+      revision: bumpCasualGameRevision(g),
+      updatedAt: new Date().toISOString(),
     };
     changedGame = nextG;
     return nextG;
@@ -688,13 +909,16 @@ export function finishCasualGameInStore(params: {
     if (finalB > finalA) {
       winnerSide = "team_b";
     }
+    const nowIso = new Date().toISOString();
     const nextG: CasualGameRecord = {
       ...g,
       scoreA: finalA,
       scoreB: finalB,
       status: "completed" as const,
       winnerSide,
-      completedAt: new Date().toISOString(),
+      completedAt: nowIso,
+      revision: bumpCasualGameRevision(g),
+      updatedAt: nowIso,
     };
     changedGame = nextG;
     return nextG;
@@ -752,6 +976,8 @@ export function updateCasualGameTargetScoreInStore(params: {
       status: nextStatus,
       winnerSide: nextWinnerSide,
       completedAt: nextCompletedAt,
+      revision: bumpCasualGameRevision(g),
+      updatedAt: new Date().toISOString(),
     };
     changedGame = nextG;
     return nextG;
@@ -853,11 +1079,19 @@ export async function claimGuestProfileForConnectedAccount(params: {
 export function deleteCasualGameFromStore(gameId: string): CasualGameRecord[] {
   const current = readCasualGames();
   const target = current.find((g) => g.id === gameId);
-  if (target !== undefined && target.deals.length >= 2) {
+  if (
+    target !== undefined &&
+    target.localOnly !== true &&
+    target.deals.length >= 2
+  ) {
     return current;
   }
   const next = writeCasualGames(current.filter((g) => g.id !== gameId));
-  if (typeof window !== "undefined") {
+  if (
+    typeof window !== "undefined" &&
+    target?.localOnly !== true &&
+    !isNetworkSyncDisabled()
+  ) {
     void fetch("/api/casual/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -894,6 +1128,9 @@ export function collectKnownSchoolPlayers(
     register(t.player2Name);
   }
   for (const g of casualGames) {
+    if (g.localOnly === true) {
+      continue;
+    }
     register(g.teamA[0]);
     register(g.teamA[1]);
     register(g.teamB[0]);
@@ -1527,7 +1764,7 @@ export function computeCombinedAnnualLeaderboard(
     return timeA.localeCompare(timeB);
   });
   for (const game of orderedCasual) {
-    if (game.status !== "completed") {
+    if (game.localOnly === true || game.status !== "completed") {
       continue;
     }
     const reachesRankedThreshold = Math.max(game.scoreA, game.scoreB) >= 500;
@@ -2028,7 +2265,7 @@ export function computeEnseirbTeamLeaderboard(
     return timeA.localeCompare(timeB);
   });
   for (const game of orderedCasual) {
-    if (game.status !== "completed") {
+    if (game.localOnly === true || game.status !== "completed") {
       continue;
     }
     const reachesRankedThreshold = Math.max(game.scoreA, game.scoreB) >= 500;
@@ -2303,6 +2540,9 @@ export function computePlayerMatchHistoryMap(
   });
 
   for (const game of orderedCasual) {
+    if (game.localOnly === true) {
+      continue;
+    }
     const keysA = [
       normalizeComparisonKey(sanitizePlainName(game.teamA[0])),
       normalizeComparisonKey(sanitizePlainName(game.teamA[1])),
@@ -2604,6 +2844,9 @@ export function computeDuoMatchHistoryMap(
   });
 
   for (const game of orderedCasual) {
+    if (game.localOnly === true) {
+      continue;
+    }
     const keyA = makeCanonicalPairKey(game.teamA[0], game.teamA[1]).key;
     const keyB = makeCanonicalPairKey(game.teamB[0], game.teamB[1]).key;
     const eloA = getDuoElo(keyA);
@@ -2936,7 +3179,7 @@ export function computePartnerCompatibilityProfile(params: {
     };
 
     for (const g of params.casualGames) {
-      if (g.status !== "completed" || g.winnerSide === null) {
+      if (g.localOnly === true || g.status !== "completed" || g.winnerSide === null) {
         continue;
       }
       let cA = 0;

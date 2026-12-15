@@ -38,12 +38,14 @@ import {
   registerOrUpdateDirectoryPlayer,
   reportCasualGameDisputeInStore,
   startCasualGame,
+  startQuickLocalCounterGame,
   undoLastDealInCasualGameStore,
   updateCasualGameTargetScoreInStore,
   type CasualGameRecord,
   type CasualSpecialTag,
 } from "@/lib/casual/casual-store";
 import { useCasualGamesStore } from "@/lib/casual/use-casual-store";
+import { useOfflineMode } from "@/lib/offline/use-offline-mode";
 import { normalizeComparisonKey } from "@/lib/security/sanitize";
 import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
 import {
@@ -188,11 +190,33 @@ function writeStoredActiveGameId(gameId: string | null): void {
   }
 }
 
+function formatCasualSideLabel(
+  side: [string, string],
+  isLocalOnly: boolean | undefined,
+): string {
+  if (isLocalOnly === true && (side[1] === "J2" || side[1] === "J4")) {
+    return side[0];
+  }
+  return `${side[0]} & ${side[1]}`;
+}
+
+function formatCasualSideCompact(
+  side: [string, string],
+  isLocalOnly: boolean | undefined,
+): string {
+  if (isLocalOnly === true && (side[1] === "J2" || side[1] === "J4")) {
+    return side[0];
+  }
+  return `${side[0]}/${side[1]}`;
+}
+
 export function PartieLibreView() {
   const { state: tournamentState } = useTournamentStore();
   const { games, directory } = useCasualGamesStore();
   const { account, verifiedPseudos } = useClubAccount();
   const { bank: memeBank } = useMemeBankStore();
+  const { offlineMode, isBrowserOffline, effectiveOffline, toggleOfflineMode } =
+    useOfflineMode();
 
   const [activeTab, setActiveTab] = useState<"play" | "history">("play");
 
@@ -322,7 +346,11 @@ export function PartieLibreView() {
   );
 
   function maybeOpenFeedbackPopup() {
-    if (feedbackShownInSession || isFeedbackPopupPermanentlyDismissed()) {
+    if (
+      effectiveOffline ||
+      feedbackShownInSession ||
+      isFeedbackPopupPermanentlyDismissed()
+    ) {
       return;
     }
     setFeedbackShownInSession(true);
@@ -591,26 +619,34 @@ export function PartieLibreView() {
         creatorLabel = account.pseudo;
       }
 
+      let locLabel = "Au BAR";
+      if (effectiveOffline) {
+        locLabel = "Au BAR (hors-ligne)";
+      }
+
       const created = startCasualGame({
         playerA1,
         playerA2,
         playerB1,
         playerB2,
         targetScore,
-        locationLabel: "Au BAR",
+        locationLabel: locLabel,
         createdByPseudo: creatorLabel,
+        localOnly: effectiveOffline,
       });
 
-      const allFour = [playerA1, playerA2, playerB1, playerB2];
-      for (const pName of allFour) {
-        if (pName.trim().length >= 2) {
-          try {
-            registerOrUpdateDirectoryPlayer({
-              name: pName.trim(),
-              addedByPseudo: creatorLabel,
-            });
-          } catch {
-            // Ignore
+      if (!effectiveOffline) {
+        const allFour = [playerA1, playerA2, playerB1, playerB2];
+        for (const pName of allFour) {
+          if (pName.trim().length >= 2) {
+            try {
+              registerOrUpdateDirectoryPlayer({
+                name: pName.trim(),
+                addedByPseudo: creatorLabel,
+              });
+            } catch {
+              // Ignore
+            }
           }
         }
       }
@@ -640,6 +676,46 @@ export function PartieLibreView() {
     }
   }
 
+  function handleStartQuickLocalCounter() {
+    setSetupError(null);
+    const created = startQuickLocalCounterGame({
+      teamALabel: "Nous",
+      teamBLabel: "Eux",
+      targetScore,
+    });
+    setActiveGameId(created.id);
+    setScoringSide("a");
+    setDealPointsInput("");
+    setDealMultiplier("normal");
+    setSpecialBid(null);
+    setDealError(null);
+    setDealConfirmedMsg("Compteur local prêt (0 requête serveur).");
+  }
+
+  function handleUndoLastDeal() {
+    if (activeGame === null || activeGame.deals.length === 0) {
+      return;
+    }
+    const lastDeal = activeGame.deals[activeGame.deals.length - 1];
+    if (activeGameId !== activeGame.id) {
+      setActiveGameId(activeGame.id);
+    }
+    if (scoreFlashTimerRef.current !== null) {
+      window.clearTimeout(scoreFlashTimerRef.current);
+      scoreFlashTimerRef.current = null;
+    }
+    setScoreFlash(null);
+    setDealError(null);
+    undoLastDealInCasualGameStore(activeGame.id);
+    if (lastDeal !== undefined) {
+      setDealConfirmedMsg(
+        `Donne #${lastDeal.dealNumber} (${lastDeal.pointsTeamA} – ${lastDeal.pointsTeamB}) annulée.`,
+      );
+    } else {
+      setDealConfirmedMsg("Dernière donne annulée.");
+    }
+  }
+
   /**
    * Ajout direct en 1 clic de +20 pts Belote defensive (ou Belote seule) sans resaisir un contrat.
    */
@@ -647,15 +723,26 @@ export function PartieLibreView() {
     if (activeGame === null || activeGame.status !== "in_progress") {
       return;
     }
+    if (activeGameId !== activeGame.id) {
+      setActiveGameId(activeGame.id);
+    }
     setDealError(null);
     let pointsTeamA = 0;
     let pointsTeamB = 0;
-    let teamLabel = `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`;
+    const teamALabel = formatCasualSideLabel(
+      activeGame.teamA,
+      activeGame.localOnly,
+    );
+    const teamBLabel = formatCasualSideLabel(
+      activeGame.teamB,
+      activeGame.localOnly,
+    );
+    let teamLabel = teamALabel;
     if (side === "a") {
       pointsTeamA = 20;
     } else {
       pointsTeamB = 20;
-      teamLabel = `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`;
+      teamLabel = teamBLabel;
     }
 
     const updatedGames = addDealToCasualGameInStore({
@@ -671,8 +758,8 @@ export function PartieLibreView() {
 
     triggerScoreFlash({
       deltaLabel: `+20 Belote · ${teamLabel}`,
-      teamALabel: `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`,
-      teamBLabel: `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`,
+      teamALabel,
+      teamBLabel,
       scoreA: nextScoreA,
       scoreB: nextScoreB,
       highlightSide: side,
@@ -728,6 +815,9 @@ export function PartieLibreView() {
     if (activeGame === null) {
       return;
     }
+    if (activeGameId !== activeGame.id) {
+      setActiveGameId(activeGame.id);
+    }
     setDealError(null);
     let safeBase = 0;
     if (Number.isFinite(rawBasePoints) && rawBasePoints > 0) {
@@ -770,12 +860,20 @@ export function PartieLibreView() {
 
     let pointsTeamA = 0;
     let pointsTeamB = 0;
-    let scoringTeamLabel = `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`;
+    const teamALabel = formatCasualSideLabel(
+      activeGame.teamA,
+      activeGame.localOnly,
+    );
+    const teamBLabel = formatCasualSideLabel(
+      activeGame.teamB,
+      activeGame.localOnly,
+    );
+    let scoringTeamLabel = teamALabel;
     if (scoringSide === "a") {
       pointsTeamA = finalScoringPoints;
     } else {
       pointsTeamB = finalScoringPoints;
-      scoringTeamLabel = `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`;
+      scoringTeamLabel = teamBLabel;
     }
 
     const nextDealNum = activeGame.deals.length + 1;
@@ -823,8 +921,8 @@ export function PartieLibreView() {
     } else {
       triggerScoreFlash({
         deltaLabel: flashDeltaLabel,
-        teamALabel: `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`,
-        teamBLabel: `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`,
+        teamALabel,
+        teamBLabel,
         scoreA: nextScoreA,
         scoreB: nextScoreB,
         highlightSide: flashSide,
@@ -1000,9 +1098,15 @@ export function PartieLibreView() {
   let selectedScoringTeamName = "";
   if (activeGame !== null) {
     if (scoringSide === "a") {
-      selectedScoringTeamName = `${activeGame.teamA[0]} & ${activeGame.teamA[1]}`;
+      selectedScoringTeamName = formatCasualSideLabel(
+        activeGame.teamA,
+        activeGame.localOnly,
+      );
     } else {
-      selectedScoringTeamName = `${activeGame.teamB[0]} & ${activeGame.teamB[1]}`;
+      selectedScoringTeamName = formatCasualSideLabel(
+        activeGame.teamB,
+        activeGame.localOnly,
+      );
     }
   }
 
@@ -1065,6 +1169,13 @@ export function PartieLibreView() {
     validateDealBtnText = `Valider +${previewScoringPts} pts${tagSuffix} · ${selectedScoringTeamName}`;
   }
 
+  let offlineBannerBorder = "1px solid var(--border-subtle)";
+  let offlineBannerBg = "var(--bg-surface)";
+  if (effectiveOffline) {
+    offlineBannerBorder = "1.5px solid #e8a628";
+    offlineBannerBg = "rgba(232, 166, 40, 0.14)";
+  }
+
   let eloChevronTransform = "rotate(0deg)";
   if (showEloStakes) {
     eloChevronTransform = "rotate(180deg)";
@@ -1114,6 +1225,47 @@ export function PartieLibreView() {
           </button>
         </div>
       </header>
+
+      {/* BARRE MODE HORS-LIGNE / ECO BATTERIE */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "10px",
+          flexWrap: "wrap",
+          padding: "9px 12px",
+          borderRadius: "14px",
+          border: offlineBannerBorder,
+          backgroundColor: offlineBannerBg,
+        }}
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+          <strong style={{ fontSize: "12.5px", color: "var(--ink-primary)" }}>
+            {effectiveOffline && "Mode Hors-ligne · Éco batterie actif"}
+            {!effectiveOffline && "Synchro serveur active"}
+          </strong>
+          <span style={{ fontSize: "11.5px", color: "var(--ink-muted)" }}>
+            {isBrowserOffline &&
+              "Réseau coupé : tes points restent sauvegardés localement sur ton téléphone."}
+            {!isBrowserOffline &&
+              offlineMode &&
+              "Zéro requête serveur ni WebSocket : compte tes points sans vider la batterie."}
+            {!effectiveOffline &&
+              "Coupe le serveur en 1 clic pour compter localement et économiser la batterie."}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-sm btn-secondary"
+          style={{ borderRadius: "999px", whiteSpace: "nowrap" }}
+          onClick={toggleOfflineMode}
+        >
+          {offlineMode && "Repasser en ligne"}
+          {!offlineMode && "Mode hors-ligne"}
+        </button>
+      </div>
 
       {/* ALERTE PASTILLE SI QUELQU'UN T'A AJOUTE DANS UNE PARTIE */}
       {unseenAddedGames.length > 0 && activeTab === "play" && (
@@ -1265,8 +1417,8 @@ export function PartieLibreView() {
                     {!casualMemesEnabled && "Mèmes : OFF"}
                   </button>
 
-                  {/* Annulation sans perte de points autorisee UNIQUEMENT si moins de 2 donnes jouees */}
-                  {activeGame.deals.length < 2 &&
+                  {/* Annulation sans perte de points : toujours autorisee sur compteur local, sinon < 2 donnes */}
+                  {(activeGame.localOnly === true || activeGame.deals.length < 2) &&
                     activeGame.status === "in_progress" && (
                       <button
                         type="button"
@@ -1285,11 +1437,13 @@ export function PartieLibreView() {
                           cursor: "pointer",
                         }}
                       >
-                        Annuler
+                        {activeGame.localOnly === true && "Supprimer"}
+                        {activeGame.localOnly !== true && "Annuler"}
                       </button>
                     )}
 
-                  {activeGame.deals.length >= 2 &&
+                  {activeGame.localOnly !== true &&
+                    activeGame.deals.length >= 2 &&
                     activeGame.status === "in_progress" && (
                       <span
                         style={{
@@ -1400,7 +1554,7 @@ export function PartieLibreView() {
                   }}
                 >
                   <span className="jouer-live-names">
-                    {activeGame.teamA[0]} &amp; {activeGame.teamA[1]}
+                    {formatCasualSideLabel(activeGame.teamA, activeGame.localOnly)}
                   </span>
                   <span className="jouer-live-pts">{activeGame.scoreA}</span>
                 </button>
@@ -1423,7 +1577,7 @@ export function PartieLibreView() {
                   }}
                 >
                   <span className="jouer-live-names">
-                    {activeGame.teamB[0]} &amp; {activeGame.teamB[1]}
+                    {formatCasualSideLabel(activeGame.teamB, activeGame.localOnly)}
                   </span>
                   <span className="jouer-live-pts">{activeGame.scoreB}</span>
                 </button>
@@ -1611,7 +1765,11 @@ export function PartieLibreView() {
                         cursor: "pointer",
                       }}
                     >
-                      +20 Belote · {activeGame.teamA[0]}/{activeGame.teamA[1]}
+                      +20 Belote ·{" "}
+                      {formatCasualSideCompact(
+                        activeGame.teamA,
+                        activeGame.localOnly,
+                      )}
                     </button>
                     <button
                       type="button"
@@ -1628,7 +1786,11 @@ export function PartieLibreView() {
                         cursor: "pointer",
                       }}
                     >
-                      +20 Belote · {activeGame.teamB[0]}/{activeGame.teamB[1]}
+                      +20 Belote ·{" "}
+                      {formatCasualSideCompact(
+                        activeGame.teamB,
+                        activeGame.localOnly,
+                      )}
                     </button>
                   </div>
 
@@ -1711,12 +1873,7 @@ export function PartieLibreView() {
                         type="button"
                         className="btn btn-secondary btn-sm"
                         style={{ borderRadius: "12px" }}
-                        onClick={() => {
-                          if (activeGame !== null) {
-                            undoLastDealInCasualGameStore(activeGame.id);
-                            setDealConfirmedMsg("Dernière donne annulée.");
-                          }
-                        }}
+                        onClick={handleUndoLastDeal}
                       >
                         Annuler donne
                       </button>
@@ -1730,17 +1887,28 @@ export function PartieLibreView() {
                           style={{ borderRadius: "12px" }}
                           onClick={() => {
                             if (activeGame !== null) {
+                              if (activeGameId !== activeGame.id) {
+                                setActiveGameId(activeGame.id);
+                              }
                               const wonA = activeGame.scoreA > activeGame.scoreB;
                               finishCasualGameInStore({ gameId: activeGame.id });
+                              const labelA = formatCasualSideLabel(
+                                activeGame.teamA,
+                                activeGame.localOnly,
+                              );
+                              const labelB = formatCasualSideLabel(
+                                activeGame.teamB,
+                                activeGame.localOnly,
+                              );
                               if (wonA) {
                                 triggerCasualMemeAndSound(
                                   "finish_win",
-                                  `${activeGame.teamA[0]} & ${activeGame.teamA[1]} gagnent ${activeGame.scoreA} – ${activeGame.scoreB}`,
+                                  `${labelA} gagnent ${activeGame.scoreA} – ${activeGame.scoreB}`,
                                 );
                               } else {
                                 triggerCasualMemeAndSound(
                                   "finish_lose",
-                                  `${activeGame.teamB[0]} & ${activeGame.teamB[1]} gagnent ${activeGame.scoreB} – ${activeGame.scoreA}`,
+                                  `${labelB} gagnent ${activeGame.scoreB} – ${activeGame.scoreA}`,
                                 );
                               }
                               maybeOpenFeedbackPopup();
@@ -1824,17 +1992,32 @@ export function PartieLibreView() {
                   >
                     <TrophyIcon size={15} />
                     <span>
-                      {Math.max(activeGame.scoreA, activeGame.scoreB) >= 1000 &&
+                      {activeGame.localOnly === true &&
+                        "Partie locale terminée (hors-ligne, non envoyée au classement)."}
+                      {activeGame.localOnly !== true &&
+                        Math.max(activeGame.scoreA, activeGame.scoreB) >= 1000 &&
                         "Partie complète (≥ 1000 pts) : plein Elo (K=32) calculé au Classement !"}
-                      {Math.max(activeGame.scoreA, activeGame.scoreB) >= 500 &&
+                      {activeGame.localOnly !== true &&
+                        Math.max(activeGame.scoreA, activeGame.scoreB) >= 500 &&
                         Math.max(activeGame.scoreA, activeGame.scoreB) < 1000 &&
                         "Partie courte (500–999 pts) : demi-Elo (K=16) calculé au Classement !"}
-                      {Math.max(activeGame.scoreA, activeGame.scoreB) < 500 &&
+                      {activeGame.localOnly !== true &&
+                        Math.max(activeGame.scoreA, activeGame.scoreB) < 500 &&
                         "Partie express (< 500 pts) : seul le goal-average (+/-) est compté (0 Elo)."}
                     </span>
                   </span>
 
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    {activeGame.deals.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-secondary"
+                        style={{ borderRadius: "10px" }}
+                        onClick={handleUndoLastDeal}
+                      >
+                        Annuler dernière donne
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-sm btn-secondary"
@@ -1861,9 +2044,23 @@ export function PartieLibreView() {
                       className="btn btn-sm btn-primary"
                       style={{ borderRadius: "10px" }}
                       onClick={() => {
+                        if (activeGame.localOnly === true) {
+                          const created = startQuickLocalCounterGame({
+                            teamALabel: activeGame.teamA[0],
+                            teamBLabel: activeGame.teamB[0],
+                            targetScore: activeGame.targetScore,
+                          });
+                          setActiveGameId(created.id);
+                          setDealConfirmedMsg(null);
+                          return;
+                        }
                         let creatorLabel = activeGame.teamA[0];
                         if (account !== null) {
                           creatorLabel = account.pseudo;
+                        }
+                        let locLabel = "Au BAR";
+                        if (effectiveOffline) {
+                          locLabel = "Au BAR (hors-ligne)";
                         }
                         const created = startCasualGame({
                           playerA1: activeGame.teamA[0],
@@ -1871,8 +2068,9 @@ export function PartieLibreView() {
                           playerB1: activeGame.teamB[0],
                           playerB2: activeGame.teamB[1],
                           targetScore: activeGame.targetScore,
-                          locationLabel: "Au BAR",
+                          locationLabel: locLabel,
                           createdByPseudo: creatorLabel,
+                          localOnly: effectiveOffline,
                         });
                         setActiveGameId(created.id);
                         setDealConfirmedMsg(null);
@@ -1896,7 +2094,9 @@ export function PartieLibreView() {
               )}
 
               {/* ENJEU ELO PLACE EN DESSOUS POUR GARDER LE SCORE VISIBLE LORS DE LA VALIDATION */}
-              {eloStakes !== null && activeGame.status === "in_progress" && (
+              {eloStakes !== null &&
+                activeGame.localOnly !== true &&
+                activeGame.status === "in_progress" && (
                 <div
                   style={{
                     borderRadius: "12px",
@@ -2206,14 +2406,28 @@ export function PartieLibreView() {
                 <div className="banner banner-fail">{setupError}</div>
               )}
 
-              <button
-                type="submit"
-                className="btn btn-primary btn-full"
-                style={{ borderRadius: "14px", minHeight: "48px" }}
-              >
-                <TableCardsIcon size={17} />
-                <span>Ouvrir cette table</span>
-              </button>
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-full"
+                  style={{ borderRadius: "14px", minHeight: "48px" }}
+                >
+                  <TableCardsIcon size={17} />
+                  <span>
+                    {effectiveOffline && "Ouvrir cette table (local)"}
+                    {!effectiveOffline && "Ouvrir cette table"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-full"
+                  style={{ borderRadius: "14px", minHeight: "44px" }}
+                  onClick={handleStartQuickLocalCounter}
+                >
+                  <span>Compteur rapide sans serveur (Nous / Eux)</span>
+                </button>
+              </div>
             </form>
           </section>
         </>
@@ -2313,7 +2527,7 @@ export function PartieLibreView() {
                 !seenSet.has(g.id) && wasAddedBySomeoneElse(g);
               const isDisputed = g.disputeStatus === "open";
               const isReportingThis = reportingGameId === g.id;
-              const canCancelFree = g.deals.length < 2;
+              const canCancelFree = g.localOnly === true || g.deals.length < 2;
 
               return (
                 <article
@@ -2338,6 +2552,14 @@ export function PartieLibreView() {
                         g.createdByPseudo !== null && (
                           <span>· créée par {g.createdByPseudo}</span>
                         )}
+                      {g.localOnly === true && (
+                        <span
+                          className="badge badge-amber"
+                          style={{ fontSize: "10px", padding: "1px 6px" }}
+                        >
+                          Local
+                        </span>
+                      )}
                       {isUnseenForMe && (
                         <span
                           style={{
@@ -2377,6 +2599,14 @@ export function PartieLibreView() {
                         flexWrap: "wrap",
                       }}
                     >
+                      {g.localOnly === true && (
+                        <span
+                          className="badge badge-amber"
+                          style={{ fontSize: "10px", padding: "1px 6px" }}
+                        >
+                          Local
+                        </span>
+                      )}
                       {isUnseenForMe && (
                         <button
                           type="button"
@@ -2399,7 +2629,8 @@ export function PartieLibreView() {
                         </button>
                       )}
 
-                      {g.status === "in_progress" && isUserInGame(g) && (
+                      {g.status === "in_progress" &&
+                        (g.localOnly === true || isUserInGame(g)) && (
                         <button
                           type="button"
                           className="btn btn-sm btn-primary"
@@ -2418,7 +2649,8 @@ export function PartieLibreView() {
                         </button>
                       )}
 
-                      {canCancelFree && isUserInGame(g) && (
+                      {canCancelFree &&
+                        (g.localOnly === true || isUserInGame(g)) && (
                         <button
                           type="button"
                           className="btn btn-sm btn-secondary"
@@ -2435,10 +2667,12 @@ export function PartieLibreView() {
                             }
                           }}
                         >
-                          Annuler (&lt; 2 donnes)
+                          {g.localOnly === true && "Supprimer"}
+                          {g.localOnly !== true && "Annuler (< 2 donnes)"}
                         </button>
                       )}
 
+                      {g.localOnly !== true && !effectiveOffline && (
                       <button
                         type="button"
                         className="btn btn-sm btn-ghost-danger"
@@ -2461,6 +2695,7 @@ export function PartieLibreView() {
                         <AlertTriangleIcon size={12} />
                         <span>Signaler</span>
                       </button>
+                      )}
                     </div>
                   </div>
 

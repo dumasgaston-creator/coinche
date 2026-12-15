@@ -6,7 +6,8 @@ import { ClubAccountGateCard } from "@/components/auth/ClubAccountGateCard";
 import { InstallAppGuideCard } from "@/components/layout/InstallAppGuideModal";
 import { PlayerWarningModal } from "@/components/layout/PlayerWarningModal";
 import { useClubAccount } from "@/lib/auth/use-club-account";
-import { CheckIcon, LockIcon, UsersIcon, XIcon } from "@/components/icons/Icons";
+import { useOfflineMode } from "@/lib/offline/use-offline-mode";
+import { CheckIcon, LockIcon, UsersIcon } from "@/components/icons/Icons";
 
 /**
  * Barre d'en-tete epuree (optimisee a 375 px) :
@@ -16,6 +17,7 @@ import { CheckIcon, LockIcon, UsersIcon, XIcon } from "@/components/icons/Icons"
  */
 export function AppHeader() {
   const { account, loading } = useClubAccount();
+  const { offlineMode, effectiveOffline, toggleOfflineMode } = useOfflineMode();
   const [accountOpen, setAccountOpen] = useState<boolean>(false);
   const [appGuideOpen, setAppGuideOpen] = useState<boolean>(false);
 
@@ -38,6 +40,22 @@ export function AppHeader() {
         </Link>
 
         <div className="header-actions">
+          {effectiveOffline && (
+            <button
+              type="button"
+              className="header-quick-link"
+              data-active="true"
+              onClick={() => {
+                if (offlineMode) {
+                  toggleOfflineMode();
+                }
+              }}
+              title="Mode hors-ligne actif (zéro requête serveur · éco batterie)"
+            >
+              <span>Hors-ligne</span>
+            </button>
+          )}
+
           <button
             type="button"
             className="header-quick-link"
@@ -51,7 +69,7 @@ export function AppHeader() {
             <span>App</span>
           </button>
 
-          {!loading && account !== null && (
+          {!effectiveOffline && !loading && account !== null && (
             <button
               type="button"
               className="header-quick-link"
@@ -67,7 +85,7 @@ export function AppHeader() {
             </button>
           )}
 
-          {!loading && account === null && (
+          {!effectiveOffline && !loading && account === null && (
             <button
               type="button"
               className="header-quick-link"

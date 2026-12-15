@@ -17,6 +17,7 @@ import {
   loadAllClubAccountsResilient,
   updateClubAccountPasswordByIdResilient,
 } from "@/lib/supabase/vault-fallback";
+import { bumpCasualGameRevision } from "@/lib/casual/casual-store";
 import {
   loadPersistedSeasonState,
   savePersistedSeasonState,
@@ -447,10 +448,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           const existing = games.get(data.gameId);
           if (existing !== undefined) {
             foundGame = true;
+            const nowIso = new Date().toISOString();
             games.set(data.gameId, {
               ...existing,
               disputeStatus: "resolved",
-              adminEditedAt: new Date().toISOString(),
+              adminEditedAt: nowIso,
+              revision: bumpCasualGameRevision(existing),
+              updatedAt: nowIso,
             });
             markAdminPurge();
           }
@@ -507,6 +511,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             nextDisputeStatus = "resolved";
           }
 
+          const nowIso = new Date().toISOString();
           games.set(data.gameId, {
             ...existing,
             scoreA: nextScoreA,
@@ -514,7 +519,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             deals: nextDeals,
             winnerSide: nextWinner,
             disputeStatus: nextDisputeStatus,
-            adminEditedAt: new Date().toISOString(),
+            adminEditedAt: nowIso,
+            revision: bumpCasualGameRevision(existing),
+            updatedAt: nowIso,
           });
           markAdminPurge();
         },

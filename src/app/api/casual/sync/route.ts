@@ -19,11 +19,13 @@ import {
   sanitizePlainName,
 } from "@/lib/security/sanitize";
 import { loadAllClubAccountsResilient } from "@/lib/supabase/vault-fallback";
-import type {
-  CasualGameRecord,
-  EnseirbDepartment,
-  EnseirbPromoYear,
-  SchoolPlayerDirectoryEntry,
+import {
+  bumpCasualGameRevision,
+  getEffectiveCasualGameRevision,
+  type CasualGameRecord,
+  type EnseirbDepartment,
+  type EnseirbPromoYear,
+  type SchoolPlayerDirectoryEntry,
 } from "@/lib/casual/casual-store";
 
 export const dynamic = "force-dynamic";
@@ -79,6 +81,9 @@ const casualGameSchema = z.object({
   disputeDealNumber: z.number().int().min(1).max(60).nullable().optional(),
   disputeTarget: z.string().max(80).nullable().optional(),
   adminEditedAt: z.string().max(80).nullable().optional(),
+  revision: z.number().int().min(0).max(100000).optional(),
+  updatedAt: z.string().max(80).nullable().optional(),
+  localOnly: z.boolean().optional(),
 });
 
 const casualSyncActionSchema = z.discriminatedUnion("action", [
@@ -451,6 +456,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       teamB: [sanitizePlainName(g.teamB[0]), sanitizePlainName(g.teamB[1])],
     };
 
+    // Secu : une partie marquee localOnly ne doit jamais etre enregistree cote serveur
+    if (cleanGame.localOnly === true) {
+      return NextResponse.json({ ok: true, game: cleanGame }, { status: 200 });
+    }
+
     let persistedGame: CasualGameRecord = cleanGame;
 
     await savePersistedSeasonState(({ games }) => {
@@ -476,6 +486,36 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
               disputeAt: cleanGame.disputeAt,
               disputeDealNumber: cleanGame.disputeDealNumber,
               disputeTarget: cleanGame.disputeTarget,
+              revision: bumpCasualGameRevision(existing),
+              updatedAt: new Date().toISOString(),
+            };
+            games.set(cleanGame.id, persistedGame);
+          } else {
+            persistedGame = existing;
+          }
+          return;
+        }
+      }
+
+      // Garde anti-resurrection : un POST perime (revision inferieure) ne peut jamais ecraser une annulation recente
+      if (existing !== undefined) {
+        const existingRev = getEffectiveCasualGameRevision(existing);
+        const incomingRev = getEffectiveCasualGameRevision(cleanGame);
+        if (incomingRev < existingRev) {
+          if (
+            cleanGame.disputeStatus === "open" &&
+            existing.disputeStatus !== "open"
+          ) {
+            persistedGame = {
+              ...existing,
+              disputeStatus: "open",
+              disputeBy: cleanGame.disputeBy,
+              disputeReason: cleanGame.disputeReason,
+              disputeAt: cleanGame.disputeAt,
+              disputeDealNumber: cleanGame.disputeDealNumber,
+              disputeTarget: cleanGame.disputeTarget,
+              revision: bumpCasualGameRevision(existing),
+              updatedAt: new Date().toISOString(),
             };
             games.set(cleanGame.id, persistedGame);
           } else {
