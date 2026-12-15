@@ -112,6 +112,21 @@ export function ChampionsStoryPreview(props: ChampionsStoryPreviewProps) {
   }, []);
 
   useEffect(() => {
+    if (!isModal || props.onClose === undefined) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && props.onClose !== undefined) {
+        props.onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isModal, props.onClose]);
+
+  useEffect(() => {
     const reduced = prefersReducedMotion();
     const scoreState = { value: 0 };
 
@@ -424,18 +439,19 @@ export function ChampionsStoryPreview(props: ChampionsStoryPreviewProps) {
             <button
               type="button"
               onClick={props.onClose}
+              aria-label="Fermer la story"
               style={{
                 backgroundColor: "#221B17",
                 color: "#FFFDF8",
-                border: "1px solid rgba(255, 253, 248, 0.28)",
+                border: "1px solid rgba(255, 253, 248, 0.35)",
                 borderRadius: "8px",
-                padding: "7px 10px",
+                padding: "7px 11px",
                 fontSize: "12px",
-                fontWeight: 600,
+                fontWeight: 700,
                 cursor: "pointer",
               }}
             >
-              Fermer
+              ✕ Fermer
             </button>
           )}
         </div>

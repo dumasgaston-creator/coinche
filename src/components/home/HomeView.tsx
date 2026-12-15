@@ -53,6 +53,8 @@ function formatQuickPhaseLabel(match: UnifiedMatchRecord): string {
   return "Finale · 1000 pts";
 }
 
+let hasShownWelcomeStory = false;
+
 /**
  * Page d'accueil Coinch'Eirb epuree et incarnée :
  * - Hero photographique (vrai hall ENSEIRB + affiche + acces direct par prenom)
@@ -66,6 +68,13 @@ export function HomeView(props: HomeViewProps) {
   const [savedTeamId, setSavedTeamId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [storyOpen, setStoryOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!hasShownWelcomeStory) {
+      hasShownWelcomeStory = true;
+      setStoryOpen(true);
+    }
+  }, []);
 
   useEffect(() => {
     if (!hydrated) {
