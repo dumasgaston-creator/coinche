@@ -26,6 +26,7 @@ import {
   TrophyIcon,
 } from "@/components/icons/Icons";
 import { ShareWebsiteBanner } from "@/components/layout/ShareWebsiteBanner";
+import { ChampionsStoryPreview } from "@/components/story/ChampionsStoryPreview";
 
 interface HomeViewProps {
   posterUrl: string;
@@ -64,6 +65,7 @@ export function HomeView(props: HomeViewProps) {
   const [firstNameQuery, setFirstNameQuery] = useState("");
   const [savedTeamId, setSavedTeamId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [storyOpen, setStoryOpen] = useState<boolean>(false);
 
   useEffect(() => {
     if (!hydrated) {
@@ -750,10 +752,28 @@ export function HomeView(props: HomeViewProps) {
             alt={activeWinnerCaption}
             className="home-photo-img"
           />
-          <figcaption className="home-photo-cap">
-            <span className="home-photo-num">N°01</span>
-            <TrophyIcon size={14} />
-            <span>{activeWinnerCaption}</span>
+          <figcaption className="home-photo-cap" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+              <span className="home-photo-num">N°01</span>
+              <TrophyIcon size={14} />
+              <span>{activeWinnerCaption}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setStoryOpen(true)}
+              style={{
+                backgroundColor: "#E8A628",
+                color: "#161210",
+                border: "none",
+                borderRadius: "999px",
+                padding: "4px 10px",
+                fontSize: "11px",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+            >
+              Voir la story
+            </button>
           </figcaption>
         </figure>
 
@@ -788,6 +808,15 @@ export function HomeView(props: HomeViewProps) {
       <div style={{ marginTop: "16px", marginBottom: "8px" }}>
         <ShareWebsiteBanner compact />
       </div>
+
+      {storyOpen && (
+        <ChampionsStoryPreview
+          modal
+          photoUrl={activeWinnerPhoto}
+          tournamentLabel={props.tournamentTitle}
+          onClose={() => setStoryOpen(false)}
+        />
+      )}
     </div>
   );
 }
