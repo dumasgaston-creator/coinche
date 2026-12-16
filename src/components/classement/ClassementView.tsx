@@ -1348,7 +1348,7 @@ export function ClassementView() {
                         1. Système Elo 2v2 Coinche (Départ 1000) &amp; Placement
                       </strong>
                       <div>
-                        • <strong>Départ à 1000 Elo (courbe coinche / 550)</strong> : somme nulle sur matchs équilibrés, <strong>bouclier (−28 %)</strong> si un fort joue avec un partenaire bien plus faible, et <strong>pression anti-farm</strong> quand deux forts (≥ 1080) jouent ensemble contre moins forts (gain ×0.70, défaite ×1.30). Amorti débutant{" "}
+                        • <strong>Départ à 1000 Elo (courbe coinche / 550)</strong> : somme nulle sur matchs équilibrés, <strong>bouclier (−28 %)</strong> si un fort joue avec un débutant/partenaire plus faible, et <strong>pression anti-farm</strong> quand deux têtes de classement (calibrées sur les victoires du leader) jouent ensemble contre moins forts (gain ×0.70, défaite ×1.30). Amorti débutant{" "}
                         <strong className="tabular-nums">−25 %</strong> sous 1000 Elo.
                       </div>
                       <div>

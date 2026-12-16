@@ -87,4 +87,41 @@ describe("Elo 2v2 Coinche (variance maitrisee, bouclier fort+nul, malus duo de 2
     assert.equal(clash.playerDeltasA[0], 16);
     assert.equal(clash.playerDeltasB[0], -16);
   });
+
+  it("se calibre dynamiquement sur les victoires reelles des premiers des le debut de saison", () => {
+    // Debut de saison : le 1er a 6 victoires (1065 Elo), le 3e a 5 victoires (1055 Elo), face a des debutants (0-1V, 985 Elo)
+    const earlyStackedWin = computeEloMatchDeltas({
+      teamAElo: 1060,
+      teamBElo: 985,
+      teamAPlayers: [1065, 1055],
+      teamBPlayers: [990, 980],
+      teamAPlayerWins: [6, 5],
+      teamBPlayerWins: [1, 0],
+      leaderMaxWins: 6,
+      scoreA: 1000,
+      scoreB: 720,
+      winnerSide: "team_a",
+      isTournament: false,
+      isFinal: false,
+    });
+    // Gain reduit (x0.70) meme sous 1080 Elo grace au calibrage sur les victoires du leader
+    assert.ok(earlyStackedWin.playerDeltasA[0] <= 10);
+
+    const earlyStackedLoss = computeEloMatchDeltas({
+      teamAElo: 1060,
+      teamBElo: 985,
+      teamAPlayers: [1065, 1055],
+      teamBPlayers: [990, 980],
+      teamAPlayerWins: [6, 5],
+      teamBPlayerWins: [1, 0],
+      leaderMaxWins: 6,
+      scoreA: 720,
+      scoreB: 1000,
+      winnerSide: "team_b",
+      isTournament: false,
+      isFinal: false,
+    });
+    // Sanction amplifiee (x1.30) pour le duo #1 + #3 qui perd contre des debutants
+    assert.ok(earlyStackedLoss.playerDeltasA[0] <= -22);
+  });
 });

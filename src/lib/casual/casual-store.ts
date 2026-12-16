@@ -1510,11 +1510,25 @@ export function computeCombinedAnnualLeaderboard(
     const teamAElo = (eloA0 + eloA1) / 2;
     const teamBElo = (eloB0 + eloB1) / 2;
 
+    const winsA0 = accA0?.gamesWon ?? 0;
+    const winsA1 = accA1?.gamesWon ?? 0;
+    const winsB0 = accB0?.gamesWon ?? 0;
+    const winsB1 = accB1?.gamesWon ?? 0;
+    let leaderMaxWins = 0;
+    map.forEach((pAcc) => {
+      if (pAcc.gamesWon > leaderMaxWins) {
+        leaderMaxWins = pAcc.gamesWon;
+      }
+    });
+
     const eloResult = computeEloMatchDeltas({
       teamAElo,
       teamBElo,
       teamAPlayers: [eloA0, eloA1],
       teamBPlayers: [eloB0, eloB1],
+      teamAPlayerWins: [winsA0, winsA1],
+      teamBPlayerWins: [winsB0, winsB1],
+      leaderMaxWins,
       scoreA: params.scoreA,
       scoreB: params.scoreB,
       winnerSide: params.winnerSide,
@@ -2383,6 +2397,25 @@ export function computePlayerMatchHistoryMap(
 ): Map<string, PlayerMatchHistoryEntry[]> {
   const historyByPlayer = new Map<string, PlayerMatchHistoryEntry[]>();
   const eloByPlayer = new Map<string, number>();
+  const winsByPlayer = new Map<string, number>();
+
+  const getPlayerWins = (rawName: string): number => {
+    const key = normalizeComparisonKey(sanitizePlainName(rawName));
+    if (key.length === 0) {
+      return 0;
+    }
+    return winsByPlayer.get(key) ?? 0;
+  };
+
+  const getLeaderMaxWins = (): number => {
+    let maxW = 0;
+    winsByPlayer.forEach((w) => {
+      if (w > maxW) {
+        maxW = w;
+      }
+    });
+    return maxW;
+  };
 
   const getPlayerElo = (rawName: string): number => {
     const key = normalizeComparisonKey(sanitizePlainName(rawName));
@@ -2460,6 +2493,15 @@ export function computePlayerMatchHistoryMap(
           teamBElo: (eloB0 + eloB1) / 2,
           teamAPlayers: [eloA0, eloA1],
           teamBPlayers: [eloB0, eloB1],
+          teamAPlayerWins: [
+            getPlayerWins(game.teamA[0]),
+            getPlayerWins(game.teamA[1]),
+          ],
+          teamBPlayerWins: [
+            getPlayerWins(game.teamB[0]),
+            getPlayerWins(game.teamB[1]),
+          ],
+          leaderMaxWins: getLeaderMaxWins(),
           scoreA: game.scoreA,
           scoreB: game.scoreB,
           winnerSide,
@@ -2508,6 +2550,9 @@ export function computePlayerMatchHistoryMap(
         if (countsElo) {
           after = Math.max(100, before + playerDelta);
           eloByPlayer.set(pk, after);
+          if (sp.won) {
+            winsByPlayer.set(pk, (winsByPlayer.get(pk) ?? 0) + 1);
+          }
         }
         pushEntry(pk, {
           matchId: game.id,
@@ -2596,6 +2641,9 @@ export function computePlayerMatchHistoryMap(
         teamBElo: (eloB0 + eloB1) / 2,
         teamAPlayers: [eloA0, eloA1],
         teamBPlayers: [eloB0, eloB1],
+        teamAPlayerWins: [getPlayerWins(pairA[0]), getPlayerWins(pairA[1])],
+        teamBPlayerWins: [getPlayerWins(pairB[0]), getPlayerWins(pairB[1])],
+        leaderMaxWins: getLeaderMaxWins(),
         scoreA: match.scoreTeamA,
         scoreB: match.scoreTeamB,
         winnerSide,
@@ -2653,6 +2701,9 @@ export function computePlayerMatchHistoryMap(
           const playerDelta = sp.deltas[i] ?? 0;
           const after = Math.max(100, before + playerDelta);
           eloByPlayer.set(pk, after);
+          if (sp.won) {
+            winsByPlayer.set(pk, (winsByPlayer.get(pk) ?? 0) + 1);
+          }
           pushEntry(pk, {
             matchId: `${tState.tournament.id}-${match.id}`,
             casualGameId: null,
