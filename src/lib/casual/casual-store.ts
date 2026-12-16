@@ -10,12 +10,19 @@ import {
 } from "@/lib/tournament/live-store-types";
 import { isUploadedNonRankedExcelTournament } from "@/lib/tournament/excel-test-tournament";
 import { isNetworkSyncDisabled } from "@/lib/offline/offline-mode";
+import {
+  INITIAL_ELO_RATING,
+  computeEloMatchDeltas,
+  computeExpectedEloScore,
+  getEloMarginTier,
+} from "@/lib/casual/elo-engine";
+
+export { INITIAL_ELO_RATING, computeEloMatchDeltas, getEloMarginTier };
 
 export const CASUAL_STORE_KEY = "coincheirb-casual-games-v2";
 export const PLAYER_DIRECTORY_STORE_KEY = "coincheirb-player-directory-v1";
 export const CASUAL_BROADCAST_CHANNEL = "coincheirb-casual-sync";
 export const CASUAL_LOCAL_EVENT = "coincheirb-casual-updated";
-export const INITIAL_ELO_RATING = 1000;
 export const PLACEMENT_MIN_GAMES = 3;
 export const DUO_PLACEMENT_MIN_GAMES = 2;
 
@@ -1188,142 +1195,7 @@ interface InternalPlayerAcc {
   opponentsLostTo: Map<string, { name: string; losses: number; wins: number; games: number }>;
 }
 
-/**
- * Facteur d'allegement des defaites (coinche = forte variance des cartes).
- * Une defaite coute 25 % moins cher que la base Elo classique :
- * - Evite que tout le monde stagne autour de 1000 a cause de la variance.
- * - Permet de jouer sereinement contre tout le monde sans trop de pression competitive.
- * - Sur une victoire serree (x0.75), le vainqueur gagne autant que le perdant perd (+12 / -12 a niveau egal).
- */
-const ELO_LOSS_SOFTENING = 0.75;
-
-/**
- * Probabilite de victoire attendue adaptee a la coinche (forte variance des cartes) :
- * - Courbe adoucie (base 1000 au lieu de 400 aux echecs)
- * - Probabilite bornee entre 25 % et 75 % pour pouvoir jouer contre tout le monde sans risque excessif.
- */
-function computeExpectedEloScore(
-  ratingSelf: number,
-  ratingOpponent: number,
-): number {
-  const raw = 1 / (1 + Math.pow(10, (ratingOpponent - ratingSelf) / 1000));
-  return Math.min(0.75, Math.max(0.25, raw));
-}
-
-/**
- * Paliers d'ecart de score (ramenes a une partie en 1000 pts) :
- * - < 100 pts d'ecart : victoire serree (x0.75)
- * - 100 a 299 pts : victoire nette (x1)
- * - 300 a 599 pts : large victoire (x1.25)
- * - >= 600 pts : ecrasement (x1.5, plafond anti-triche)
- * Le multiplicateur s'applique UNIQUEMENT au gain du vainqueur (le perdant n'est jamais impacte par l'ecart).
- */
-export function getEloMarginTier(
-  scoreA: number,
-  scoreB: number,
-): { multiplier: number; label: string } {
-  const maxScore = Math.max(scoreA, scoreB, 500);
-  const normalizedDiff = (Math.abs(scoreA - scoreB) * 1000) / maxScore;
-  if (normalizedDiff < 100) {
-    return { multiplier: 0.75, label: "Victoire serrée (×0.75)" };
-  }
-  if (normalizedDiff < 300) {
-    return { multiplier: 1, label: "Victoire nette (×1)" };
-  }
-  if (normalizedDiff < 600) {
-    return { multiplier: 1.25, label: "Large victoire (×1.25)" };
-  }
-  return { multiplier: 1.5, label: "Écrasement (×1.5 max)" };
-}
-
-/**
- * Calcule les variations Elo 2v2 d'un match :
- * - BAR < 500 pts : goal-average seul (0 Elo, pas de V/D)
- * - BAR 500 a 999 pts : demi-Elo (K = 16)
- * - BAR >= 1000 pts : plein Elo (K = 32)
- * - Tournoi officiel : compte double (K = 64, Finale K = 80)
- * - Paliers d'ecart (vainqueur uniquement) : x0.75 (serree) a x1.5 (ecrasement, plafonne anti-triche)
- * - Perte adoucie (x0.75) et independante de l'ecart : le perdant peut tout tenter en fin de partie.
- * - Anti-alliance BAR : 3e match meme quatuor le meme jour = gain / 2, 4e+ = 0 gain.
- */
-function computeEloMatchDeltas(params: {
-  teamAElo: number;
-  teamBElo: number;
-  scoreA: number;
-  scoreB: number;
-  winnerSide: "team_a" | "team_b";
-  isTournament: boolean;
-  isFinal: boolean;
-  sameQuartetGameNumber?: number;
-}): {
-  countsWinLoss: boolean;
-  deltaA: number;
-  deltaB: number;
-} {
-  const maxScore = Math.max(params.scoreA, params.scoreB);
-  const countsWinLoss = params.isTournament || maxScore >= 500;
-  if (!countsWinLoss) {
-    return { countsWinLoss: false, deltaA: 0, deltaB: 0 };
-  }
-
-  let kFactor = 32;
-  if (params.isTournament) {
-    if (params.isFinal) {
-      kFactor = 80;
-    } else {
-      kFactor = 64;
-    }
-  } else if (maxScore < 1000) {
-    kFactor = 16;
-  }
-
-  const marginMultiplier = getEloMarginTier(
-    params.scoreA,
-    params.scoreB,
-  ).multiplier;
-
-  const expectedA = computeExpectedEloScore(params.teamAElo, params.teamBElo);
-  const expectedB = 1 - expectedA;
-
-  const repeatIndex = params.sameQuartetGameNumber ?? 1;
-
-  if (params.winnerSide === "team_a") {
-    let gainA = Math.max(
-      1,
-      Math.round(kFactor * (1 - expectedA) * marginMultiplier),
-    );
-    // Le perdant n'est jamais penalise par l'ecart (il peut tout tenter en fin de partie : coincher, monter, chuter)
-    const lossB = Math.max(
-      1,
-      Math.round(kFactor * expectedB * ELO_LOSS_SOFTENING),
-    );
-    if (!params.isTournament) {
-      if (repeatIndex === 3) {
-        gainA = Math.round(gainA / 2);
-      } else if (repeatIndex >= 4) {
-        gainA = 0;
-      }
-    }
-    return { countsWinLoss: true, deltaA: gainA, deltaB: -lossB };
-  }
-
-  let gainB = Math.max(
-    1,
-    Math.round(kFactor * (1 - expectedB) * marginMultiplier),
-  );
-  const lossA = Math.max(
-    1,
-    Math.round(kFactor * expectedA * ELO_LOSS_SOFTENING),
-  );
-  if (!params.isTournament) {
-    if (repeatIndex === 3) {
-      gainB = Math.round(gainB / 2);
-    } else if (repeatIndex >= 4) {
-      gainB = 0;
-    }
-  }
-  return { countsWinLoss: true, deltaA: -lossA, deltaB: gainB };
-}
+// Formule Elo facon echecs importee depuis @/lib/casual/elo-engine
 
 export interface EloSideRange {
   winMin: number;

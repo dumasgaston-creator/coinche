@@ -107,13 +107,11 @@ Intégration : `<video muted autoplay playsinline>` en WebM et MP4, moins de 3 M
 
 ## 7. Boîte à idées (à trier)
 
-### [PRIORITÉ · À BRAINSTORMER] Système d'Elo façon Échecs + classement mensuel (contexte bar)
-- **Objectif** : éviter qu'un nouveau joueur ou un absent soit dégoûté par un écart irrattrapable sur l'année, tout en gardant un système motivant et adapté à l'ambiance **bar étudiant**.
-- **Points à brainstormer avant d'implémenter** :
-  - **Parties au bar vs tournois officiels** : est-ce que les parties libres au bar comptent dans l'Elo (avec un poids/facteur $K$ plus faible, ou uniquement les tournois, ou deux classements séparés) ? Comment éviter le farming/triche entre potes au bar ?
-  - **Reset mensuel vs Elo continu** : reset mensuel complet (Ligue du mois + couronnes) combiné à un Elo continu sur l'année, ou soft reset mensuel, ou uniquement mensuel ?
-  - **Coinche 2v2 avec partenaires changeants** : calcul d'Elo individuel basé sur la moyenne Elo des deux équipes, départ à `1000` (ou `1200`), seuils de rangs.
-  - **Attribution des couronnes** : lien entre le classement mensuel et les couronnes « N°1 du mois » / « Podium du mois ».
+### [PRIORITÉ · EN COURS / À BRAINSTORMER] Système d'Elo façon Échecs + classement mensuel (contexte bar)
+- **Correctif appliqué (`src/lib/casual/casual-store.ts`)** : passage à un vrai Elo façon Échecs (courbe base 400 bornée 4 %–96 %, somme nulle symétrique ×0.9 à ×1.15, amorti −25 % réservé uniquement aux joueurs sous 1000 Elo), recalculé depuis le match n°1 de la saison pour supprimer le farming de débutants.
+- **Points restants à brainstormer** :
+  - **Parties au bar vs tournois officiels** : poids relatif bar vs tournoi, anti-alliance long terme entre duos récurrents.
+  - **Reset mensuel vs Elo continu** : Ligue du mois réinitialisée chaque 1er du mois (pour les couronnes « N°1 du mois » / « Podium du mois ») + Elo Échecs continu sur l'année ?
 
 ### Podium cliquable sur la page Classement
 - Le podium (1er / 2e / 3e) est affiché en haut de la page. Quand on tape une marche, la liste en dessous se réorganise avec GSAP Flip : on fait défiler jusqu'à l'équipe et elle est mise en avant (parcours, points, badges).

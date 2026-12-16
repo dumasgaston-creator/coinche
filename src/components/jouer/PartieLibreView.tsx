@@ -2279,7 +2279,7 @@ export function PartieLibreView() {
                         {!eloStakes.countsElo &&
                           "Objectif < 500 pts : goal-average seul (0 Elo)."}
                         {eloStakes.countsElo &&
-                          "Écart = bonus vainqueur seul (×0.75 à ×1.5). Défaite allégée et fixe."}
+                          "Elo Échecs somme nulle (×0.9 à ×1.15). Amorti débutant uniquement sous 1000 Elo."}
                       </span>
                     </div>
                   )}
