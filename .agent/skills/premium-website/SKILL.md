@@ -9,6 +9,7 @@ description: Conçoit et affine un site web sur mesure au rendu studio sans esth
 - Utilise un effort élevé uniquement pour poser la direction artistique, la page d'accueil (héros inclus) et les animations complexes.
 - Utilise un effort moyen ou un modèle rapide pour décliner les pages secondaires, ajuster le CSS et remplir les métadonnées SEO.
 - Demande toujours validation de la page d'accueil avant de coder le reste du site.
+- Pour le choix précis du modèle (Hydrogen, Neon, Carbon, Argon, sous-agents, Higgsfield), suis le skill `model-routing`.
 
 ## 2. Direction artistique avant le code
 Avant d'écrire le premier composant, définis explicitement dans un mini style guide :

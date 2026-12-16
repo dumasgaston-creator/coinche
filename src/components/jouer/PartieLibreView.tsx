@@ -27,6 +27,10 @@ import {
 } from "@/components/layout/SiteFeedbackPopup";
 import { useClubAccount } from "@/lib/auth/use-club-account";
 import {
+  MatchPhotoStoryCapture,
+  resolveCasualStoryProps,
+} from "@/components/story/MatchPhotoStoryCapture";
+import {
   INITIAL_ELO_RATING,
   addDealToCasualGameInStore,
   collectKnownSchoolPlayers,
@@ -2090,6 +2094,10 @@ export function PartieLibreView() {
                       Nouvelle table
                     </button>
                   </div>
+
+                  <MatchPhotoStoryCapture
+                    {...resolveCasualStoryProps(activeGame)}
+                  />
                 </div>
               )}
 

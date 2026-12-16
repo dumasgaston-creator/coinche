@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import {
   BookOpenIcon,
-  MegaphoneIcon,
+  CrownIcon,
   SettingsIcon,
   TableCardsIcon,
   TrophyIcon,
@@ -21,9 +21,9 @@ interface NavTabItem {
 
 function buildNavTabs(hasActiveTournament: boolean): readonly NavTabItem[] {
   let fourthTab: NavTabItem = {
-    href: "/memes",
-    label: "Memes",
-    icon: <MegaphoneIcon size={20} />,
+    href: "/badges",
+    label: "Trophées",
+    icon: <CrownIcon size={20} />,
   };
   if (hasActiveTournament) {
     fourthTab = {

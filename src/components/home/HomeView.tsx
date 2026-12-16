@@ -21,12 +21,17 @@ import {
   ClubSuitIcon,
   DiamondSuitIcon,
   HeartSuitIcon,
+  ShieldBadgeIcon,
   SpadeSuitIcon,
   TableCardsIcon,
   TrophyIcon,
 } from "@/components/icons/Icons";
 import { ShareWebsiteBanner } from "@/components/layout/ShareWebsiteBanner";
-import { ChampionsStoryPreview } from "@/components/story/ChampionsStoryPreview";
+import {
+  dispatchOpenChampionsStory,
+  hasSeenChampionsStory,
+  markChampionsStorySeen,
+} from "@/components/story/champions-story-events";
 
 interface HomeViewProps {
   posterUrl: string;
@@ -53,8 +58,6 @@ function formatQuickPhaseLabel(match: UnifiedMatchRecord): string {
   return "Finale · 1000 pts";
 }
 
-let hasShownWelcomeStory = false;
-
 /**
  * Page d'accueil Coinch'Eirb epuree et incarnée :
  * - Hero photographique (vrai hall ENSEIRB + affiche + acces direct par prenom)
@@ -67,14 +70,6 @@ export function HomeView(props: HomeViewProps) {
   const [firstNameQuery, setFirstNameQuery] = useState("");
   const [savedTeamId, setSavedTeamId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [storyOpen, setStoryOpen] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (!hasShownWelcomeStory) {
-      hasShownWelcomeStory = true;
-      setStoryOpen(true);
-    }
-  }, []);
 
   useEffect(() => {
     if (!hydrated) {
@@ -88,12 +83,19 @@ export function HomeView(props: HomeViewProps) {
 
   let activePosterUrl = props.posterUrl;
   let activeStart = props.startTimeLabel;
+  let activePosterComment = "";
   let activeWinnerPhoto = "/assets/vainqueurs/vainqueur-01.jpg";
   let activeWinnerCaption = "Derniers vainqueurs · Coinch'Eirb";
 
   if (hydrated) {
     activePosterUrl = state.tournament.posterUrl;
     activeStart = `Départ ${state.tournament.startsAtLabel}`;
+    if (
+      state.tournament.posterComment !== undefined &&
+      state.tournament.posterComment.trim().length > 0
+    ) {
+      activePosterComment = state.tournament.posterComment.trim();
+    }
     if (state.tournament.winnerPhotoUrl !== undefined) {
       activeWinnerPhoto = state.tournament.winnerPhotoUrl;
     }
@@ -101,6 +103,17 @@ export function HomeView(props: HomeViewProps) {
       activeWinnerCaption = state.tournament.winnerPhotoCaption;
     }
   }
+
+  // Ouvre la Story Champions automatiquement 1 seule fois par appareil (persiste en localStorage)
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    if (!hasSeenChampionsStory(activeWinnerPhoto)) {
+      markChampionsStorySeen(activeWinnerPhoto);
+      dispatchOpenChampionsStory();
+    }
+  }, [hydrated, activeWinnerPhoto]);
 
   const matchingCandidates = useMemo(() => {
     if (!hydrated || firstNameQuery.trim().length < 1) {
@@ -505,6 +518,10 @@ export function HomeView(props: HomeViewProps) {
                 <TrophyIcon size={15} />
                 <span>Classement &amp; Podium</span>
               </Link>
+              <Link href="/badges" className="home-nav-ghost">
+                <ShieldBadgeIcon size={15} />
+                <span>Trophées &amp; Badges</span>
+              </Link>
               <Link href="/regles" className="home-nav-ghost">
                 <span>Règles</span>
               </Link>
@@ -520,6 +537,19 @@ export function HomeView(props: HomeViewProps) {
                 className="home-poster-img"
               />
             </div>
+            {activePosterComment.length > 0 && (
+              <figcaption
+                style={{
+                  padding: "10px 12px",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  color: "var(--text-primary)",
+                  borderTop: "1px solid var(--border-subtle)",
+                }}
+              >
+                {activePosterComment}
+              </figcaption>
+            )}
           </figure>
         </div>
       </section>
@@ -769,7 +799,7 @@ export function HomeView(props: HomeViewProps) {
             </span>
             <button
               type="button"
-              onClick={() => setStoryOpen(true)}
+              onClick={() => dispatchOpenChampionsStory()}
               style={{
                 backgroundColor: "#E8A628",
                 color: "#161210",
@@ -817,15 +847,6 @@ export function HomeView(props: HomeViewProps) {
       <div style={{ marginTop: "16px", marginBottom: "8px" }}>
         <ShareWebsiteBanner compact />
       </div>
-
-      {storyOpen && (
-        <ChampionsStoryPreview
-          modal
-          photoUrl={activeWinnerPhoto}
-          tournamentLabel={props.tournamentTitle}
-          onClose={() => setStoryOpen(false)}
-        />
-      )}
     </div>
   );
 }

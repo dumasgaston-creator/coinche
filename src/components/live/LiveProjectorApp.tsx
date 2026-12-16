@@ -3,8 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LIVE_SLIDES,
+  buildDemoBracketMatches,
   buildSimulatedAnnouncementEvents,
 } from "@/components/live/demo-data";
+import {
+  advanceDemoBracketMatch,
+  detectNewlyCompletedMatches,
+} from "@/components/live/bracket-motion";
 import { animateLiveViewEnter } from "@/components/live/gsap-engine";
 import { subscribeToLiveChannels } from "@/components/live/live-data-source";
 import {
@@ -13,6 +18,13 @@ import {
 } from "@/components/live/sound-engine";
 import { LiveTopBar } from "@/components/live/LiveTopBar";
 import { LivePopupOverlay } from "@/components/live/LivePopupOverlay";
+import { MomentOverlay } from "@/components/live/moments/MomentOverlay";
+import { preloadLiveMomentClips } from "@/components/live/moments/moment-clips";
+import { useMomentDirector } from "@/components/live/moments/useMomentDirector";
+import type {
+  DemoFinalVariant,
+  DemoRepechageVariant,
+} from "@/components/live/moments/types";
 import { PoolsView } from "@/components/live/PoolsView";
 import { BestFourthsView } from "@/components/live/BestFourthsView";
 import { ActiveTablesView } from "@/components/live/ActiveTablesView";
@@ -122,9 +134,12 @@ function findSlideById(id: LiveSlideId): LiveSlideDefinition {
   return LIVE_SLIDES[0] as LiveSlideDefinition;
 }
 
-function formatStatusPhaseLabel(status: TournamentStatus): string {
+function formatStatusPhaseLabel(
+  status: TournamentStatus,
+  startsAtLabel: string,
+): string {
   if (status === "checkin") {
-    return "Check-in en cours · Départ 18h30";
+    return `Check-in en cours · Départ ${startsAtLabel}`;
   }
   if (status === "pools") {
     return "Phase de poules en cours";
@@ -330,9 +345,13 @@ function buildLiveSnapshotFromUnifiedStore(
     tournamentId: state.tournament.id,
     tournamentTitle: state.tournament.title,
     tournamentStatus: state.tournament.status,
-    phaseLabel: formatStatusPhaseLabel(state.tournament.status),
+    phaseLabel: formatStatusPhaseLabel(
+      state.tournament.status,
+      state.tournament.startsAtLabel,
+    ),
     startTimeLabel: `1er tour à ${state.tournament.startsAtLabel}`,
     posterUrl: state.tournament.posterUrl,
+    posterComment: state.tournament.posterComment,
     winnerPhotoUrl:
       state.tournament.winnerPhotoUrl ?? "/assets/vainqueurs/vainqueur-01.jpg",
     winnerPhotoCaption:
@@ -431,6 +450,15 @@ export function LiveProjectorApp() {
   const [popupQueue, setPopupQueue] = useState<LiveAnnouncementEvent[]>([]);
   const [activePopup, setActivePopup] =
     useState<LiveAnnouncementEvent | null>(null);
+  const [repechageTeamIds, setRepechageTeamIds] = useState<string[]>([
+    "demo-4e-d",
+  ]);
+  const [bracketFocusPhase, setBracketFocusPhase] = useState<
+    "semifinals" | "final" | null
+  >(null);
+  const [demoBracketMatches, setDemoBracketMatches] = useState<
+    LiveBracketMatchView[]
+  >(() => buildDemoBracketMatches());
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -454,6 +482,140 @@ export function LiveProjectorApp() {
     snapshot = supabaseSnapshot;
   }
 
+  const poolCompletionRatio = useMemo(() => {
+    const poolMatches = storeState.matches.filter((m) => m.phase === "pool");
+    if (poolMatches.length === 0) {
+      return 0;
+    }
+    const finishedCount = poolMatches.filter(
+      (m) => m.status === "completed" || m.status === "forfeit",
+    ).length;
+    return finishedCount / poolMatches.length;
+  }, [storeState.matches]);
+
+  const momentDirector = useMomentDirector({
+    tournamentId: snapshot.tournamentId,
+    tournamentStatus: snapshot.tournamentStatus,
+    poolCompletionRatio,
+    hasWildcardCandidates: snapshot.wildcardCandidates.length > 0,
+    hasActivePopup: activePopup !== null,
+    isPaused,
+  });
+
+  // Precharge les clips video /live disponibles des l'ouverture du projecteur
+  useEffect(() => {
+    return preloadLiveMomentClips();
+  }, []);
+
+  // Support URL ?moment=repechage&demo=tie|4es|3es ou ?moment=bracket pour test rapide
+  const urlMomentTriggeredRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (urlMomentTriggeredRef.current) {
+      return;
+    }
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const momentParam = params.get("moment");
+      if (momentParam === "repechage" || momentParam === "M2_repechage") {
+        urlMomentTriggeredRef.current = true;
+        const demoParam = params.get("demo");
+        let demoVariant: DemoRepechageVariant | undefined;
+        if (
+          demoParam === "4es" ||
+          demoParam === "3es" ||
+          demoParam === "tie"
+        ) {
+          demoVariant = demoParam;
+        }
+        momentDirector.triggerMoment("M2_repechage", {
+          source: "demo",
+          forceReplay: true,
+          demoVariant,
+        });
+      } else if (
+        momentParam === "bracket" ||
+        momentParam === "M3_bracket_deal"
+      ) {
+        urlMomentTriggeredRef.current = true;
+        setActiveSlideId("bracket");
+        setElapsedMs(0);
+        momentDirector.triggerMoment("M3_bracket_deal", {
+          source: "demo",
+          forceReplay: true,
+          repechageTeamIds: ["demo-4e-d"],
+        });
+      } else if (momentParam === "verdict" || momentParam === "M1_verdict") {
+        urlMomentTriggeredRef.current = true;
+        momentDirector.triggerMoment("M1_verdict", {
+          source: "demo",
+          forceReplay: true,
+        });
+      } else if (
+        momentParam === "semifinals" ||
+        momentParam === "demies" ||
+        momentParam === "M4_semifinals"
+      ) {
+        urlMomentTriggeredRef.current = true;
+        momentDirector.triggerMoment("M4_semifinals", {
+          source: "demo",
+          forceReplay: true,
+        });
+      } else if (
+        momentParam === "final" ||
+        momentParam === "finale" ||
+        momentParam === "M5_final"
+      ) {
+        urlMomentTriggeredRef.current = true;
+        const modeParam = params.get("mode");
+        let finalVariant: DemoFinalVariant = "champion";
+        if (modeParam === "intro") {
+          finalVariant = "intro";
+        }
+        momentDirector.triggerMoment("M5_final", {
+          source: "demo",
+          forceReplay: true,
+          demoFinalVariant: finalVariant,
+        });
+      }
+    } catch {
+      // Ignore
+    }
+  }, [momentDirector]);
+
+  // Detection automatique des fins de matchs phase finale -> file FIFO MomentDirector
+  const prevRealBracketRef = useRef<LiveBracketMatchView[]>(
+    snapshot.bracketMatches,
+  );
+  useEffect(() => {
+    const newlyDone = detectNewlyCompletedMatches(
+      prevRealBracketRef.current,
+      snapshot.bracketMatches,
+    );
+    prevRealBracketRef.current = snapshot.bracketMatches;
+
+    for (const adv of newlyDone) {
+      momentDirector.triggerMoment("M3_match_advance", {
+        source: "auto",
+        dedupeKey: `auto:M3_match_advance:${snapshot.tournamentId}:${adv.matchId}`,
+        forceReplay: false,
+        bracketAdvance: adv,
+      });
+    }
+  }, [snapshot.bracketMatches, snapshot.tournamentId, momentDirector]);
+
+  // Bascule automatiquement sur l'arbre quand un moment M3 prend la main
+  const activeMomentId = momentDirector.activeMoment?.momentId ?? null;
+  useEffect(() => {
+    if (
+      activeMomentId === "M3_bracket_deal" ||
+      activeMomentId === "M3_repechage_route" ||
+      activeMomentId === "M3_match_advance"
+    ) {
+      setActiveSlideId("bracket");
+      setElapsedMs(0);
+    }
+  }, [activeMomentId]);
+
   const enqueueAnnouncement = useCallback((event: LiveAnnouncementEvent) => {
     if (seenQueueKeysRef.current.includes(event.queueKey)) {
       return;
@@ -466,8 +628,13 @@ export function LiveProjectorApp() {
     setPopupQueue((prev) => [...prev, event]);
   }, []);
 
+  // Priorite stricte : moment > pop-up > rotation
   useEffect(() => {
-    if (activePopup !== null || popupQueue.length === 0) {
+    if (
+      momentDirector.shouldPausePopups ||
+      activePopup !== null ||
+      popupQueue.length === 0
+    ) {
       return;
     }
     const nextEvent = popupQueue[0];
@@ -476,7 +643,7 @@ export function LiveProjectorApp() {
     }
     setActivePopup(nextEvent);
     setPopupQueue((prev) => prev.slice(1));
-  }, [activePopup, popupQueue]);
+  }, [momentDirector.shouldPausePopups, activePopup, popupQueue]);
 
   const handlePopupComplete = useCallback(() => {
     setActivePopup(null);
@@ -503,6 +670,9 @@ export function LiveProjectorApp() {
   }, [enqueueAnnouncement]);
 
   useEffect(() => {
+    if (activeSlideId === "bracket") {
+      return;
+    }
     const tl = animateLiveViewEnter(stageRef.current);
     return () => {
       tl.kill();
@@ -510,26 +680,17 @@ export function LiveProjectorApp() {
   }, [activeSlideId]);
 
   const rotationConfig = useMemo(() => {
-    const poolMatches = storeState.matches.filter((m) => m.phase === "pool");
-    let poolRatio = 0;
-    if (poolMatches.length > 0) {
-      const finishedCount = poolMatches.filter(
-        (m) => m.status === "completed" || m.status === "forfeit",
-      ).length;
-      poolRatio = finishedCount / poolMatches.length;
-    }
-
     return resolveSmartRotationSlides({
       tournamentStatus: snapshot.tournamentStatus,
       hasRealKnockout: storeSummary.hasRealKnockoutBracket,
-      poolCompletionRatio: poolRatio,
+      poolCompletionRatio,
       elapsedPoolMs: Math.max(0, Date.now() - poolStartedAtMs),
       hasWildcardRace: snapshot.wildcardCandidates.length > 0,
     });
   }, [
     snapshot.tournamentStatus,
     snapshot.wildcardCandidates.length,
-    storeState.matches,
+    poolCompletionRatio,
     storeSummary.hasRealKnockoutBracket,
     poolStartedAtMs,
   ]);
@@ -577,7 +738,7 @@ export function LiveProjectorApp() {
   }, []);
 
   useEffect(() => {
-    if (isPaused || activePopup !== null) {
+    if (momentDirector.shouldPauseRotation) {
       return;
     }
 
@@ -595,7 +756,7 @@ export function LiveProjectorApp() {
     return () => {
       window.clearInterval(timerId);
     };
-  }, [isPaused, activePopup, stepAutoRotationSlide]);
+  }, [momentDirector.shouldPauseRotation, stepAutoRotationSlide]);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -655,12 +816,211 @@ export function LiveProjectorApp() {
     setIsPaused((prev) => !prev);
   }, []);
 
+  const handleTriggerVerdictMoment = useCallback(() => {
+    momentDirector.triggerMoment("M1_verdict", {
+      source: "admin",
+      forceReplay: true,
+    });
+  }, [momentDirector]);
+
+  const handleTriggerRepechageMoment = useCallback(() => {
+    momentDirector.triggerMoment("M2_repechage", {
+      source: "admin",
+      forceReplay: true,
+    });
+  }, [momentDirector]);
+
+  const handleTriggerSemifinalsMoment = useCallback(() => {
+    momentDirector.triggerMoment("M4_semifinals", {
+      source: "admin",
+      forceReplay: true,
+    });
+  }, [momentDirector]);
+
+  const handleTriggerFinalMoment = useCallback(
+    (mode?: DemoFinalVariant) => {
+      momentDirector.triggerMoment("M5_final", {
+        source: "admin",
+        forceReplay: true,
+        demoFinalVariant: mode,
+      });
+    },
+    [momentDirector],
+  );
+
+  const handleSelectFinalVariant = useCallback(
+    (variant: DemoFinalVariant) => {
+      momentDirector.completeActiveMoment();
+      momentDirector.triggerMoment("M5_final", {
+        source: "demo",
+        forceReplay: true,
+        demoFinalVariant: variant,
+      });
+    },
+    [momentDirector],
+  );
+
+  const handleTriggerBracketDeal = useCallback(() => {
+    setActiveSlideId("bracket");
+    setElapsedMs(0);
+    momentDirector.triggerMoment("M3_bracket_deal", {
+      source: "admin",
+      forceReplay: true,
+      repechageTeamIds,
+    });
+  }, [momentDirector, repechageTeamIds]);
+
+  const handleTriggerRepechageRoute = useCallback(() => {
+    setActiveSlideId("bracket");
+    setElapsedMs(0);
+    momentDirector.triggerMoment("M3_repechage_route", {
+      source: "admin",
+      forceReplay: true,
+      repechageTeamIds,
+    });
+  }, [momentDirector, repechageTeamIds]);
+
+  const isDemoBracket = snapshot.bracketMatches.length === 0;
+  let effectiveBracketMatches = snapshot.bracketMatches;
+  if (isDemoBracket) {
+    effectiveBracketMatches = demoBracketMatches;
+  }
+
+  const handleSimulateMatchFinish = useCallback(() => {
+    setActiveSlideId("bracket");
+    setElapsedMs(0);
+    if (isDemoBracket) {
+      const result = advanceDemoBracketMatch(demoBracketMatches);
+      if (result.advance !== null) {
+        setDemoBracketMatches(result.nextMatches);
+        momentDirector.triggerMoment("M3_match_advance", {
+          source: "demo",
+          forceReplay: true,
+          bracketAdvance: result.advance,
+        });
+      }
+      return;
+    }
+
+    // Sur un vrai arbre, rejoue le dernier match valide
+    const lastDone = [...snapshot.bracketMatches]
+      .reverse()
+      .find(
+        (m) =>
+          (m.status === "completed" || m.status === "forfeit") &&
+          m.winnerTeamId !== null,
+      );
+    if (lastDone !== undefined && lastDone.winnerTeamId !== null) {
+      let winnerName = lastDone.teamAPlayers ?? lastDone.teamAName;
+      let winnerNickname = lastDone.teamANickname ?? null;
+      let loserName = lastDone.teamBPlayers ?? lastDone.teamBName;
+      let scoreLabel = `${lastDone.scoreTeamA} – ${lastDone.scoreTeamB}`;
+      if (lastDone.winnerTeamId === lastDone.node.teamBId) {
+        winnerName = lastDone.teamBPlayers ?? lastDone.teamBName;
+        winnerNickname = lastDone.teamBNickname ?? null;
+        loserName = lastDone.teamAPlayers ?? lastDone.teamAName;
+        scoreLabel = `${lastDone.scoreTeamB} – ${lastDone.scoreTeamA}`;
+      }
+      momentDirector.triggerMoment("M3_match_advance", {
+        source: "admin",
+        forceReplay: true,
+        bracketAdvance: {
+          matchId: lastDone.node.tempId,
+          winnerTeamId: lastDone.winnerTeamId,
+          winnerName,
+          winnerNickname,
+          loserName,
+          scoreLabel,
+          nextMatchId: lastDone.node.nextMatchTempId,
+          nextMatchSlot: lastDone.node.nextMatchSlot,
+        },
+      });
+    }
+  }, [isDemoBracket, demoBracketMatches, snapshot.bracketMatches, momentDirector]);
+
+  const handleSimulateBurstFinish = useCallback(() => {
+    if (!isDemoBracket) {
+      return;
+    }
+    setActiveSlideId("bracket");
+    setElapsedMs(0);
+    const first = advanceDemoBracketMatch(demoBracketMatches);
+    const second = advanceDemoBracketMatch(first.nextMatches);
+    setDemoBracketMatches(second.nextMatches);
+
+    if (first.advance !== null) {
+      momentDirector.triggerMoment("M3_match_advance", {
+        source: "demo",
+        forceReplay: true,
+        bracketAdvance: first.advance,
+      });
+    }
+    if (second.advance !== null) {
+      momentDirector.triggerMoment("M3_match_advance", {
+        source: "demo",
+        forceReplay: true,
+        bracketAdvance: second.advance,
+      });
+    }
+  }, [isDemoBracket, demoBracketMatches, momentDirector]);
+
+  const handleResetDemoBracket = useCallback(() => {
+    setDemoBracketMatches(buildDemoBracketMatches());
+  }, []);
+
+  const handleSelectRepechageDemoVariant = useCallback(
+    (variant: DemoRepechageVariant) => {
+      momentDirector.completeActiveMoment();
+      momentDirector.triggerMoment("M2_repechage", {
+        source: "demo",
+        forceReplay: true,
+        demoVariant: variant,
+      });
+    },
+    [momentDirector],
+  );
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
         event.target instanceof HTMLInputElement ||
         event.target instanceof HTMLTextAreaElement
       ) {
+        return;
+      }
+      if (event.key === "v" || event.key === "V") {
+        event.preventDefault();
+        handleTriggerVerdictMoment();
+        return;
+      }
+      if (event.key === "r" || event.key === "R") {
+        event.preventDefault();
+        handleTriggerRepechageMoment();
+        return;
+      }
+      if (event.key === "b" || event.key === "B") {
+        event.preventDefault();
+        handleTriggerBracketDeal();
+        return;
+      }
+      if (event.key === "w" || event.key === "W") {
+        event.preventDefault();
+        handleTriggerRepechageRoute();
+        return;
+      }
+      if (event.key === "m" || event.key === "M") {
+        event.preventDefault();
+        handleSimulateMatchFinish();
+        return;
+      }
+      if (event.key === "d" || event.key === "D") {
+        event.preventDefault();
+        handleTriggerSemifinalsMoment();
+        return;
+      }
+      if (event.key === "f" || event.key === "F") {
+        event.preventDefault();
+        handleTriggerFinalMoment();
         return;
       }
       if (event.key === " ") {
@@ -695,7 +1055,18 @@ export function LiveProjectorApp() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [handleSelectSlide, handleTogglePause, stepSlide]);
+  }, [
+    handleSelectSlide,
+    handleTogglePause,
+    handleTriggerVerdictMoment,
+    handleTriggerRepechageMoment,
+    handleTriggerBracketDeal,
+    handleTriggerRepechageRoute,
+    handleSimulateMatchFinish,
+    handleTriggerSemifinalsMoment,
+    handleTriggerFinalMoment,
+    stepSlide,
+  ]);
 
   const handleTriggerFirstDealPopup = useCallback(() => {
     const id = `first-deal-${Date.now()}`;
@@ -782,7 +1153,23 @@ export function LiveProjectorApp() {
   );
 
   let rotationStateText = `${rotationConfig.modeLabel} · 16s`;
-  if (activePopup !== null) {
+  if (momentDirector.directorLayer === "moment") {
+    if (activeMomentId === "M1_verdict") {
+      rotationStateText = "Moment en direct · Verdict des poules";
+    } else if (activeMomentId === "M3_bracket_deal") {
+      rotationStateText = "Moment en direct · Distribution de l'arbre";
+    } else if (activeMomentId === "M3_repechage_route") {
+      rotationStateText = "Moment en direct · Route du repêché";
+    } else if (activeMomentId === "M3_match_advance") {
+      rotationStateText = "Moment en direct · Avancement vainqueur";
+    } else if (activeMomentId === "M4_semifinals") {
+      rotationStateText = "Moment en direct · Demi-finales";
+    } else if (activeMomentId === "M5_final") {
+      rotationStateText = "Moment en direct · Grande Finale";
+    } else {
+      rotationStateText = "Moment en direct · Repêchage";
+    }
+  } else if (momentDirector.directorLayer === "popup") {
     rotationStateText = "Pop-up en direct";
   } else if (isPaused) {
     rotationStateText = `En pause · ${rotationConfig.modeLabel}`;
@@ -793,8 +1180,17 @@ export function LiveProjectorApp() {
     effectiveConnectionMode = "supabase";
   }
 
+  let burstFinishHandler: (() => void) | undefined;
+  if (isDemoBracket) {
+    burstFinishHandler = handleSimulateBurstFinish;
+  }
+
   return (
-    <div ref={rootRef} className="live-projector-root">
+    <div
+      ref={rootRef}
+      className="live-projector-root"
+      data-slide={activeSlideId}
+    >
       <LiveTopBar
         activeSlideId={activeSlideId}
         phaseLabel={snapshot.phaseLabel}
@@ -812,19 +1208,22 @@ export function LiveProjectorApp() {
         onToggleFullscreen={handleToggleFullscreen}
         onToggleSound={handleToggleSound}
         onTriggerFirstDealPopup={handleTriggerFirstDealPopup}
+        onTriggerRepechageMoment={handleTriggerRepechageMoment}
       />
 
       <main className="live-main-stage">
-        <div className="live-slide-banner">
-          <div>
-            <span className="live-slide-kicker tabular-nums">
-              Écran {currentSlide.index + 1} / {LIVE_SLIDES.length} ·{" "}
-              {snapshot.tournamentTitle}
-            </span>
-            <h1 className="live-slide-title">{dynamicSlideTitle}</h1>
+        {activeSlideId !== "bracket" && (
+          <div className="live-slide-banner">
+            <div>
+              <span className="live-slide-kicker tabular-nums">
+                Écran {currentSlide.index + 1} / {LIVE_SLIDES.length} ·{" "}
+                {snapshot.tournamentTitle}
+              </span>
+              <h1 className="live-slide-title">{dynamicSlideTitle}</h1>
+            </div>
+            <p className="live-slide-subtitle">{dynamicSlideSubtitle}</p>
           </div>
-          <p className="live-slide-subtitle">{dynamicSlideSubtitle}</p>
-        </div>
+        )}
 
         <div ref={stageRef} key={activeSlideId} className="live-stage-viewport">
           {activeSlideId === "pools" && (
@@ -854,16 +1253,29 @@ export function LiveProjectorApp() {
 
           {activeSlideId === "bracket" && (
             <BracketView
-              matches={snapshot.bracketMatches}
+              matches={effectiveBracketMatches}
               posterUrl={snapshot.posterUrl}
               winnerPhotoUrl={snapshot.winnerPhotoUrl}
               tournamentTitle={snapshot.tournamentTitle}
+              repechageTeamIds={repechageTeamIds}
+              focusPhase={bracketFocusPhase}
+              activeBracketMoment={momentDirector.activeMoment}
+              queuedBracketCount={momentDirector.queuedMomentsCount}
+              soundEnabled={soundEnabled}
+              isDemoBracket={isDemoBracket}
+              onBracketMomentComplete={momentDirector.completeActiveMoment}
+              onTriggerDeal={handleTriggerBracketDeal}
+              onTriggerRepechageRoute={handleTriggerRepechageRoute}
+              onSimulateMatchFinish={handleSimulateMatchFinish}
+              onSimulateBurstFinish={burstFinishHandler}
+              onResetDemoBracket={handleResetDemoBracket}
             />
           )}
 
           {activeSlideId === "poster" && (
             <PosterView
               posterUrl={snapshot.posterUrl}
+              posterComment={snapshot.posterComment}
               winnerPhotoUrl={snapshot.winnerPhotoUrl}
               winnerPhotoCaption={snapshot.winnerPhotoCaption}
               tournamentTitle={snapshot.tournamentTitle}
@@ -877,7 +1289,7 @@ export function LiveProjectorApp() {
         <div className="live-footer-left">
           <span className="live-footer-status">{rotationStateText}</span>
           <span className="live-footer-hints">
-            Touches 1–5 · Espace (Pause) · Flèches (Changer de vue)
+            Touches 1–5 · V (Verdict) · R (Repêchage) · B (Arbre) · D (Demies) · F (Finale) · M (Fin match) · Espace (Pause)
           </span>
         </div>
 
@@ -898,13 +1310,51 @@ export function LiveProjectorApp() {
         </div>
       </footer>
 
-      {activePopup !== null && (
+      {activePopup !== null && momentDirector.activeMoment === null && (
         <LivePopupOverlay
           event={activePopup}
           queuedCount={popupQueue.length}
           winnerPhotoUrl={snapshot.winnerPhotoUrl}
           soundEnabled={soundEnabled}
           onComplete={handlePopupComplete}
+        />
+      )}
+
+      {momentDirector.activeMoment !== null && (
+        <MomentOverlay
+          request={momentDirector.activeMoment}
+          snapshot={snapshot}
+          soundEnabled={soundEnabled}
+          onComplete={(result) => {
+            momentDirector.completeActiveMoment();
+            if (
+              result?.repechageTeamIds !== undefined &&
+              result.repechageTeamIds.length > 0
+            ) {
+              setRepechageTeamIds(result.repechageTeamIds);
+            }
+            if (result?.focusPhase !== undefined) {
+              setBracketFocusPhase(result.focusPhase);
+              const clearFocusTimer = window.setTimeout(() => {
+                setBracketFocusPhase(null);
+              }, 4200);
+              simTimeoutsRef.current.push(clearFocusTimer);
+            }
+            if (result?.nextSlide === "bracket") {
+              setActiveSlideId("bracket");
+              setElapsedMs(0);
+              if (result.repechageTeamIds !== undefined) {
+                momentDirector.triggerMoment("M3_bracket_deal", {
+                  source: "auto",
+                  forceReplay: true,
+                  repechageTeamIds: result.repechageTeamIds,
+                });
+              }
+            }
+          }}
+          onReplay={momentDirector.replayActiveMoment}
+          onSelectDemoVariant={handleSelectRepechageDemoVariant}
+          onSelectFinalVariant={handleSelectFinalVariant}
         />
       )}
     </div>

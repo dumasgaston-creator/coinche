@@ -275,3 +275,36 @@ export function ClubSuitIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function ShieldBadgeIcon(props: IconProps) {
+  const { size, ...rest } = props;
+  const px = resolveSize(size);
+  return (
+    <svg width={px} height={px} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>
+      <path d="M12 2.5 4.5 5.5v6c0 5 3.3 8.8 7.5 10 4.2-1.2 7.5-5 7.5-10v-6L12 2.5Z" />
+      <path d="m9.5 12 1.8 1.8 3.6-3.8" />
+    </svg>
+  );
+}
+
+export function CrownIcon(props: IconProps) {
+  const { size, ...rest } = props;
+  const px = resolveSize(size);
+  return (
+    <svg width={px} height={px} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>
+      <path d="m3 18 1.5-10 4.5 4 3-6 3 6 4.5-4L21 18H3Z" />
+      <path d="M4 21h16" />
+    </svg>
+  );
+}
+
+export function CameraIcon(props: IconProps) {
+  const { size, ...rest } = props;
+  const px = resolveSize(size);
+  return (
+    <svg width={px} height={px} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>
+      <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h2l1.4-2h4.2l1.4 2h2A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-9Z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </svg>
+  );
+}

@@ -1,0 +1,93 @@
+/* Story Champions : calque commun video + photo cale sur le meme repere 9:16 */
+.cs-stage {
+  container-type: size;
+}
+
+.cs-cover-layer {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 100cqw;
+  aspect-ratio: 9 / 16;
+  transform: translate(-50%, -50%);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.cs-video-layer {
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 7%,
+    #000 93%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 7%,
+    #000 93%,
+    transparent 100%
+  );
+}
+
+.btn-story-test {
+  background-color: #221b17;
+  color: #fffdf8;
+  border: 1px solid rgba(232, 166, 40, 0.45);
+  border-radius: 8px;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-story-test-primary {
+  background-color: #e8a628;
+  color: #161210;
+  border-color: #e8a628;
+}
+
+.cs-close-btn {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(22, 18, 16, 0.72);
+  border: 1px solid rgba(255, 253, 248, 0.42);
+  color: #fffdf8;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.cs-close-btn:active {
+  transform: scale(0.94);
+}
+
+.cs-close-btn:focus-visible {
+  outline: 2px solid #e8a628;
+  outline-offset: 2px;
+}
+
+.cs-ranking-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: rgba(22, 18, 16, 0.82);
+  border: 1px solid rgba(232, 166, 40, 0.45);
+  font-size: 13px;
+  font-weight: 700;
+  color: #fffdf8;
+  text-decoration: none;
+}
+
+.cs-ranking-link:focus-visible {
+  outline: 2px solid #e8a628;
+  outline-offset: 2px;
+}

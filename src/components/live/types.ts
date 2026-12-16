@@ -101,6 +101,7 @@ export interface LiveTournamentSnapshot {
   phaseLabel: string;
   startTimeLabel: string;
   posterUrl: string;
+  posterComment?: string;
   winnerPhotoUrl?: string;
   winnerPhotoCaption?: string;
   dealsPerPoolMatch: number;

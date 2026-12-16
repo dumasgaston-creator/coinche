@@ -1,0 +1,612 @@
+/* ==========================================================================
+   M6 : Recap de la soiree sur mobile (format story plein ecran, 375px-first)
+   Theme clair papier cartonne par defaut (#F7F2E8 / #FFFDF8 / #161210 / #E8A628)
+   ========================================================================== */
+
+.m6-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  background-color: rgba(22, 18, 16, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: pan-y;
+}
+
+.m6-shell {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  height: 100dvh;
+  max-height: 920px;
+  background-color: #f7f2e8;
+  color: #161210;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-top: 4px solid #e8a628;
+  font-family: var(--font-sans);
+}
+
+@media (min-width: 520px) {
+  .m6-shell {
+    height: min(92dvh, 840px);
+    border-radius: 20px;
+    border: 2px solid #e8a628;
+  }
+}
+
+.m6-progress-bars {
+  display: flex;
+  gap: 5px;
+  padding: 12px 14px 6px;
+  z-index: 5;
+}
+
+.m6-progress-seg {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background-color: rgba(22, 18, 16, 0.14);
+  overflow: hidden;
+}
+
+.m6-progress-seg-fill {
+  height: 100%;
+  width: 0%;
+  background-color: #e8a628;
+  transition: width 260ms ease;
+}
+
+.m6-progress-seg[data-state="done"] .m6-progress-seg-fill {
+  width: 100%;
+  background-color: #2d7d4e;
+}
+
+.m6-progress-seg[data-state="active"] .m6-progress-seg-fill {
+  width: 100%;
+  background-color: #e8a628;
+}
+
+.m6-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 14px 8px;
+  z-index: 5;
+}
+
+.m6-top-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.m6-top-kicker {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #a64622;
+}
+
+.m6-top-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #5c4f45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m6-close-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(22, 18, 16, 0.2);
+  background-color: #fffdf8;
+  color: #161210;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.m6-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 2;
+}
+
+.m6-story-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 32px;
+  line-height: 0.98;
+  text-transform: uppercase;
+  color: #161210;
+}
+
+.m6-story-sub {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #5c4f45;
+}
+
+/* Story 1 : Champions */
+.m6-suit-rain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.m6-suit-flake {
+  position: absolute;
+  top: -32px;
+  opacity: 0;
+}
+
+.m6-champ-photo-wrap {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid #e8a628;
+  background-color: #221b17;
+}
+
+.m6-champ-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.m6-champ-names-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background-color: #fffdf8;
+  border: 2px solid #e8a628;
+}
+
+.m6-champ-first {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 34px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #161210;
+}
+
+.m6-champ-amp {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 24px;
+  color: #e8a628;
+}
+
+.m6-champ-team-pill {
+  align-self: center;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background-color: #221b17;
+  color: #e8a628;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Story 2 : Finalistes */
+.m6-final-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.m6-final-team-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 14px;
+  border-radius: 14px;
+  background-color: #fffdf8;
+  border: 2px solid rgba(22, 18, 16, 0.14);
+}
+
+.m6-final-team-card[data-winner="true"] {
+  border-color: #e8a628;
+  background-color: #fff8e6;
+}
+
+.m6-final-team-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.m6-final-team-players {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #161210;
+}
+
+.m6-final-team-nick {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #5c4f45;
+}
+
+.m6-final-score {
+  font-family: var(--font-display);
+  font-size: 42px;
+  font-weight: 800;
+  line-height: 1;
+  color: #5c4f45;
+}
+
+.m6-final-team-card[data-winner="true"] .m6-final-score {
+  color: #a64622;
+}
+
+.m6-final-vs-divider {
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #a64622;
+}
+
+/* Story 3 : Parcours + Arbre compact 375px */
+.m6-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.m6-mode-btn {
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(22, 18, 16, 0.18);
+  background-color: #fffdf8;
+  color: #5c4f45;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.m6-mode-btn[data-active="true"] {
+  background-color: #161210;
+  border-color: #161210;
+  color: #f7f2e8;
+}
+
+.m6-path-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.m6-path-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: #fffdf8;
+  border: 1px solid rgba(22, 18, 16, 0.12);
+  border-left: 4px solid #2d7d4e;
+}
+
+.m6-path-step-left {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.m6-path-phase {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #a64622;
+}
+
+.m6-path-opp {
+  font-size: 13px;
+  font-weight: 700;
+  color: #161210;
+}
+
+.m6-path-score {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  color: #2d7d4e;
+  flex-shrink: 0;
+}
+
+.m6-compact-bracket {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.m6-compact-round {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.m6-compact-round-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #a64622;
+}
+
+.m6-compact-match {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background-color: #fffdf8;
+  border: 1px solid rgba(22, 18, 16, 0.12);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Story 4 : Top 10 annuel GSAP Flip */
+.m6-annual-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.m6-annual-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background-color: #fffdf8;
+  border: 1px solid rgba(22, 18, 16, 0.12);
+}
+
+.m6-annual-row[data-champ="true"] {
+  border-color: #e8a628;
+  background-color: #fff8e6;
+}
+
+.m6-annual-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.m6-annual-rank {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #f7f2e8;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  color: #161210;
+  flex-shrink: 0;
+}
+
+.m6-annual-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #161210;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m6-annual-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.m6-annual-pts {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 800;
+  color: #161210;
+}
+
+.m6-delta-badge {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+
+.m6-delta-badge[data-dir="up"] {
+  background-color: rgba(45, 125, 78, 0.16);
+  color: #2d7d4e;
+}
+
+.m6-delta-badge[data-dir="down"] {
+  background-color: rgba(166, 70, 34, 0.16);
+  color: #a64622;
+}
+
+.m6-delta-badge[data-dir="flat"] {
+  background-color: rgba(22, 18, 16, 0.08);
+  color: #5c4f45;
+}
+
+/* Story 5 : Ton parcours */
+.m6-personal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.m6-personal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 12px;
+  border-radius: 12px;
+  background-color: #fffdf8;
+  border: 1px solid rgba(22, 18, 16, 0.14);
+}
+
+.m6-personal-card-wide {
+  grid-column: 1 / -1;
+  border-color: #e8a628;
+  background-color: #fff8e6;
+}
+
+.m6-personal-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #5c4f45;
+}
+
+.m6-personal-val {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: #161210;
+}
+
+.m6-code-form {
+  display: flex;
+  gap: 8px;
+}
+
+.m6-code-input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(22, 18, 16, 0.24);
+  background-color: #fffdf8;
+  color: #161210;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* Story 6 : Partager */
+.m6-share-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.m6-share-btn {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 2px solid #e8a628;
+  background-color: #e8a628;
+  color: #161210;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.m6-share-btn-secondary {
+  background-color: #fffdf8;
+  color: #161210;
+  border-color: #161210;
+}
+
+.m6-share-status {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #2d7d4e;
+  text-align: center;
+}
+
+/* Barre de navigation basse de la story */
+.m6-footer-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px 14px;
+  border-top: 1px solid rgba(22, 18, 16, 0.1);
+  background-color: #fffdf8;
+  z-index: 5;
+}
+
+.m6-nav-btn {
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(22, 18, 16, 0.2);
+  background-color: #f7f2e8;
+  color: #161210;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.m6-nav-btn-next {
+  background-color: #161210;
+  border-color: #161210;
+  color: #f7f2e8;
+}
+
+.m6-nav-hint {
+  font-size: 11px;
+  font-weight: 600;
+  color: #5c4f45;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m6-progress-seg-fill {
+    transition: none;
+  }
+}

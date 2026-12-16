@@ -22,6 +22,7 @@ import {
 } from "@/lib/tournament/player-lookup";
 import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
 import { CheckIcon, LockIcon, UsersIcon } from "@/components/icons/Icons";
+import { ProfileBadgesStrip } from "@/components/badges/ProfileBadgesStrip";
 
 interface ClubAccountGateCardProps {
   title?: string;
@@ -396,6 +397,8 @@ export function ClubAccountGateCard(props: ClubAccountGateCardProps) {
             </button>
           </div>
         </div>
+
+        <ProfileBadgesStrip account={account} />
 
         {associatingNameOpen && (
           <div

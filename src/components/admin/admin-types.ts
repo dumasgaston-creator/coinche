@@ -79,6 +79,7 @@ export interface AdminTournamentMeta {
   posterUrl: string;
   posterMimeLabel: string;
   posterSizeLabel: string;
+  posterComment?: string;
   winnerPhotoUrl?: string;
   winnerPhotoCaption?: string;
 }

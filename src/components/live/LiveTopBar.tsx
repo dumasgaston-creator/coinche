@@ -35,6 +35,7 @@ interface LiveTopBarProps {
   onToggleFullscreen: () => void;
   onToggleSound: () => void;
   onTriggerFirstDealPopup: () => void;
+  onTriggerRepechageMoment: () => void;
 }
 
 function formatClock(date: Date): string {
@@ -181,6 +182,15 @@ export function LiveTopBar(props: LiveTopBarProps) {
             title="Activer ou couper les effets sonores des pop-ups"
           >
             <span>{soundLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            className="live-ctrl-btn"
+            onClick={props.onTriggerRepechageMoment}
+            title="Lancer ou rejouer le moment Repêchage (touche R)"
+          >
+            <span>Repêchage</span>
           </button>
 
           <button

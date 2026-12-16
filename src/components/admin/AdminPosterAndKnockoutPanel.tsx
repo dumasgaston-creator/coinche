@@ -51,6 +51,10 @@ interface AdminPosterAndKnockoutPanelProps {
     mimeLabel: string;
     sizeLabel: string;
   }) => void;
+  onPosterInfoUpdated?: (params: {
+    startsAtLabel: string;
+    posterComment: string;
+  }) => void;
   onWinnerPhotoUpdated?: (params: {
     winnerPhotoUrl: string;
     winnerPhotoCaption: string;
@@ -106,12 +110,117 @@ function compressFileToPersistentDataUrl(file: File): Promise<string> {
   });
 }
 
+interface PosterAnalysisReport {
+  dimensions: string;
+  orientation: string;
+  brightnessNote: string;
+  detectedTime: string | null;
+}
+
+// Extrait une heure (ex: 15h, 15h00, 18h30) depuis un texte ou nom de fichier
+function extractTimeFromText(text: string): string | null {
+  const match = text.match(/\b([01]?\d|2[0-3])\s*[hH:]\s*([0-5]\d)?\b/);
+  if (match === null || match[1] === undefined) {
+    return null;
+  }
+  const hour = match[1];
+  const mins = match[2];
+  if (mins !== undefined && mins !== "00") {
+    return `${hour}h${mins}`;
+  }
+  return `${hour}h`;
+}
+
+// Analyse locale de l'affiche (resolution, ratio, luminosite, heure detectee)
+function analyzePosterLocally(
+  posterUrl: string,
+  hintText: string,
+): Promise<PosterAnalysisReport> {
+  return new Promise((resolve) => {
+    const detectedTime = extractTimeFromText(hintText);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onerror = () => {
+      resolve({
+        dimensions: "Non mesurable",
+        orientation: "Format inconnu",
+        brightnessNote: "Impossible de lire les pixels de cette image.",
+        detectedTime,
+      });
+    };
+    img.onload = () => {
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      let orientation = "Carré";
+      if (w > h * 1.1) {
+        orientation = "Paysage (adapté 16:9)";
+      } else if (h > w * 1.1) {
+        orientation = "Portrait (idéal affiche & mobile)";
+      }
+
+      let brightnessNote = "Contraste standard";
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 48;
+        canvas.height = 48;
+        const ctx = canvas.getContext("2d");
+        if (ctx !== null) {
+          ctx.drawImage(img, 0, 0, 48, 48);
+          const pixels = ctx.getImageData(0, 0, 48, 48).data;
+          let sum = 0;
+          const count = pixels.length / 4;
+          for (let i = 0; i < pixels.length; i += 4) {
+            const r = pixels[i] ?? 0;
+            const g = pixels[i + 1] ?? 0;
+            const b = pixels[i + 2] ?? 0;
+            sum += 0.299 * r + 0.587 * g + 0.114 * b;
+          }
+          const avg = sum / Math.max(1, count);
+          if (avg < 55) {
+            brightnessNote = "Visuel très sombre (vérifier lisibilité sur projecteur)";
+          } else if (avg > 210) {
+            brightnessNote = "Visuel très clair (bon contraste sur fond sombre /live)";
+          } else {
+            brightnessNote = "Luminosité équilibrée pour /live et mobile";
+          }
+        }
+      } catch {
+        brightnessNote = "Luminosité non mesurée (image distante)";
+      }
+
+      resolve({
+        dimensions: `${w}×${h} px`,
+        orientation,
+        brightnessNote,
+        detectedTime,
+      });
+    };
+    img.src = posterUrl;
+  });
+}
+
 export function AdminPosterAndKnockoutPanel(
   props: AdminPosterAndKnockoutPanelProps,
 ) {
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploading, setUploading] = useState<boolean>(false);
+
+  const [startsAtDraft, setStartsAtDraft] = useState<string>(
+    props.tournament.startsAtLabel,
+  );
+  const [posterCommentDraft, setPosterCommentDraft] = useState<string>(
+    props.tournament.posterComment ?? "",
+  );
+  const [posterInfoStatus, setPosterInfoStatus] = useState<string | null>(null);
+  const [posterAnalysis, setPosterAnalysis] =
+    useState<PosterAnalysisReport | null>(null);
+  const [analyzingPoster, setAnalyzingPoster] = useState<boolean>(false);
+
+  useEffect(() => {
+    setStartsAtDraft(props.tournament.startsAtLabel);
+    setPosterCommentDraft(props.tournament.posterComment ?? "");
+  }, [props.tournament.startsAtLabel, props.tournament.posterComment]);
 
   const [winnerCaptionDraft, setWinnerCaptionDraft] = useState<string>(
     props.tournament.winnerPhotoCaption ?? "Vainqueurs de la soirée",
@@ -211,6 +320,42 @@ export function AdminPosterAndKnockoutPanel(
     }
 
     setUploading(false);
+  }
+
+  function handleSavePosterInfo() {
+    if (props.onPosterInfoUpdated === undefined) {
+      return;
+    }
+    let cleanStart = startsAtDraft.trim();
+    if (cleanStart.length === 0) {
+      cleanStart = "18h30";
+    }
+    const cleanComment = posterCommentDraft.trim();
+    props.onPosterInfoUpdated({
+      startsAtLabel: cleanStart,
+      posterComment: cleanComment,
+    });
+    setPosterInfoStatus(
+      `Enregistré (Départ ${cleanStart}) · diffusé sur l'accueil et /live.`,
+    );
+  }
+
+  async function handleAnalyzePoster() {
+    setAnalyzingPoster(true);
+    setPosterInfoStatus(null);
+    const hintText = `${posterCommentDraft} ${props.tournament.title} ${props.tournament.posterUrl}`;
+    const report = await analyzePosterLocally(
+      props.tournament.posterUrl,
+      hintText,
+    );
+    setPosterAnalysis(report);
+    if (
+      report.detectedTime !== null &&
+      report.detectedTime !== startsAtDraft.trim()
+    ) {
+      setStartsAtDraft(report.detectedTime);
+    }
+    setAnalyzingPoster(false);
   }
 
   async function handleWinnerPhotoChange(event: ChangeEvent<HTMLInputElement>) {
@@ -376,6 +521,108 @@ export function AdminPosterAndKnockoutPanel(
               </p>
             )}
           </div>
+        </div>
+
+        {/* Heure de depart, commentaire de l'affiche et analyse rapide */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "8px",
+            paddingTop: "12px",
+            borderTop: "1px solid var(--border-subtle)",
+          }}
+        >
+          <strong style={{ fontSize: "12.5px" }}>
+            Infos &amp; commentaires de l&apos;affiche (accueil + /live)
+          </strong>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "minmax(110px, 150px) 1fr",
+              gap: "8px",
+              alignItems: "center",
+            }}
+          >
+            <input
+              type="text"
+              className="admin-auth-input"
+              aria-label="Heure de départ du tournoi"
+              placeholder="ex. 15h ou 18h30"
+              value={startsAtDraft}
+              onChange={(e) => {
+                setStartsAtDraft(e.target.value);
+                setPosterInfoStatus(null);
+              }}
+            />
+            <input
+              type="text"
+              className="admin-auth-input"
+              aria-label="Commentaire affiché sous l'affiche"
+              placeholder="Commentaire affiche (ex. Tournoi 15h au bar · crêpes & lots)"
+              value={posterCommentDraft}
+              onChange={(e) => {
+                setPosterCommentDraft(e.target.value);
+                setPosterInfoStatus(null);
+              }}
+            />
+          </div>
+
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={handleSavePosterInfo}
+            >
+              Enregistrer heure &amp; commentaire
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              onClick={handleAnalyzePoster}
+              disabled={analyzingPoster}
+            >
+              {analyzingPoster && <span>Analyse...</span>}
+              {!analyzingPoster && <span>Analyser l&apos;affiche</span>}
+            </button>
+          </div>
+
+          {posterInfoStatus !== null && (
+            <p
+              className="admin-subtitle"
+              style={{ color: "var(--status-pass)", fontWeight: 600 }}
+            >
+              <CheckIcon size={13} /> {posterInfoStatus}
+            </p>
+          )}
+
+          {posterAnalysis !== null && (
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: "8px",
+                border: "1px solid var(--border-subtle)",
+                backgroundColor: "var(--surface-sunken, rgba(0,0,0,0.04))",
+                fontSize: "12px",
+                display: "flex",
+                flexDirection: "column",
+                gap: "4px",
+              }}
+            >
+              <strong>
+                Analyse affiche : {posterAnalysis.dimensions} ·{" "}
+                {posterAnalysis.orientation}
+              </strong>
+              <span>{posterAnalysis.brightnessNote}</span>
+              {posterAnalysis.detectedTime !== null && (
+                <span style={{ color: "var(--accent-amber)", fontWeight: 600 }}>
+                  Heure détectée dans les infos : {posterAnalysis.detectedTime}{" "}
+                  (pré-remplie dans le champ heure)
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Upload en temps réel de la photo des vainqueurs */}

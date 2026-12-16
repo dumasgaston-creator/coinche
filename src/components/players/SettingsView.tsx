@@ -9,6 +9,7 @@ import {
   LockIcon,
   MoonIcon,
   SettingsIcon,
+  ShieldBadgeIcon,
   SunIcon,
 } from "@/components/icons/Icons";
 import { useTheme } from "@/components/theme/ThemeProvider";
@@ -89,6 +90,52 @@ export function SettingsView() {
       <div className="players-stack">
         {/* 1. COMPTE PSEUDO + MOT DE PASSE + FACE ID */}
         <ClubAccountGateCard title="Mon Compte (Pseudo + Mot de passe + Face ID)" />
+
+        {/* 1b. SOUS-ESPACE BADGES & TROPHEES */}
+        <section className="card" aria-labelledby="badges-space-heading">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "12px",
+              flexWrap: "wrap",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/badges/creator.webp"
+                alt="Badge Creator Coinch'Eirb"
+                width={44}
+                height={44}
+                style={{ display: "block", objectFit: "contain" }}
+              />
+              <div>
+                <h2
+                  id="badges-space-heading"
+                  className="section-title"
+                  style={{ fontSize: "20px", margin: 0, display: "flex", alignItems: "center", gap: "6px" }}
+                >
+                  <ShieldBadgeIcon size={17} />
+                  <span>Trophées &amp; Badges</span>
+                </h2>
+                <p style={{ margin: "2px 0 0", fontSize: "12px", color: "var(--ink-muted)" }}>
+                  Creator, Own Creator, couronnes, Top 3 mois/année et winstreak
+                </p>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+              <Link href="/memes" className="btn btn-sm btn-secondary">
+                <span>Memes</span>
+              </Link>
+              <Link href="/badges" className="btn btn-sm btn-primary">
+                <span>Ouvrir</span>
+                <ArrowRightIcon size={14} />
+              </Link>
+            </div>
+          </div>
+        </section>
 
         {/* 2. APPARENCE & THEME */}
         <section className="card" aria-labelledby="theme-heading">

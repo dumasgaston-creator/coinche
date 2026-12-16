@@ -9,6 +9,7 @@ import {
 import { checkServerRateLimit } from "@/lib/security/rate-limit";
 import { sanitizePlainName } from "@/lib/security/sanitize";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getServerEnv } from "@/lib/env/server";
 import {
   computePoolStandings,
   generateKnockoutBracket,
@@ -139,6 +140,21 @@ const fetchGoogleSheetsCsvSchema = z.object({
   googleSheetsUrl: z.string().trim().url().max(500),
 });
 
+const triggerLiveMomentSchema = z.object({
+  action: z.literal("trigger_live_moment"),
+  tournamentId: z.string().min(1).max(80),
+  momentId: z.enum([
+    "M1_verdict",
+    "M2_repechage",
+    "M3_bracket_deal",
+    "M3_repechage_route",
+    "M4_semifinals",
+    "M5_final",
+  ]),
+  forceReplay: z.boolean().default(true),
+  demoFinalVariant: z.enum(["intro", "champion"]).optional(),
+});
+
 const adminControlActionSchema = z.discriminatedUnion("action", [
   togglePlayerScoreEditingSchema,
   forceMatchOverrideSchema,
@@ -147,6 +163,7 @@ const adminControlActionSchema = z.discriminatedUnion("action", [
   advanceToRoundOf16Schema,
   pushLiveAnnouncementSchema,
   fetchGoogleSheetsCsvSchema,
+  triggerLiveMomentSchema,
 ]);
 
 function isUuidString(candidate: string): boolean {
@@ -667,6 +684,61 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           persistedInDatabase,
           qualification,
           bracketNodes,
+        },
+        { status: 200 },
+      );
+    }
+
+    if (payload.action === "trigger_live_moment") {
+      const sentAt = new Date().toISOString();
+      const triggerMessage: Record<string, unknown> = {
+        type: "coincheirb:trigger-moment",
+        momentId: payload.momentId,
+        source: "admin",
+        forceReplay: payload.forceReplay,
+        sentAt,
+      };
+      if (payload.demoFinalVariant !== undefined) {
+        triggerMessage.demoFinalVariant = payload.demoFinalVariant;
+      }
+
+      let broadcastedRealtime = false;
+      try {
+        const env = getServerEnv();
+        const broadcastUrl = `${env.NEXT_PUBLIC_SUPABASE_URL.replace(/\/$/, "")}/realtime/v1/api/broadcast`;
+        const rtRes = await fetch(broadcastUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          },
+          body: JSON.stringify({
+            messages: [
+              {
+                topic: "realtime:coincheirb-live-moments",
+                event: "trigger_moment",
+                payload: triggerMessage,
+              },
+            ],
+          }),
+        });
+        if (rtRes.ok) {
+          broadcastedRealtime = true;
+        }
+      } catch {
+        broadcastedRealtime = false;
+      }
+
+      return NextResponse.json(
+        {
+          action: payload.action,
+          momentId: payload.momentId,
+          forceReplay: payload.forceReplay,
+          demoFinalVariant: payload.demoFinalVariant ?? null,
+          broadcastedRealtime,
+          sentAt,
+          actorProfileId: adminContext.userId,
         },
         { status: 200 },
       );

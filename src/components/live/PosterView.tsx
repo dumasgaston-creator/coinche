@@ -13,6 +13,7 @@ import {
 
 interface PosterViewProps {
   posterUrl: string;
+  posterComment?: string;
   winnerPhotoUrl?: string;
   winnerPhotoCaption?: string;
   tournamentTitle: string;
@@ -72,6 +73,19 @@ export function PosterView(props: PosterViewProps) {
             <span>{props.startTimeLabel} · 500 / 600 / 700 / 1000 PTS</span>
           </span>
           <h2 className="live-poster-heading">Coinch&apos;Eirb · ENSEIRB</h2>
+          {props.posterComment !== undefined &&
+            props.posterComment.trim().length > 0 && (
+              <p
+                style={{
+                  margin: "6px 0 0",
+                  fontSize: "16px",
+                  fontWeight: 600,
+                  color: "#e8a628",
+                }}
+              >
+                {props.posterComment.trim()}
+              </p>
+            )}
         </div>
 
         <figure className="live-winner-spotlight">

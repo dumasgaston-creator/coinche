@@ -1,0 +1,728 @@
+// Calcul deterministe des badges debloques a partir des vraies parties & tournois
+
+import {
+  BADGES_CATALOG,
+  CREATOR_PLAYER_KEYS,
+  CREATOR_PSEUDO_KEY,
+  OWN_CREATOR_STREAK_TARGET,
+  type BadgeDefinition,
+} from "@/lib/badges/badges-catalog";
+import type { ClubAccountProfile } from "@/lib/auth/use-club-account";
+import {
+  computeCombinedAnnualLeaderboard,
+  type CasualGameRecord,
+} from "@/lib/casual/casual-store";
+import { normalizeComparisonKey } from "@/lib/security/sanitize";
+import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
+
+export interface CreatorChallengeSummary {
+  isCreator: boolean;
+  totalMatchesVsCreator: number;
+  winsVsCreator: number;
+  lossesVsCreator: number;
+  currentStreakVsCreator: number;
+  bestStreakVsCreator: number;
+  unlockedOwnCreator: boolean;
+}
+
+export interface EvaluatedBadge {
+  definition: BadgeDefinition;
+  unlocked: boolean;
+  progressCurrent: number;
+  progressTarget: number;
+  progressLabel: string;
+  // true si l'emplacement Creator est vide (pour un non-createur qui n'a pas encore Own Creator)
+  isEmptyCreatorSlot: boolean;
+  // true si Own Creator vient remplacer le slot vide de Creator
+  replacesCreatorSlot: boolean;
+}
+
+export interface PlayerBadgesSnapshot {
+  isCreator: boolean;
+  creatorChallenge: CreatorChallengeSummary;
+  // Slot principal de la ligne Createur (Creator pr gastongast, Own Creator si debloque, sinon slot vide Creator)
+  featuredCreatorSlot: EvaluatedBadge;
+  badges: EvaluatedBadge[];
+  unlockedCount: number;
+  totalCount: number;
+}
+
+interface CompletedOpponentMatch {
+  timestampMs: number;
+  playerWon: boolean;
+}
+
+export function isCreatorPseudo(pseudo: string | null | undefined): boolean {
+  if (pseudo === null || pseudo === undefined) {
+    return false;
+  }
+  return normalizeComparisonKey(pseudo) === CREATOR_PSEUDO_KEY;
+}
+
+function matchesAnyKey(rawName: string, keys: readonly string[]): boolean {
+  const norm = normalizeComparisonKey(rawName);
+  if (norm.length === 0) {
+    return false;
+  }
+  for (const key of keys) {
+    if (key.length > 0 && norm === key) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function buildPlayerIdentityKeys(
+  account: ClubAccountProfile | null,
+  explicitPlayerNames?: readonly string[],
+): string[] {
+  const keys: string[] = [];
+  const addKey = (raw: string | null | undefined) => {
+    if (raw === null || raw === undefined) {
+      return;
+    }
+    const norm = normalizeComparisonKey(raw);
+    if (norm.length > 0 && !keys.includes(norm)) {
+      keys.push(norm);
+    }
+  };
+  if (account !== null) {
+    addKey(account.pseudo);
+    addKey(account.firstName);
+  }
+  if (explicitPlayerNames !== undefined) {
+    for (const name of explicitPlayerNames) {
+      addKey(name);
+    }
+  }
+  return keys;
+}
+
+function parseTimestampMs(raw: string | null | undefined): number {
+  if (raw === null || raw === undefined || raw.length === 0) {
+    return 0;
+  }
+  const ms = Date.parse(raw);
+  if (Number.isNaN(ms)) {
+    return 0;
+  }
+  return ms;
+}
+
+// Calcule les confrontations directes joueur vs Gaston (en equipes adverses uniquement)
+export function evaluateCreatorChallenge(params: {
+  account: ClubAccountProfile | null;
+  playerKeys?: readonly string[];
+  casualGames: readonly CasualGameRecord[];
+  tournamentState: UnifiedTournamentState | null;
+}): CreatorChallengeSummary {
+  const isCreator = isCreatorPseudo(params.account?.pseudo);
+  if (isCreator) {
+    return {
+      isCreator: true,
+      totalMatchesVsCreator: 0,
+      winsVsCreator: 0,
+      lossesVsCreator: 0,
+      currentStreakVsCreator: 0,
+      bestStreakVsCreator: 0,
+      unlockedOwnCreator: false,
+    };
+  }
+
+  const playerKeys = buildPlayerIdentityKeys(params.account, params.playerKeys);
+  if (playerKeys.length === 0) {
+    return {
+      isCreator: false,
+      totalMatchesVsCreator: 0,
+      winsVsCreator: 0,
+      lossesVsCreator: 0,
+      currentStreakVsCreator: 0,
+      bestStreakVsCreator: 0,
+      unlockedOwnCreator: false,
+    };
+  }
+
+  const headToHead: CompletedOpponentMatch[] = [];
+
+  // 1. Parties libres terminees (hors localOnly non officielles)
+  for (const game of params.casualGames) {
+    if (game.status !== "completed" || game.localOnly === true || game.winnerSide === null) {
+      continue;
+    }
+    const playerInA =
+      matchesAnyKey(game.teamA[0], playerKeys) || matchesAnyKey(game.teamA[1], playerKeys);
+    const playerInB =
+      matchesAnyKey(game.teamB[0], playerKeys) || matchesAnyKey(game.teamB[1], playerKeys);
+    const creatorInA =
+      matchesAnyKey(game.teamA[0], CREATOR_PLAYER_KEYS) ||
+      matchesAnyKey(game.teamA[1], CREATOR_PLAYER_KEYS);
+    const creatorInB =
+      matchesAnyKey(game.teamB[0], CREATOR_PLAYER_KEYS) ||
+      matchesAnyKey(game.teamB[1], CREATOR_PLAYER_KEYS);
+
+    // Il faut etre dans l'equipe adverse de Gaston (pas son partenaire)
+    if (playerInA && creatorInB && !creatorInA && !playerInB) {
+      headToHead.push({
+        timestampMs: parseTimestampMs(game.completedAt ?? game.createdAt),
+        playerWon: game.winnerSide === "team_a",
+      });
+    } else if (playerInB && creatorInA && !creatorInB && !playerInA) {
+      headToHead.push({
+        timestampMs: parseTimestampMs(game.completedAt ?? game.createdAt),
+        playerWon: game.winnerSide === "team_b",
+      });
+    }
+  }
+
+  // 2. Matchs de tournoi officiel termines
+  if (params.tournamentState !== null) {
+    const teamById = new Map(params.tournamentState.teams.map((t) => [t.id, t]));
+    for (const match of params.tournamentState.matches) {
+      if (match.status !== "completed" || match.winnerTeamId === null) {
+        continue;
+      }
+      if (match.teamAId === null || match.teamBId === null) {
+        continue;
+      }
+      const teamA = teamById.get(match.teamAId);
+      const teamB = teamById.get(match.teamBId);
+      if (teamA === undefined || teamB === undefined) {
+        continue;
+      }
+      const playerInA =
+        matchesAnyKey(teamA.player1Name, playerKeys) ||
+        matchesAnyKey(teamA.player2Name, playerKeys);
+      const playerInB =
+        matchesAnyKey(teamB.player1Name, playerKeys) ||
+        matchesAnyKey(teamB.player2Name, playerKeys);
+      const creatorInA =
+        matchesAnyKey(teamA.player1Name, CREATOR_PLAYER_KEYS) ||
+        matchesAnyKey(teamA.player2Name, CREATOR_PLAYER_KEYS);
+      const creatorInB =
+        matchesAnyKey(teamB.player1Name, CREATOR_PLAYER_KEYS) ||
+        matchesAnyKey(teamB.player2Name, CREATOR_PLAYER_KEYS);
+
+      const matchTs =
+        parseTimestampMs(params.tournamentState.updatedAt) +
+        match.roundNumber * 60_000;
+      if (playerInA && creatorInB && !creatorInA && !playerInB) {
+        headToHead.push({
+          timestampMs: matchTs,
+          playerWon: match.winnerTeamId === teamA.id,
+        });
+      } else if (playerInB && creatorInA && !creatorInB && !playerInA) {
+        headToHead.push({
+          timestampMs: matchTs,
+          playerWon: match.winnerTeamId === teamB.id,
+        });
+      }
+    }
+  }
+
+  // Tri chronologique pr evaluer la vraie serie de 3 victoires en 3 matchs
+  headToHead.sort((a, b) => a.timestampMs - b.timestampMs);
+
+  let wins = 0;
+  let losses = 0;
+  let currentStreak = 0;
+  let bestStreak = 0;
+
+  for (const item of headToHead) {
+    if (item.playerWon) {
+      wins += 1;
+      currentStreak += 1;
+      if (currentStreak > bestStreak) {
+        bestStreak = currentStreak;
+      }
+    } else {
+      losses += 1;
+      currentStreak = 0;
+    }
+  }
+
+  return {
+    isCreator: false,
+    totalMatchesVsCreator: headToHead.length,
+    winsVsCreator: wins,
+    lossesVsCreator: losses,
+    currentStreakVsCreator: currentStreak,
+    bestStreakVsCreator: bestStreak,
+    unlockedOwnCreator: bestStreak >= OWN_CREATOR_STREAK_TARGET,
+  };
+}
+
+// Calcule l'ensemble des badges d'un joueur (createur, couronnes, mois, anciennete, maitrises)
+export function evaluatePlayerBadges(params: {
+  account: ClubAccountProfile | null;
+  playerKeys?: readonly string[];
+  casualGames: readonly CasualGameRecord[];
+  tournamentState: UnifiedTournamentState | null;
+}): PlayerBadgesSnapshot {
+  const isCreator = isCreatorPseudo(params.account?.pseudo);
+  const playerKeys = buildPlayerIdentityKeys(params.account, params.playerKeys);
+  const creatorChallenge = evaluateCreatorChallenge(params);
+
+  // Collecte des stats reelles sur les parties terminees
+  let completedMatches = 0;
+  let capotCount = 0;
+  let generaleCount = 0;
+  let coincheCount = 0;
+  let nightOwlCount = 0;
+  let currentCleanStreak = 0;
+  let bestCleanStreak = 0;
+  const allMatchOutcomes: CompletedOpponentMatch[] = [];
+  const yearsPlayed = new Set<number>();
+  const partnerCounts = new Map<string, number>();
+
+  const playerGamesChrono = params.casualGames
+    .filter((g) => g.status === "completed" && g.localOnly !== true)
+    .sort(
+      (a, b) =>
+        parseTimestampMs(a.completedAt ?? a.createdAt) -
+        parseTimestampMs(b.completedAt ?? b.createdAt),
+    );
+
+  for (const game of playerGamesChrono) {
+    if (playerKeys.length === 0) {
+      break;
+    }
+    const inA =
+      matchesAnyKey(game.teamA[0], playerKeys) || matchesAnyKey(game.teamA[1], playerKeys);
+    const inB =
+      matchesAnyKey(game.teamB[0], playerKeys) || matchesAnyKey(game.teamB[1], playerKeys);
+    if (!inA && !inB) {
+      continue;
+    }
+
+    completedMatches += 1;
+    const gameTs = parseTimestampMs(game.completedAt ?? game.createdAt);
+    if (game.winnerSide !== null) {
+      const wonCasual =
+        (inA && game.winnerSide === "team_a") ||
+        (inB && game.winnerSide === "team_b");
+      allMatchOutcomes.push({ timestampMs: gameTs, playerWon: wonCasual });
+    }
+    const refDate = new Date(gameTs);
+    if (!Number.isNaN(refDate.getTime())) {
+      yearsPlayed.add(refDate.getFullYear());
+      const hour = refDate.getHours();
+      if (hour >= 0 && hour < 5) {
+        nightOwlCount += 1;
+      }
+    }
+
+    // Comptage partenaire fidele
+    let myPair = game.teamB;
+    if (inA) {
+      myPair = game.teamA;
+    }
+    let partnerRaw = myPair[1];
+    if (matchesAnyKey(myPair[1], playerKeys)) {
+      partnerRaw = myPair[0];
+    }
+    const partnerKey = normalizeComparisonKey(partnerRaw);
+    if (partnerKey.length > 0 && !playerKeys.includes(partnerKey)) {
+      const prev = partnerCounts.get(partnerKey) ?? 0;
+      partnerCounts.set(partnerKey, prev + 1);
+    }
+
+    // Donnes speciales
+    let hadParlante = false;
+    for (const deal of game.deals) {
+      if (deal.specialTag === "capot") {
+        capotCount += 1;
+      } else if (deal.specialTag === "generale") {
+        generaleCount += 1;
+      } else if (deal.specialTag === "coinche" || deal.specialTag === "surcoinche") {
+        coincheCount += 1;
+      } else if (deal.specialTag === "parlante") {
+        hadParlante = true;
+      }
+    }
+
+    if (hadParlante) {
+      currentCleanStreak = 0;
+    } else {
+      currentCleanStreak += 1;
+      if (currentCleanStreak > bestCleanStreak) {
+        bestCleanStreak = currentCleanStreak;
+      }
+    }
+  }
+
+  let bestPartnerGames = 0;
+  for (const count of partnerCounts.values()) {
+    if (count > bestPartnerGames) {
+      bestPartnerGames = count;
+    }
+  }
+
+  // Tournoi officiel : podium & annee
+  let wonTournament = false;
+  let reachedFinal = false;
+  let reachedSemis = false;
+  if (params.tournamentState !== null && playerKeys.length > 0) {
+    const teamById = new Map(params.tournamentState.teams.map((t) => [t.id, t]));
+    for (const match of params.tournamentState.matches) {
+      if (match.status !== "completed") {
+        continue;
+      }
+      let teamA = undefined;
+      if (match.teamAId !== null) {
+        teamA = teamById.get(match.teamAId);
+      }
+      let teamB = undefined;
+      if (match.teamBId !== null) {
+        teamB = teamById.get(match.teamBId);
+      }
+      const inA =
+        teamA !== undefined &&
+        (matchesAnyKey(teamA.player1Name, playerKeys) ||
+          matchesAnyKey(teamA.player2Name, playerKeys));
+      const inB =
+        teamB !== undefined &&
+        (matchesAnyKey(teamB.player1Name, playerKeys) ||
+          matchesAnyKey(teamB.player2Name, playerKeys));
+      if (!inA && !inB) {
+        continue;
+      }
+      completedMatches += 1;
+      const tTs =
+        parseTimestampMs(params.tournamentState.updatedAt) +
+        match.roundNumber * 60_000;
+      if (match.winnerTeamId !== null) {
+        const wonTourney =
+          (inA && teamA !== undefined && match.winnerTeamId === teamA.id) ||
+          (inB && teamB !== undefined && match.winnerTeamId === teamB.id);
+        allMatchOutcomes.push({ timestampMs: tTs, playerWon: wonTourney });
+      }
+      const dt = new Date(parseTimestampMs(params.tournamentState.updatedAt));
+      if (!Number.isNaN(dt.getTime())) {
+        yearsPlayed.add(dt.getFullYear());
+      }
+      if (match.phase === "semifinals") {
+        reachedSemis = true;
+      }
+      if (match.phase === "final") {
+        reachedSemis = true;
+        reachedFinal = true;
+        if (
+          (inA && teamA !== undefined && match.winnerTeamId === teamA.id) ||
+          (inB && teamB !== undefined && match.winnerTeamId === teamB.id)
+        ) {
+          wonTournament = true;
+        }
+      }
+    }
+  }
+
+  // Classement annuel (Top 1 / Top 10)
+  let annualRank: number | null = null;
+  if (params.tournamentState !== null && playerKeys.length > 0) {
+    const standings = computeCombinedAnnualLeaderboard(
+      params.casualGames,
+      params.tournamentState,
+    );
+    for (const row of standings) {
+      if (
+        playerKeys.includes(row.playerKey) ||
+        matchesAnyKey(row.displayName, playerKeys)
+      ) {
+        annualRank = row.rank;
+        break;
+      }
+    }
+  }
+
+  // Record de victoires consecutives (Max Winstreak)
+  allMatchOutcomes.sort((a, b) => a.timestampMs - b.timestampMs);
+  let currentWinStreak = 0;
+  let bestWinStreak = 0;
+  for (const outcome of allMatchOutcomes) {
+    if (outcome.playerWon) {
+      currentWinStreak += 1;
+      if (currentWinStreak > bestWinStreak) {
+        bestWinStreak = currentWinStreak;
+      }
+    } else {
+      currentWinStreak = 0;
+    }
+  }
+
+  // Classement mensuel simplifie (Top 3 & Top 10 sur les parties du mois)
+  const monthlyTop3Months = new Set<number>();
+  const monthlyTop10Months = new Set<number>();
+  if (playerKeys.length > 0) {
+    const monthScores = new Map<number, Map<string, number>>();
+    for (const game of playerGamesChrono) {
+      const dt = new Date(parseTimestampMs(game.completedAt ?? game.createdAt));
+      if (Number.isNaN(dt.getTime())) {
+        continue;
+      }
+      const mIdx = dt.getMonth() + 1;
+      let board = monthScores.get(mIdx);
+      if (board === undefined) {
+        board = new Map<string, number>();
+        monthScores.set(mIdx, board);
+      }
+      let winners = game.teamB;
+      let losers = game.teamA;
+      if (game.winnerSide === "team_a") {
+        winners = game.teamA;
+        losers = game.teamB;
+      }
+      for (const w of winners) {
+        const k = normalizeComparisonKey(w);
+        if (k.length > 0) {
+          board.set(k, (board.get(k) ?? 0) + 3);
+        }
+      }
+      for (const l of losers) {
+        const k = normalizeComparisonKey(l);
+        if (k.length > 0) {
+          board.set(k, (board.get(k) ?? 0) + 1);
+        }
+      }
+    }
+    for (const [mIdx, board] of monthScores.entries()) {
+      const sorted = Array.from(board.entries()).sort((a, b) => b[1] - a[1]);
+      const top3 = sorted.slice(0, 3);
+      for (const [k] of top3) {
+        if (playerKeys.includes(k)) {
+          monthlyTop3Months.add(mIdx);
+          break;
+        }
+      }
+      const top10 = sorted.slice(0, 10);
+      for (const [k] of top10) {
+        if (playerKeys.includes(k)) {
+          monthlyTop10Months.add(mIdx);
+          break;
+        }
+      }
+    }
+  }
+
+  const evaluated: EvaluatedBadge[] = [];
+
+  for (const def of BADGES_CATALOG) {
+    let unlocked = false;
+    let progressCurrent = 0;
+    const progressTarget = def.targetValue;
+    let progressLabel = `0 / ${progressTarget}`;
+    let isEmptyCreatorSlot = false;
+    let replacesCreatorSlot = false;
+
+    if (def.id === "creator") {
+      if (isCreator) {
+        unlocked = true;
+        progressCurrent = 1;
+        progressLabel = "Fondateur @gastongast";
+      } else {
+        unlocked = false;
+        progressCurrent = 0;
+        isEmptyCreatorSlot = !creatorChallenge.unlockedOwnCreator;
+        progressLabel = "Exclusif @gastongast";
+      }
+    } else if (def.id === "own-creator") {
+      if (isCreator) {
+        unlocked = false;
+        progressCurrent = 0;
+        progressLabel = "Défi réservé aux challengers";
+      } else {
+        progressCurrent = Math.min(
+          OWN_CREATOR_STREAK_TARGET,
+          creatorChallenge.bestStreakVsCreator,
+        );
+        unlocked = creatorChallenge.unlockedOwnCreator;
+        replacesCreatorSlot = unlocked;
+        if (unlocked) {
+          progressLabel = "3 / 3 · Fondateur détrôné";
+        } else {
+          progressLabel = `${creatorChallenge.currentStreakVsCreator} / 3 de suite (meilleur : ${creatorChallenge.bestStreakVsCreator})`;
+        }
+      }
+    } else if (def.id === "crown-gold") {
+      unlocked = wonTournament;
+      if (wonTournament) {
+        progressCurrent = 1;
+        progressLabel = "Champion";
+      } else {
+        progressCurrent = 0;
+        progressLabel = "0 / 1 finale gagnée";
+      }
+    } else if (def.id === "crown-silver") {
+      unlocked = reachedFinal;
+      if (reachedFinal) {
+        progressCurrent = 1;
+        progressLabel = "Finaliste";
+      } else {
+        progressCurrent = 0;
+        progressLabel = "0 / 1 finale";
+      }
+    } else if (def.id === "crown-bronze") {
+      unlocked = reachedSemis;
+      if (reachedSemis) {
+        progressCurrent = 1;
+        progressLabel = "Demi-finaliste";
+      } else {
+        progressCurrent = 0;
+        progressLabel = "0 / 1 demi-finale";
+      }
+    } else if (def.id === "annual-champion") {
+      unlocked = annualRank === 1;
+      if (unlocked) {
+        progressCurrent = 1;
+        progressLabel = "#1 Annuel";
+      } else {
+        progressCurrent = 0;
+        progressLabel = "Viser la 1re place";
+      }
+    } else if (def.id === "annual-top3") {
+      unlocked = annualRank !== null && annualRank <= 3;
+      if (unlocked) {
+        progressCurrent = 1;
+      } else {
+        progressCurrent = 0;
+      }
+      if (annualRank !== null) {
+        progressLabel = `Actuel : #${annualRank}`;
+      } else {
+        progressLabel = "Podium annuel (#1–#3)";
+      }
+    } else if (def.id === "monthly-top3") {
+      unlocked = monthlyTop3Months.size > 0;
+      if (unlocked) {
+        progressCurrent = 1;
+        progressLabel = `${monthlyTop3Months.size} mois sur le podium`;
+      } else {
+        progressCurrent = 0;
+        progressLabel = "0 mois dans le Top 3";
+      }
+    } else if (def.id === "annual-top10") {
+      unlocked = annualRank !== null && annualRank <= 10;
+      if (unlocked) {
+        progressCurrent = 1;
+      } else {
+        progressCurrent = 0;
+      }
+      if (annualRank !== null) {
+        progressLabel = `Actuel : #${annualRank}`;
+      } else {
+        progressLabel = "Non classé";
+      }
+    } else if (def.category === "monthly" && def.monthIndex !== undefined) {
+      const isTop3Month = monthlyTop3Months.has(def.monthIndex);
+      unlocked = monthlyTop10Months.has(def.monthIndex);
+      if (isTop3Month) {
+        progressCurrent = 1;
+        progressLabel = "Top 3 validé";
+      } else if (unlocked) {
+        progressCurrent = 1;
+        progressLabel = "Top 10 validé";
+      } else {
+        progressCurrent = 0;
+        progressLabel = "Pas encore débloqué";
+      }
+    } else if (def.id === "mastery-winstreak") {
+      progressCurrent = Math.min(progressTarget, bestWinStreak);
+      unlocked = bestWinStreak >= progressTarget;
+      if (unlocked) {
+        progressLabel = `Record : ${bestWinStreak} d'affilée`;
+      } else {
+        progressLabel = `Max : ${bestWinStreak} / ${progressTarget} d'affilée`;
+      }
+    } else if (def.id === "seniority-2025") {
+      unlocked = isCreator || yearsPlayed.has(2025);
+      if (unlocked) {
+        progressCurrent = 1;
+        progressLabel = "Édition 2025";
+      } else {
+        progressCurrent = 0;
+        progressLabel = "Réservé promo 2025";
+      }
+    } else if (def.id === "seniority-2026") {
+      unlocked = isCreator || yearsPlayed.has(2026);
+      if (unlocked) {
+        progressCurrent = 1;
+        progressLabel = "Édition 2026";
+      } else {
+        progressCurrent = 0;
+        progressLabel = "0 / 1 partie en 2026";
+      }
+    } else if (def.id === "seniority-veteran") {
+      progressCurrent = Math.min(progressTarget, completedMatches);
+      unlocked = completedMatches >= progressTarget;
+      progressLabel = `${completedMatches} / ${progressTarget} matchs`;
+    } else if (def.id === "mastery-capot") {
+      progressCurrent = Math.min(progressTarget, capotCount);
+      unlocked = capotCount >= progressTarget;
+      progressLabel = `${capotCount} / ${progressTarget} capots`;
+    } else if (def.id === "mastery-generale") {
+      progressCurrent = Math.min(progressTarget, generaleCount);
+      unlocked = generaleCount >= progressTarget;
+      progressLabel = `${generaleCount} / ${progressTarget} générale`;
+    } else if (def.id === "mastery-coinche") {
+      progressCurrent = Math.min(progressTarget, coincheCount);
+      unlocked = coincheCount >= progressTarget;
+      progressLabel = `${coincheCount} / ${progressTarget} coinches`;
+    } else if (def.id === "mastery-duo") {
+      progressCurrent = Math.min(progressTarget, bestPartnerGames);
+      unlocked = bestPartnerGames >= progressTarget;
+      progressLabel = `${bestPartnerGames} / ${progressTarget} matchs en duo`;
+    } else if (def.id === "mastery-night-owl") {
+      progressCurrent = Math.min(progressTarget, nightOwlCount);
+      unlocked = nightOwlCount >= progressTarget;
+      progressLabel = `${nightOwlCount} / ${progressTarget} nuit`;
+    } else if (def.id === "mastery-clean") {
+      progressCurrent = Math.min(progressTarget, bestCleanStreak);
+      unlocked = bestCleanStreak >= progressTarget;
+      progressLabel = `${bestCleanStreak} / ${progressTarget} propres`;
+    }
+
+    evaluated.push({
+      definition: def,
+      unlocked,
+      progressCurrent,
+      progressTarget,
+      progressLabel,
+      isEmptyCreatorSlot,
+      replacesCreatorSlot,
+    });
+  }
+
+  // Slot principal Createur : Creator pour gastongast, Own Creator si debloque, sinon slot vide Creator
+  let creatorItem: EvaluatedBadge | null = null;
+  let ownCreatorItem: EvaluatedBadge | null = null;
+  for (const item of evaluated) {
+    if (item.definition.id === "creator") {
+      creatorItem = item;
+    } else if (item.definition.id === "own-creator") {
+      ownCreatorItem = item;
+    }
+  }
+
+  let featuredCreatorSlot = evaluated[0] as EvaluatedBadge;
+  if (creatorItem !== null) {
+    featuredCreatorSlot = creatorItem;
+  }
+  if (!isCreator && ownCreatorItem !== null && ownCreatorItem.unlocked) {
+    featuredCreatorSlot = ownCreatorItem;
+  }
+
+  let unlockedCount = 0;
+  for (const item of evaluated) {
+    if (item.unlocked) {
+      unlockedCount += 1;
+    }
+  }
+
+  return {
+    isCreator,
+    creatorChallenge,
+    featuredCreatorSlot,
+    badges: evaluated,
+    unlockedCount,
+    totalCount: evaluated.length,
+  };
+}

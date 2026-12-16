@@ -12,6 +12,10 @@ import {
 } from "@/lib/auth/table-code";
 import { useClubAccount } from "@/lib/auth/use-club-account";
 import {
+  MatchPhotoStoryCapture,
+  resolveTournamentStoryProps,
+} from "@/components/story/MatchPhotoStoryCapture";
+import {
   broadcastLiveAnnouncementFromStore,
   editDealInStore,
   findUnifiedTeam,
@@ -1604,6 +1608,20 @@ export function MaTableView() {
                     tournoi Coinch&apos;Eirb !
                   </span>
                 </div>
+              )}
+
+              {isMatchClosed && (
+                <MatchPhotoStoryCapture
+                  {...resolveTournamentStoryProps({
+                    matchId: activeMatch.id,
+                    teamAName: teamAInfo.name,
+                    teamBName: teamBInfo.name,
+                    scoreA: totalScoreA,
+                    scoreB: totalScoreB,
+                    isFinalWinner:
+                      myTimeline !== null && myTimeline.isTournamentWinner,
+                  })}
+                />
               )}
             </div>
           )}

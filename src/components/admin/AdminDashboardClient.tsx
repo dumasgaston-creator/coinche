@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AdminCheckinImportPanel } from "@/components/admin/AdminCheckinImportPanel";
 import { AdminControlHeader } from "@/components/admin/AdminControlHeader";
+import { AdminLiveMomentsPanel } from "@/components/admin/AdminLiveMomentsPanel";
 import { AdminModerationAndSoundsPanel } from "@/components/admin/AdminModerationAndSoundsPanel";
 import { AdminPoolBuilderPanel } from "@/components/admin/AdminPoolBuilderPanel";
 import { AdminPosterAndKnockoutPanel } from "@/components/admin/AdminPosterAndKnockoutPanel";
@@ -1413,6 +1414,11 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
       {/* ONGLET 4 : MODERATION MEMES, SONS & AFFICHE */}
       {adminTab === "moderation" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          <AdminLiveMomentsPanel
+            tournamentId={state.tournament.id}
+            onFeedback={(message, tone) => setFeedback({ message, tone })}
+          />
+
           <AdminModerationAndSoundsPanel
             onFeedback={(message, tone) => setFeedback({ message, tone })}
           />
@@ -1431,6 +1437,20 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
                   posterSizeLabel: posterMeta.sizeLabel,
                 },
               }));
+            }}
+            onPosterInfoUpdated={(info) => {
+              updateUnifiedTournamentState((prev) => ({
+                ...prev,
+                tournament: {
+                  ...prev.tournament,
+                  startsAtLabel: info.startsAtLabel,
+                  posterComment: info.posterComment,
+                },
+              }));
+              setFeedback({
+                message: `Infos affiche enregistrées (Départ ${info.startsAtLabel}) sur l'accueil et /live.`,
+                tone: "ok",
+              });
             }}
             onWinnerPhotoUpdated={(winnerMeta) => {
               updateUnifiedTournamentState((prev) => ({

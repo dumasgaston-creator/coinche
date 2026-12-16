@@ -1,30 +1,69 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ClubAccountGateCard } from "@/components/auth/ClubAccountGateCard";
 import { InstallAppGuideCard } from "@/components/layout/InstallAppGuideModal";
 import { PlayerWarningModal } from "@/components/layout/PlayerWarningModal";
+import { ChampionsStoryPreview } from "@/components/story/ChampionsStoryPreview";
+import {
+  CHAMPIONS_STORY_OPEN_EVENT,
+  dispatchOpenChampionsStory,
+  markChampionsStorySeen,
+} from "@/components/story/champions-story-events";
 import { useClubAccount } from "@/lib/auth/use-club-account";
 import { useOfflineMode } from "@/lib/offline/use-offline-mode";
+import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
 import { CheckIcon, LockIcon, UsersIcon } from "@/components/icons/Icons";
 
 /**
  * Barre d'en-tete epuree (optimisee a 375 px) :
- * - Gauche : Logo abeille Coinch'Eirb + Titre
+ * - Gauche : Logo abeille Coinch'Eirb + Titre (clic = ouvre la Story Champions)
  * - Droite : Bouton compact « App » (guide icone iPhone) + Bouton « Connexion / @Pseudo » avec Face ID.
  * (Le theme Clair/Sombre est dans /settings et l'ecran /live est reserve a l'admin.)
  */
 export function AppHeader() {
   const { account, loading } = useClubAccount();
   const { offlineMode, effectiveOffline, toggleOfflineMode } = useOfflineMode();
+  const { state: tournamentState, hydrated: tournamentHydrated } =
+    useTournamentStore();
   const [accountOpen, setAccountOpen] = useState<boolean>(false);
   const [appGuideOpen, setAppGuideOpen] = useState<boolean>(false);
+  const [storyOpen, setStoryOpen] = useState<boolean>(false);
+
+  let activeWinnerPhoto = "/assets/vainqueurs/vainqueur-01.jpg";
+  let activeWinnerCaption = "Derniers vainqueurs · Coinch'Eirb";
+  if (tournamentHydrated) {
+    if (tournamentState.tournament.winnerPhotoUrl !== undefined) {
+      activeWinnerPhoto = tournamentState.tournament.winnerPhotoUrl;
+    }
+    if (tournamentState.tournament.winnerPhotoCaption !== undefined) {
+      activeWinnerCaption = tournamentState.tournament.winnerPhotoCaption;
+    }
+  }
+
+  useEffect(() => {
+    const handleOpenStory = () => {
+      markChampionsStorySeen(activeWinnerPhoto);
+      setStoryOpen(true);
+    };
+    window.addEventListener(CHAMPIONS_STORY_OPEN_EVENT, handleOpenStory);
+    return () => {
+      window.removeEventListener(CHAMPIONS_STORY_OPEN_EVENT, handleOpenStory);
+    };
+  }, [activeWinnerPhoto]);
 
   return (
     <header className="app-header">
       <div className="app-header-inner">
-        <Link href="/" className="brand-link" aria-label="Accueil Coinch'Eirb">
+        <Link
+          href="/"
+          className="brand-link"
+          aria-label="Accueil Coinch'Eirb et Story Champions"
+          onClick={() => {
+            dispatchOpenChampionsStory();
+          }}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/assets/media/logo-abeilles.jpg"
@@ -150,6 +189,15 @@ export function AppHeader() {
       )}
 
       <PlayerWarningModal />
+
+      {storyOpen && (
+        <ChampionsStoryPreview
+          modal
+          photoUrl={activeWinnerPhoto}
+          storyLabel={activeWinnerCaption}
+          onClose={() => setStoryOpen(false)}
+        />
+      )}
     </header>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useClubAccount } from "@/lib/auth/use-club-account";
+import { requestOpenEveningRecap } from "@/lib/recap/recap-signal";
 import { normalizeComparisonKey } from "@/lib/security/sanitize";
 import {
   buildClassementDataset,
@@ -1063,7 +1064,26 @@ export function ClassementView() {
             </h1>
           </div>
 
-          <div className="segmented" style={{ maxWidth: "340px", flex: "1 1 240px" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              flexWrap: "wrap",
+              flex: "1 1 260px",
+              justifyContent: "flex-end",
+            }}
+          >
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              onClick={() => requestOpenEveningRecap()}
+              title="Revoir le récap de la soirée en format story"
+            >
+              Revoir le récap
+            </button>
+
+            <div className="segmented" style={{ maxWidth: "340px", flex: "1 1 220px" }}>
             <button
               type="button"
               className="segmented-btn"
@@ -1096,6 +1116,7 @@ export function ClassementView() {
               {hasAnyTournamentData && "Tournois"}
               {!hasAnyTournamentData && "Tournoi (non lancé)"}
             </button>
+          </div>
           </div>
         </div>
 
