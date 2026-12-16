@@ -2,6 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useClubAccount } from "@/lib/auth/use-club-account";
+import { MiniBadgesRow } from "@/components/badges/MiniBadgesRow";
+import {
+  resolveEquippedBadgesForPlayer,
+  useAllEquippedBadgesMap,
+} from "@/lib/badges/badges-storage";
 import { requestOpenEveningRecap } from "@/lib/recap/recap-signal";
 import { normalizeComparisonKey } from "@/lib/security/sanitize";
 import {
@@ -497,6 +502,7 @@ export function ClassementView() {
     adjustments,
   } = useCasualGamesStore();
   const { account: clubAccount, verifiedPseudos } = useClubAccount();
+  const equippedBadgesMap = useAllEquippedBadgesMap();
 
   const [mainCategory, setMainCategory] = useState<MainCategory>("season");
   const [seasonTab, setSeasonTab] = useState<SeasonSubTab>("individual");
@@ -1421,6 +1427,16 @@ export function ClassementView() {
                       >
                         <span className="cl-podium-name">{slot.name}</span>
 
+                        {seasonTab === "individual" && !slot.isEmpty && (
+                          <MiniBadgesRow
+                            badgeIds={resolveEquippedBadgesForPlayer(
+                              equippedBadgesMap,
+                              [slot.keyId, slot.name],
+                            )}
+                            variant="podium"
+                          />
+                        )}
+
                         <div className="cl-podium-pedestal">
                           <span className="cl-podium-rank-pill">
                             {slot.place === 1 && <TrophyIcon size={13} />}
@@ -1578,18 +1594,37 @@ export function ClassementView() {
                           {!player.isPlaced && "—"}
                         </span>
 
-                        <strong
+                        <div
                           style={{
-                            fontSize: "16.5px",
-                            fontWeight: 700,
-                            color: "var(--ink-primary)",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
+                            display: "flex",
+                            flexDirection: "column",
+                            minWidth: 0,
                           }}
                         >
-                          {player.displayName}
-                        </strong>
+                          <strong
+                            style={{
+                              fontSize: "16.5px",
+                              fontWeight: 700,
+                              color: "var(--ink-primary)",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {player.displayName}
+                          </strong>
+                          <MiniBadgesRow
+                            badgeIds={resolveEquippedBadgesForPlayer(
+                              equippedBadgesMap,
+                              [
+                                player.playerKey,
+                                player.displayName,
+                                player.addedByPseudo,
+                              ],
+                            )}
+                            variant="inline"
+                          />
+                        </div>
                       </div>
 
                       <div
@@ -1674,6 +1709,18 @@ export function ClassementView() {
                           gap: "10px",
                         }}
                       >
+                        <MiniBadgesRow
+                          badgeIds={resolveEquippedBadgesForPlayer(
+                            equippedBadgesMap,
+                            [
+                              player.playerKey,
+                              player.displayName,
+                              player.addedByPseudo,
+                            ],
+                          )}
+                          variant="profile"
+                        />
+
                         <div
                           style={{
                             gridColumn: "1 / -1",

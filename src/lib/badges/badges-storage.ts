@@ -6,12 +6,13 @@ import {
   findBadgeById,
 } from "@/lib/badges/badges-catalog";
 import { isCreatorPseudo } from "@/lib/badges/badges-engine";
+import { isNetworkSyncDisabled } from "@/lib/offline/offline-mode";
 import { normalizeComparisonKey } from "@/lib/security/sanitize";
 
 const EQUIPPED_BADGES_STORAGE_KEY = "coincheirb-equipped-badges-v1";
 const EQUIPPED_BADGES_EVENT = "coincheirb-badges-changed";
 
-type EquippedBadgesMap = Record<string, string[]>;
+export type EquippedBadgesMap = Record<string, string[]>;
 
 function readAllEquippedMap(): EquippedBadgesMap {
   if (typeof window === "undefined") {
@@ -44,6 +45,23 @@ function writeAllEquippedMap(map: EquippedBadgesMap): void {
   }
 }
 
+function sanitizeBadgeList(ids: readonly unknown[]): string[] {
+  const valid: string[] = [];
+  for (const id of ids) {
+    if (
+      typeof id === "string" &&
+      findBadgeById(id) !== null &&
+      !valid.includes(id)
+    ) {
+      valid.push(id);
+    }
+    if (valid.length >= MAX_EQUIPPED_BADGES) {
+      break;
+    }
+  }
+  return valid;
+}
+
 function defaultEquippedForPseudo(pseudo: string | null | undefined): string[] {
   if (isCreatorPseudo(pseudo)) {
     return ["creator"];
@@ -64,16 +82,7 @@ export function readEquippedBadgeIds(pseudo: string | null | undefined): string[
   if (!Array.isArray(stored)) {
     return defaultEquippedForPseudo(pseudo);
   }
-  const valid: string[] = [];
-  for (const id of stored) {
-    if (typeof id === "string" && findBadgeById(id) !== null && !valid.includes(id)) {
-      valid.push(id);
-    }
-    if (valid.length >= MAX_EQUIPPED_BADGES) {
-      break;
-    }
-  }
-  return valid;
+  return sanitizeBadgeList(stored);
 }
 
 export function writeEquippedBadgeIds(
@@ -87,19 +96,116 @@ export function writeEquippedBadgeIds(
   if (key.length === 0) {
     return [];
   }
-  const clean: string[] = [];
-  for (const id of ids) {
-    if (findBadgeById(id) !== null && !clean.includes(id)) {
-      clean.push(id);
-    }
-    if (clean.length >= MAX_EQUIPPED_BADGES) {
-      break;
-    }
-  }
+  const clean = sanitizeBadgeList(ids);
   const map = readAllEquippedMap();
   map[key] = clean;
   writeAllEquippedMap(map);
   return clean;
+}
+
+// Synchronise les badges equipes avec le serveur pour que les autres joueurs les voient
+async function pushEquippedBadgesToServer(ids: readonly string[]): Promise<void> {
+  if (typeof window === "undefined" || isNetworkSyncDisabled()) {
+    return;
+  }
+  try {
+    const res = await fetch("/api/badges/equipped", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ badgeIds: ids }),
+    });
+    if (!res.ok) {
+      return;
+    }
+    const json = (await res.json()) as { byKey?: EquippedBadgesMap };
+    if (json.byKey !== undefined && typeof json.byKey === "object") {
+      const merged: EquippedBadgesMap = {
+        ...readAllEquippedMap(),
+        ...json.byKey,
+      };
+      writeAllEquippedMap(merged);
+    }
+  } catch {
+    // Repli local silencieux
+  }
+}
+
+// Resout les badges equipes d'un joueur a partir de ses identifiants possibles (pseudo, prenom, cle)
+export function resolveEquippedBadgesForPlayer(
+  map: EquippedBadgesMap,
+  candidates: readonly (string | null | undefined)[],
+): string[] {
+  for (const raw of candidates) {
+    if (raw === null || raw === undefined) {
+      continue;
+    }
+    const key = normalizeComparisonKey(raw);
+    if (key.length === 0) {
+      continue;
+    }
+    const found = map[key];
+    if (Array.isArray(found)) {
+      return sanitizeBadgeList(found);
+    }
+  }
+
+  for (const raw of candidates) {
+    if (isCreatorPseudo(raw)) {
+      return ["creator"];
+    }
+  }
+  return [];
+}
+
+// Charge une seule fois la carte partagee des badges equipes pour tout le classement et les profils
+export function useAllEquippedBadgesMap(): EquippedBadgesMap {
+  const [badgesMap, setBadgesMap] = useState<EquippedBadgesMap>({});
+
+  useEffect(() => {
+    setBadgesMap(readAllEquippedMap());
+
+    let cancelled = false;
+    const pullServer = async () => {
+      if (isNetworkSyncDisabled()) {
+        return;
+      }
+      try {
+        const res = await fetch("/api/badges/equipped", { method: "GET" });
+        if (!res.ok || cancelled) {
+          return;
+        }
+        const json = (await res.json()) as { byKey?: EquippedBadgesMap };
+        if (json.byKey !== undefined && typeof json.byKey === "object" && !cancelled) {
+          const merged: EquippedBadgesMap = {
+            ...readAllEquippedMap(),
+            ...json.byKey,
+          };
+          setBadgesMap(merged);
+        }
+      } catch {
+        // Ignore hors ligne
+      }
+    };
+
+    void pullServer();
+
+    const onLocalChange = () => {
+      setBadgesMap((prev) => ({
+        ...prev,
+        ...readAllEquippedMap(),
+      }));
+    };
+    window.addEventListener(EQUIPPED_BADGES_EVENT, onLocalChange);
+    window.addEventListener("storage", onLocalChange);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener(EQUIPPED_BADGES_EVENT, onLocalChange);
+      window.removeEventListener("storage", onLocalChange);
+    };
+  }, []);
+
+  return badgesMap;
 }
 
 export function useEquippedBadges(
@@ -163,6 +269,7 @@ export function useEquippedBadges(
       }
       const saved = writeEquippedBadgeIds(pseudo, next);
       setEquippedIds(saved);
+      void pushEquippedBadgesToServer(saved);
     },
     [equippedIds, pseudo, unlockedIds],
   );
