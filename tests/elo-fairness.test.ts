@@ -128,10 +128,10 @@ describe("Elo 2v2 Coinche (variance maitrisee, bouclier fort+nul, malus duo de 2
     assert.ok(earlyStackedLoss.playerDeltasA[0] <= -22);
   });
 
-  it("fait evoluer l'Elo proportionnellement a la longueur du match (500 / 1000 / 1500 / 2000 pts)", () => {
+  it("fait evoluer l'Elo en racine carree plafonnee a K=48 au BAR (toujours sous les tournois)", () => {
     assert.equal(
       computeMatchKFactor({ maxScore: 500, isTournament: false, isFinal: false }),
-      16,
+      23,
     );
     assert.equal(
       computeMatchKFactor({ maxScore: 1000, isTournament: false, isFinal: false }),
@@ -139,11 +139,15 @@ describe("Elo 2v2 Coinche (variance maitrisee, bouclier fort+nul, malus duo de 2
     );
     assert.equal(
       computeMatchKFactor({ maxScore: 1500, isTournament: false, isFinal: false }),
-      48,
+      39,
     );
     assert.equal(
       computeMatchKFactor({ maxScore: 2000, isTournament: false, isFinal: false }),
-      64,
+      45,
+    );
+    assert.equal(
+      computeMatchKFactor({ maxScore: 3000, isTournament: false, isFinal: false }),
+      48,
     );
 
     const g1000 = computeEloMatchDeltas({
@@ -165,6 +169,6 @@ describe("Elo 2v2 Coinche (variance maitrisee, bouclier fort+nul, malus duo de 2
       isFinal: false,
     });
     assert.equal(g1000.deltaA, 16);
-    assert.equal(g2000.deltaA, 32);
+    assert.equal(g2000.deltaA, 23);
   });
 });

@@ -12,11 +12,11 @@ export const ELO_STACKED_DUO_WINS_ADVANTAGE = 2;
 export const ELO_STACKED_DUO_WIN_FACTOR = 0.7;
 export const ELO_STACKED_DUO_LOSS_FACTOR = 1.3;
 export const ELO_BAR_K_PER_1000 = 32;
-export const ELO_BAR_K_MAX = 96;
+export const ELO_BAR_K_MAX = 48;
 export const ELO_TOURNAMENT_K_PER_1000 = 80;
 export const ELO_TOURNAMENT_K_MAX = 120;
 
-// Calcule K proportionnellement a la longueur reelle du match (score max atteint ou cible)
+// Calcule K selon la longueur du match : racine carree plafonnee au BAR (max 48 < tournoi), proportionnel en tournoi
 export function computeMatchKFactor(params: {
   maxScore: number;
   isTournament: boolean;
@@ -36,7 +36,9 @@ export function computeMatchKFactor(params: {
     return Math.min(ELO_TOURNAMENT_K_MAX, Math.max(40, baseK));
   }
 
-  const barK = Math.round((ELO_BAR_K_PER_1000 * params.maxScore) / 1000);
+  const barK = Math.round(
+    ELO_BAR_K_PER_1000 * Math.sqrt(params.maxScore / 1000),
+  );
   return Math.min(ELO_BAR_K_MAX, Math.max(16, barK));
 }
 

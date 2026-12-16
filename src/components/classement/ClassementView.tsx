@@ -1382,7 +1382,7 @@ export function ClassementView() {
                         • <strong>&lt; 500 pts</strong> : goal-average seul (0 Elo).
                       </div>
                       <div>
-                        • <strong>Proportionnel à la longueur</strong> : 500 pts (<strong className="tabular-nums">K = 16</strong>) · 1000 pts (<strong className="tabular-nums">K = 32</strong>) · 1500 pts (<strong className="tabular-nums">K = 48</strong>) · 2000 pts (<strong className="tabular-nums">K = 64</strong>, max K = 96).
+                        • <strong>Longueur du match (courbe √)</strong> : 500 pts (<strong className="tabular-nums">K = 23</strong>) · 1000 pts (<strong className="tabular-nums">K = 32</strong>) · 1500 pts (<strong className="tabular-nums">K = 39</strong>) · 2000 pts (<strong className="tabular-nums">K = 45</strong>, plafond K = 48 au bar).
                       </div>
                       <div>
                         • <strong>Écart symétrique</strong> : ×0.92 (serrée) à ×1.12 max (écrasement), sans inflation de trophées.
