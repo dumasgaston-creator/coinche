@@ -1513,6 +1513,8 @@ export function computeCombinedAnnualLeaderboard(
     const eloResult = computeEloMatchDeltas({
       teamAElo,
       teamBElo,
+      teamAPlayers: [eloA0, eloA1],
+      teamBPlayers: [eloB0, eloB1],
       scoreA: params.scoreA,
       scoreB: params.scoreB,
       winnerSide: params.winnerSide,
@@ -1527,7 +1529,7 @@ export function computeCombinedAnnualLeaderboard(
       scored: number;
       conceded: number;
       won: boolean;
-      eloDelta: number;
+      playerDeltas: [number, number];
     }> = [
       {
         players: params.sideA,
@@ -1535,7 +1537,7 @@ export function computeCombinedAnnualLeaderboard(
         scored: params.scoreA,
         conceded: params.scoreB,
         won: params.winnerSide === "team_a",
-        eloDelta: eloResult.deltaA,
+        playerDeltas: eloResult.playerDeltasA,
       },
       {
         players: params.sideB,
@@ -1543,7 +1545,7 @@ export function computeCombinedAnnualLeaderboard(
         scored: params.scoreB,
         conceded: params.scoreA,
         won: params.winnerSide === "team_b",
-        eloDelta: eloResult.deltaB,
+        playerDeltas: eloResult.playerDeltasB,
       },
     ];
 
@@ -1554,6 +1556,7 @@ export function computeCombinedAnnualLeaderboard(
         if (playerName.length === 0) {
           continue;
         }
+        const playerDelta = side.playerDeltas[i] ?? 0;
         const acc = ensurePlayer(playerName);
         acc.pointsScored += side.scored;
         acc.pointsConceded += side.conceded;
@@ -1570,14 +1573,14 @@ export function computeCombinedAnnualLeaderboard(
           acc.casualGames += 1;
         }
 
-        acc.annualPoints = Math.max(100, acc.annualPoints + side.eloDelta);
+        acc.annualPoints = Math.max(100, acc.annualPoints + playerDelta);
 
         if (params.isTournament) {
-          acc.tournamentPoints += side.eloDelta;
-        } else if (side.eloDelta >= 0) {
-          acc.casualWinPoints += side.eloDelta;
+          acc.tournamentPoints += playerDelta;
+        } else if (playerDelta >= 0) {
+          acc.casualWinPoints += playerDelta;
         } else {
-          acc.casualLossPenaltyPoints += Math.abs(side.eloDelta);
+          acc.casualLossPenaltyPoints += Math.abs(playerDelta);
         }
 
         if (side.won) {
@@ -2439,8 +2442,8 @@ export function computePlayerMatchHistoryMap(
     const eloB1 = getPlayerElo(game.teamB[1]);
 
     let countsElo = false;
-    let deltaA = 0;
-    let deltaB = 0;
+    let playerDeltasA: [number, number] = [0, 0];
+    let playerDeltasB: [number, number] = [0, 0];
     let winnerSide: "team_a" | "team_b" | null = game.winnerSide;
 
     if (game.status === "completed" && allFour.size === 4) {
@@ -2455,6 +2458,8 @@ export function computePlayerMatchHistoryMap(
         const res = computeEloMatchDeltas({
           teamAElo: (eloA0 + eloA1) / 2,
           teamBElo: (eloB0 + eloB1) / 2,
+          teamAPlayers: [eloA0, eloA1],
+          teamBPlayers: [eloB0, eloB1],
           scoreA: game.scoreA,
           scoreB: game.scoreB,
           winnerSide,
@@ -2463,8 +2468,8 @@ export function computePlayerMatchHistoryMap(
           sameQuartetGameNumber: repeatCount,
         });
         countsElo = res.countsWinLoss;
-        deltaA = res.deltaA;
-        deltaB = res.deltaB;
+        playerDeltasA = res.playerDeltasA;
+        playerDeltasB = res.playerDeltasB;
       }
     }
 
@@ -2472,21 +2477,21 @@ export function computePlayerMatchHistoryMap(
       keys: string[];
       elosBefore: number[];
       side: "team_a" | "team_b";
-      delta: number;
+      deltas: [number, number];
       won: boolean;
     }> = [
       {
         keys: keysA,
         elosBefore: [eloA0, eloA1],
         side: "team_a",
-        delta: deltaA,
+        deltas: playerDeltasA,
         won: winnerSide === "team_a",
       },
       {
         keys: keysB,
         elosBefore: [eloB0, eloB1],
         side: "team_b",
-        delta: deltaB,
+        deltas: playerDeltasB,
         won: winnerSide === "team_b",
       },
     ];
@@ -2498,9 +2503,10 @@ export function computePlayerMatchHistoryMap(
           continue;
         }
         const before = sp.elosBefore[i] ?? INITIAL_ELO_RATING;
+        const playerDelta = sp.deltas[i] ?? 0;
         let after = before;
         if (countsElo) {
-          after = Math.max(100, before + sp.delta);
+          after = Math.max(100, before + playerDelta);
           eloByPlayer.set(pk, after);
         }
         pushEntry(pk, {
@@ -2517,7 +2523,7 @@ export function computePlayerMatchHistoryMap(
           won: sp.won,
           countsElo,
           eloBefore: before,
-          eloDelta: sp.delta,
+          eloDelta: playerDelta,
           eloAfter: after,
           status: game.status,
           deals: dealsMapped,
@@ -2588,6 +2594,8 @@ export function computePlayerMatchHistoryMap(
       const res = computeEloMatchDeltas({
         teamAElo: (eloA0 + eloA1) / 2,
         teamBElo: (eloB0 + eloB1) / 2,
+        teamAPlayers: [eloA0, eloA1],
+        teamBPlayers: [eloB0, eloB1],
         scoreA: match.scoreTeamA,
         scoreB: match.scoreTeamB,
         winnerSide,
@@ -2616,21 +2624,21 @@ export function computePlayerMatchHistoryMap(
         keys: string[];
         elosBefore: number[];
         side: "team_a" | "team_b";
-        delta: number;
+        deltas: [number, number];
         won: boolean;
       }> = [
         {
           keys: keysA,
           elosBefore: [eloA0, eloA1],
           side: "team_a",
-          delta: res.deltaA,
+          deltas: res.playerDeltasA,
           won: winnerSide === "team_a",
         },
         {
           keys: keysB,
           elosBefore: [eloB0, eloB1],
           side: "team_b",
-          delta: res.deltaB,
+          deltas: res.playerDeltasB,
           won: winnerSide === "team_b",
         },
       ];
@@ -2642,7 +2650,8 @@ export function computePlayerMatchHistoryMap(
             continue;
           }
           const before = sp.elosBefore[i] ?? INITIAL_ELO_RATING;
-          const after = Math.max(100, before + sp.delta);
+          const playerDelta = sp.deltas[i] ?? 0;
+          const after = Math.max(100, before + playerDelta);
           eloByPlayer.set(pk, after);
           pushEntry(pk, {
             matchId: `${tState.tournament.id}-${match.id}`,
@@ -2658,7 +2667,7 @@ export function computePlayerMatchHistoryMap(
             won: sp.won,
             countsElo: true,
             eloBefore: before,
-            eloDelta: sp.delta,
+            eloDelta: playerDelta,
             eloAfter: after,
             status: match.status,
             deals: dealsMapped,

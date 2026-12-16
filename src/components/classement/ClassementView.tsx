@@ -1348,9 +1348,8 @@ export function ClassementView() {
                         1. Système Elo 2v2 Coinche (Départ 1000) &amp; Placement
                       </strong>
                       <div>
-                        • <strong>Départ à 1000 Elo (formule Échecs base 400)</strong> : on compare la{" "}
-                        <strong>moyenne Elo de ton duo</strong> à celle de tes adversaires (somme nulle dès 1000 Elo : battre beaucoup plus faible rapporte très peu, perdre contre lui coûte très cher). Amorti débutant{" "}
-                        <strong className="tabular-nums">−25 %</strong> uniquement sous 1000 Elo.
+                        • <strong>Départ à 1000 Elo (courbe coinche / 550)</strong> : somme nulle sur matchs équilibrés, <strong>bouclier (−28 %)</strong> si un fort joue avec un partenaire bien plus faible, et <strong>pression anti-farm</strong> quand deux forts (≥ 1080) jouent ensemble contre moins forts (gain ×0.70, défaite ×1.30). Amorti débutant{" "}
+                        <strong className="tabular-nums">−25 %</strong> sous 1000 Elo.
                       </div>
                       <div>
                         • <strong>Placement ({PLACEMENT_MIN_GAMES} parties)</strong> : il faut au moins{" "}
@@ -1389,7 +1388,7 @@ export function ClassementView() {
                         • <strong>≥ 1000 pts</strong> : plein Elo (<strong className="tabular-nums">K = 32</strong>).
                       </div>
                       <div>
-                        • <strong>Écart symétrique</strong> : ×0.9 (serrée) à ×1.15 max (écrasement), sans inflation de trophées.
+                        • <strong>Écart symétrique</strong> : ×0.92 (serrée) à ×1.12 max (écrasement), sans inflation de trophées.
                       </div>
                     </div>
                   </div>

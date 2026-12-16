@@ -2,11 +2,13 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { computeEloMatchDeltas } from "../src/lib/casual/elo-engine.ts";
 
-describe("Elo facon Echecs (anti-farming, somme nulle, amorti debutant)", () => {
-  it("est strictement a somme nulle des 1000 Elo (fini le farming de trophees a 50% de victoires)", () => {
+describe("Elo 2v2 Coinche (variance maitrisee, bouclier fort+nul, malus duo de 2 forts)", () => {
+  it("est strictement a somme nulle sur un match equilibre entre deux duos", () => {
     const res = computeEloMatchDeltas({
-      teamAElo: 1150,
-      teamBElo: 1150,
+      teamAElo: 1120,
+      teamBElo: 1120,
+      teamAPlayers: [1120, 1120],
+      teamBPlayers: [1120, 1120],
       scoreA: 1000,
       scoreB: 750,
       winnerSide: "team_a",
@@ -14,50 +16,75 @@ describe("Elo facon Echecs (anti-farming, somme nulle, amorti debutant)", () => 
       isFinal: false,
     });
 
-    assert.equal(res.countsWinLoss, true);
     assert.equal(res.deltaA, 16);
     assert.equal(res.deltaB, -16);
-    assert.equal(res.deltaA + res.deltaB, 0);
+    assert.equal(res.playerDeltasA[0], 16);
+    assert.equal(res.playerDeltasB[0], -16);
   });
 
-  it("empeche les forts de farmer les faibles et sanctionne lourdement les contre-performances", () => {
-    // 1400 bat 1000 meme par ecrasement -> gain minime (3-4 pts max)
-    const strongWins = computeEloMatchDeltas({
-      teamAElo: 1400,
-      teamBElo: 1000,
-      scoreA: 1050,
-      scoreB: 300,
-      winnerSide: "team_a",
-      isTournament: false,
-      isFinal: false,
-    });
-    assert.ok(strongWins.deltaA <= 4);
-
-    // 1400 perd contre 1000 -> grosse sanction (-29 a -33 au bar)
-    const strongLoses = computeEloMatchDeltas({
-      teamAElo: 1400,
-      teamBElo: 1000,
-      scoreA: 720,
+  it("protege un joueur fort qui joue avec un nul en cas de defaite", () => {
+    // 1280 + 920 (moy 1100) perd contre 1050 + 1050 (moy 1050)
+    const mixedLoss = computeEloMatchDeltas({
+      teamAElo: 1100,
+      teamBElo: 1050,
+      teamAPlayers: [1280, 920],
+      teamBPlayers: [1050, 1050],
+      scoreA: 760,
       scoreB: 1000,
       winnerSide: "team_b",
       isTournament: false,
       isFinal: false,
     });
-    assert.ok(strongLoses.deltaA <= -28);
-    assert.equal(strongLoses.deltaB, Math.abs(strongLoses.deltaA));
+
+    // Le fort (1280) qui aide un nul perd beaucoup moins qu'un duo de 2 forts
+    assert.ok(mixedLoss.playerDeltasA[0] > -16);
+    assert.ok(mixedLoss.playerDeltasA[0] <= -10);
   });
 
-  it("garde un amorti -25% uniquement pour les debutants sous 1000 Elo", () => {
-    const res = computeEloMatchDeltas({
-      teamAElo: 1000,
-      teamBElo: 900,
+  it("penalise deux forts ensemble contre plus faibles (gain reduit, defaite lourde)", () => {
+    // Duo de 2 forts (1250 + 1210 = 1230) vs plus faibles (980 + 960 = 970)
+    const stackedWin = computeEloMatchDeltas({
+      teamAElo: 1230,
+      teamBElo: 970,
+      teamAPlayers: [1250, 1210],
+      teamBPlayers: [980, 960],
+      scoreA: 1020,
+      scoreB: 650,
+      winnerSide: "team_a",
+      isTournament: false,
+      isFinal: false,
+    });
+    assert.ok(stackedWin.playerDeltasA[0] <= 7);
+
+    const stackedLoss = computeEloMatchDeltas({
+      teamAElo: 1230,
+      teamBElo: 970,
+      teamAPlayers: [1250, 1210],
+      teamBPlayers: [980, 960],
+      scoreA: 750,
+      scoreB: 1000,
+      winnerSide: "team_b",
+      isTournament: false,
+      isFinal: false,
+    });
+    // Perte lourde pour le duo de 2 forts (sanction x1.30)
+    assert.ok(stackedLoss.playerDeltasA[0] <= -28);
+    assert.ok(stackedLoss.playerDeltasB[0] >= 22);
+  });
+
+  it("n'applique aucun malus quand deux forts affrontent deux autres forts", () => {
+    const clash = computeEloMatchDeltas({
+      teamAElo: 1230,
+      teamBElo: 1220,
+      teamAPlayers: [1250, 1210],
+      teamBPlayers: [1240, 1200],
       scoreA: 1000,
       scoreB: 750,
       winnerSide: "team_a",
       isTournament: false,
       isFinal: false,
     });
-    // Perdant < 1000 perd moins que le gain du gagnant
-    assert.ok(Math.abs(res.deltaB) < res.deltaA);
+    assert.equal(clash.playerDeltasA[0], 16);
+    assert.equal(clash.playerDeltasB[0], -16);
   });
 });

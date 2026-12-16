@@ -2279,7 +2279,7 @@ export function PartieLibreView() {
                         {!eloStakes.countsElo &&
                           "Objectif < 500 pts : goal-average seul (0 Elo)."}
                         {eloStakes.countsElo &&
-                          "Elo Échecs somme nulle (×0.9 à ×1.15). Amorti débutant uniquement sous 1000 Elo."}
+                          "Elo 2v2 équilibré : fort + nul protégé, duo de 2 forts pénalisé contre plus faibles."}
                       </span>
                     </div>
                   )}
