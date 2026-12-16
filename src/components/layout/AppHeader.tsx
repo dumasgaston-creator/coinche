@@ -54,7 +54,8 @@ export function AppHeader() {
   }, [activeWinnerPhoto]);
 
   return (
-    <header className="app-header">
+    <>
+      <header className="app-header">
       <div className="app-header-inner">
         <Link
           href="/"
@@ -187,6 +188,7 @@ export function AppHeader() {
           <InstallAppGuideCard onClose={() => setAppGuideOpen(false)} />
         </div>
       )}
+      </header>
 
       <PlayerWarningModal />
 
@@ -198,6 +200,6 @@ export function AppHeader() {
           onClose={() => setStoryOpen(false)}
         />
       )}
-    </header>
+    </>
   );
 }

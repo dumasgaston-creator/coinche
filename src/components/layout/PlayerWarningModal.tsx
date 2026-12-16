@@ -71,7 +71,7 @@ export function PlayerWarningModal() {
       style={{
         position: "fixed",
         inset: 0,
-        zIndex: 120,
+        zIndex: 210,
         backgroundColor: "rgba(16, 12, 10, 0.82)",
         display: "flex",
         alignItems: "center",
