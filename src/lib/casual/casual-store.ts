@@ -14,10 +14,16 @@ import {
   INITIAL_ELO_RATING,
   computeEloMatchDeltas,
   computeExpectedEloScore,
+  computeMatchKFactor,
   getEloMarginTier,
 } from "@/lib/casual/elo-engine";
 
-export { INITIAL_ELO_RATING, computeEloMatchDeltas, getEloMarginTier };
+export {
+  INITIAL_ELO_RATING,
+  computeEloMatchDeltas,
+  computeMatchKFactor,
+  getEloMarginTier,
+};
 
 export const CASUAL_STORE_KEY = "coincheirb-casual-games-v2";
 export const PLAYER_DIRECTORY_STORE_KEY = "coincheirb-player-directory-v1";
@@ -1252,13 +1258,11 @@ export function previewEloStakes(params: {
   const bWinsClose = run(closeLoser, projected, "team_b");
   const bWinsBig = run(crushedLoser, projected, "team_b");
 
-  let kFactor = 32;
-  if (projected < 1000) {
-    kFactor = 16;
-  }
-  if (projected < 500) {
-    kFactor = 0;
-  }
+  const kFactor = computeMatchKFactor({
+    maxScore: projected,
+    isTournament: false,
+    isFinal: false,
+  });
   const expectedA = computeExpectedEloScore(params.teamAElo, params.teamBElo);
   const chanceA = Math.round(expectedA * 100);
 

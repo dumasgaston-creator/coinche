@@ -1,6 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { computeEloMatchDeltas } from "../src/lib/casual/elo-engine.ts";
+import {
+  computeEloMatchDeltas,
+  computeMatchKFactor,
+} from "../src/lib/casual/elo-engine.ts";
 
 describe("Elo 2v2 Coinche (variance maitrisee, bouclier fort+nul, malus duo de 2 forts)", () => {
   it("est strictement a somme nulle sur un match equilibre entre deux duos", () => {
@@ -123,5 +126,45 @@ describe("Elo 2v2 Coinche (variance maitrisee, bouclier fort+nul, malus duo de 2
     });
     // Sanction amplifiee (x1.30) pour le duo #1 + #3 qui perd contre des debutants
     assert.ok(earlyStackedLoss.playerDeltasA[0] <= -22);
+  });
+
+  it("fait evoluer l'Elo proportionnellement a la longueur du match (500 / 1000 / 1500 / 2000 pts)", () => {
+    assert.equal(
+      computeMatchKFactor({ maxScore: 500, isTournament: false, isFinal: false }),
+      16,
+    );
+    assert.equal(
+      computeMatchKFactor({ maxScore: 1000, isTournament: false, isFinal: false }),
+      32,
+    );
+    assert.equal(
+      computeMatchKFactor({ maxScore: 1500, isTournament: false, isFinal: false }),
+      48,
+    );
+    assert.equal(
+      computeMatchKFactor({ maxScore: 2000, isTournament: false, isFinal: false }),
+      64,
+    );
+
+    const g1000 = computeEloMatchDeltas({
+      teamAElo: 1100,
+      teamBElo: 1100,
+      scoreA: 1000,
+      scoreB: 800,
+      winnerSide: "team_a",
+      isTournament: false,
+      isFinal: false,
+    });
+    const g2000 = computeEloMatchDeltas({
+      teamAElo: 1100,
+      teamBElo: 1100,
+      scoreA: 2000,
+      scoreB: 1600,
+      winnerSide: "team_a",
+      isTournament: false,
+      isFinal: false,
+    });
+    assert.equal(g1000.deltaA, 16);
+    assert.equal(g2000.deltaA, 32);
   });
 });

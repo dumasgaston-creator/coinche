@@ -1356,14 +1356,14 @@ export function ClassementView() {
                         <strong className="tabular-nums">{PLACEMENT_MIN_GAMES} parties classées</strong> (≥ 500 pts ou tournoi) pour entrer sur le Podium.
                       </div>
                       <div>
-                        • <strong>Tournois officiels (×2)</strong> :{" "}
+                        • <strong>Tournois officiels (proportionnels)</strong> :{" "}
                         <strong className="tabular-nums" style={{ color: "#7fd19b" }}>
-                          K = 64
+                          K = 40 à 56
                         </strong>{" "}
-                        (Finale{" "}
+                        (500 à 700 pts) · Finale 1000 pts{" "}
                         <strong className="tabular-nums" style={{ color: "#E8A628" }}>
                           K = 80
-                        </strong>).
+                        </strong>.
                       </div>
                     </div>
 
@@ -1382,10 +1382,7 @@ export function ClassementView() {
                         • <strong>&lt; 500 pts</strong> : goal-average seul (0 Elo).
                       </div>
                       <div>
-                        • <strong>500 à 999 pts</strong> : demi-Elo (<strong className="tabular-nums">K = 16</strong>).
-                      </div>
-                      <div>
-                        • <strong>≥ 1000 pts</strong> : plein Elo (<strong className="tabular-nums">K = 32</strong>).
+                        • <strong>Proportionnel à la longueur</strong> : 500 pts (<strong className="tabular-nums">K = 16</strong>) · 1000 pts (<strong className="tabular-nums">K = 32</strong>) · 1500 pts (<strong className="tabular-nums">K = 48</strong>) · 2000 pts (<strong className="tabular-nums">K = 64</strong>, max K = 96).
                       </div>
                       <div>
                         • <strong>Écart symétrique</strong> : ×0.92 (serrée) à ×1.12 max (écrasement), sans inflation de trophées.

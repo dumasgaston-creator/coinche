@@ -11,6 +11,34 @@ export const ELO_STACKED_DUO_ADVANTAGE = 35;
 export const ELO_STACKED_DUO_WINS_ADVANTAGE = 2;
 export const ELO_STACKED_DUO_WIN_FACTOR = 0.7;
 export const ELO_STACKED_DUO_LOSS_FACTOR = 1.3;
+export const ELO_BAR_K_PER_1000 = 32;
+export const ELO_BAR_K_MAX = 96;
+export const ELO_TOURNAMENT_K_PER_1000 = 80;
+export const ELO_TOURNAMENT_K_MAX = 120;
+
+// Calcule K proportionnellement a la longueur reelle du match (score max atteint ou cible)
+export function computeMatchKFactor(params: {
+  maxScore: number;
+  isTournament: boolean;
+  isFinal: boolean;
+}): number {
+  if (!params.isTournament && params.maxScore < 500) {
+    return 0;
+  }
+  if (params.isTournament) {
+    const effectiveScore = Math.max(500, params.maxScore);
+    let baseK = Math.round(
+      (ELO_TOURNAMENT_K_PER_1000 * effectiveScore) / 1000,
+    );
+    if (params.isFinal && baseK < ELO_TOURNAMENT_K_PER_1000) {
+      baseK = ELO_TOURNAMENT_K_PER_1000;
+    }
+    return Math.min(ELO_TOURNAMENT_K_MAX, Math.max(40, baseK));
+  }
+
+  const barK = Math.round((ELO_BAR_K_PER_1000 * params.maxScore) / 1000);
+  return Math.min(ELO_BAR_K_MAX, Math.max(16, barK));
+}
 
 // Probabilite attendue adaptee a la variance de la coinche (echelle 550, bornes 12 % - 88 %)
 export function computeExpectedEloScore(
@@ -236,16 +264,11 @@ export function computeEloMatchDeltas(params: {
     };
   }
 
-  let kFactor = 32;
-  if (params.isTournament) {
-    if (params.isFinal) {
-      kFactor = 80;
-    } else {
-      kFactor = 64;
-    }
-  } else if (maxScore < 1000) {
-    kFactor = 16;
-  }
+  const kFactor = computeMatchKFactor({
+    maxScore,
+    isTournament: params.isTournament,
+    isFinal: params.isFinal,
+  });
 
   const marginMultiplier = getEloMarginTier(
     params.scoreA,
