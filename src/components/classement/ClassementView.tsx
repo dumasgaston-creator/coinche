@@ -1427,16 +1427,6 @@ export function ClassementView() {
                       >
                         <span className="cl-podium-name">{slot.name}</span>
 
-                        {seasonTab === "individual" && !slot.isEmpty && (
-                          <MiniBadgesRow
-                            badgeIds={resolveEquippedBadgesForPlayer(
-                              equippedBadgesMap,
-                              [slot.keyId, slot.name],
-                            )}
-                            variant="podium"
-                          />
-                        )}
-
                         <div className="cl-podium-pedestal">
                           <span className="cl-podium-rank-pill">
                             {slot.place === 1 && <TrophyIcon size={13} />}

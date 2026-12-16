@@ -11,6 +11,7 @@ import {
   normalizeTableCodeInput,
 } from "@/lib/auth/table-code";
 import { useClubAccount } from "@/lib/auth/use-club-account";
+import { BadgeProposalMatchPopup } from "@/components/badges/BadgeProposalMatchPopup";
 import {
   MatchPhotoStoryCapture,
   resolveTournamentStoryProps,
@@ -2744,6 +2745,17 @@ export function MaTableView() {
           teamB={teamBInfo}
           onClose={() => setAbandonModalOpen(false)}
           onConfirmForfeit={handleConfirmForfeit}
+        />
+
+        <BadgeProposalMatchPopup
+          matchId={activeMatch.id}
+          isMatchStart={
+            activeMatch.status !== "completed" &&
+            activeMatch.status !== "forfeit" &&
+            deals.length === 0
+          }
+          authorLabel={clubAccount?.pseudo ?? teamAInfo.name}
+          contextLabel={`Tournoi · Table ${tableNumber}`}
         />
       </div>
     </div>

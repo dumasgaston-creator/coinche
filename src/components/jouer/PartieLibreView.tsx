@@ -21,6 +21,7 @@ import {
   type MemeCategory,
 } from "@/lib/memes/meme-bank";
 import { useMemeBankStore } from "@/lib/memes/use-meme-bank";
+import { BadgeProposalMatchPopup } from "@/components/badges/BadgeProposalMatchPopup";
 import {
   SiteFeedbackPopup,
   isFeedbackPopupPermanentlyDismissed,
@@ -3028,6 +3029,17 @@ export function PartieLibreView() {
           setFeedbackPopupOpen(false);
           setFeedbackShownInSession(true);
         }}
+      />
+
+      <BadgeProposalMatchPopup
+        matchId={activeGame?.id ?? null}
+        isMatchStart={
+          activeGame !== null &&
+          activeGame.status === "in_progress" &&
+          activeGame.deals.length === 0
+        }
+        authorLabel={account?.pseudo ?? playerA1.trim()}
+        contextLabel="Partie BAR"
       />
     </div>
   );

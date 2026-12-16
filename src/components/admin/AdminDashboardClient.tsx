@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AdminCheckinImportPanel } from "@/components/admin/AdminCheckinImportPanel";
 import { AdminControlHeader } from "@/components/admin/AdminControlHeader";
+import { AdminBadgeProposalsPanel } from "@/components/admin/AdminBadgeProposalsPanel";
 import { AdminLiveMomentsPanel } from "@/components/admin/AdminLiveMomentsPanel";
 import { AdminModerationAndSoundsPanel } from "@/components/admin/AdminModerationAndSoundsPanel";
 import { AdminPoolBuilderPanel } from "@/components/admin/AdminPoolBuilderPanel";
@@ -1416,6 +1417,10 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
         <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
           <AdminLiveMomentsPanel
             tournamentId={state.tournament.id}
+            onFeedback={(message, tone) => setFeedback({ message, tone })}
+          />
+
+          <AdminBadgeProposalsPanel
             onFeedback={(message, tone) => setFeedback({ message, tone })}
           />
 
