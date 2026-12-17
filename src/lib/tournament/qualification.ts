@@ -10,14 +10,13 @@ import type {
   TournamentTeamInput,
 } from "@/lib/tournament/types";
 
-export const DEFAULT_ROUND_OF_16_THRESHOLD = 12;
+export const DEFAULT_ROUND_OF_16_THRESHOLD = 15;
 
 /**
- * Regle du seuil des Huitiemes (12 equipes par defaut) :
- * - Au-dela strictement du seuil (`activeTeamCount > roundOf16Threshold`, donc des 13 equipes par defaut),
- *   le tournoi passe OBLIGATOIREMENT par les Huitiemes de finale (arbre de 16 places, avec exempts
- *   automatiques au 1er tour si 13..15 equipes), sans jamais sauter directement en Quarts.
- * - En dessous ou egal au seuil (`<= 12`), passage en Quarts (8), Demies (4) ou Finale (2).
+ * Regle du seuil des Huitiemes (15 equipes par defaut) :
+ * - Au-dela strictement du seuil (`activeTeamCount > roundOf16Threshold`, donc des 16 equipes par defaut),
+ *   le tournoi passe par les Huitiemes de finale (arbre de 16 places).
+ * - En dessous ou egal au seuil (`<= 15`), passage direct en Quarts (8), Demies (4) ou Finale (2).
  */
 export function determineKnockoutFormat(
   activeTeamCount: number,
@@ -29,7 +28,12 @@ export function determineKnockoutFormat(
     );
   }
 
-  if (activeTeamCount > roundOf16Threshold) {
+  const effectiveThreshold = Math.max(
+    DEFAULT_ROUND_OF_16_THRESHOLD,
+    roundOf16Threshold,
+  );
+
+  if (activeTeamCount > effectiveThreshold) {
     return {
       startingPhase: "round_of_16",
       bracketSize: 16,
