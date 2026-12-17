@@ -15,8 +15,8 @@ const DEFAULT_POSTER_PATH = "/assets/affiche-soiree.jpg";
  */
 export default function HomePage() {
   const posterUrl = DEFAULT_POSTER_PATH;
-  const tournamentTitle = "Soirée Coinch'Eirb · Check-in avant 18h30";
-  const startTimeLabel = "1er tour à 18h30";
+  const tournamentTitle = "Santa Coinche · Check-in avant 16h00";
+  const startTimeLabel = "1er tour à 16h00";
 
   return (
     <HomeView

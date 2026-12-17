@@ -236,10 +236,10 @@ function buildDefaultTournamentMeta(
 ): UnifiedTournamentMeta {
   return {
     id: "00000000-0000-4000-8000-000000000001",
-    title: "Tournoi Coinch'Eirb · BAR ENSEIRB-MATMECA",
-    eventDate: "2026-11-27",
-    eventDateLabel: "Saison 2026-2027 · 18h30",
-    startsAtLabel: "18h30",
+    title: "Santa Coinche · Coinch'Eirb",
+    eventDate: "2026-12-17",
+    eventDateLabel: "Saison 2026-2027 · 16h00",
+    startsAtLabel: "16h00",
     schoolYear: "2026-2027",
     status,
     registrationsLocked: locked,

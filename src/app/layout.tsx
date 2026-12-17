@@ -6,6 +6,7 @@ import { AppHeader } from "@/components/layout/AppHeader";
 import { MobileNavBar } from "@/components/layout/MobileNavBar";
 import { ServiceWorkerRegister } from "@/components/layout/ServiceWorkerRegister";
 import { EveningRecapHost } from "@/components/recap/EveningRecapHost";
+import { TournamentOpeningPopup } from "@/components/layout/TournamentOpeningPopup";
 
 export const metadata: Metadata = {
   metadataBase: new URL(
@@ -79,6 +80,7 @@ export default function RootLayout(props: { children: ReactNode }) {
           <main className="app-main">{props.children}</main>
           <MobileNavBar />
           <EveningRecapHost />
+          <TournamentOpeningPopup />
         </ThemeProvider>
       </body>
     </html>

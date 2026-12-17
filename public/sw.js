@@ -1,5 +1,5 @@
 // Service Worker pour utiliser Coinch'Eirb en mode avion (compteur BAR + regles + settings)
-const CACHE_NAME = "coincheirb-offline-shell-v2";
+const CACHE_NAME = "coincheirb-offline-shell-v3";
 const PRECACHE_PAGES = ["/", "/jouer", "/ma-table", "/regles", "/settings"];
 const PRECACHE_STATIC = [
   "/manifest.webmanifest",
