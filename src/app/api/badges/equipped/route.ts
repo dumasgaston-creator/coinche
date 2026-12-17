@@ -2,9 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getClubAccountFromCookie } from "@/lib/auth/session";
 import {
+  CREATOR_PLAYER_KEYS,
   MAX_EQUIPPED_BADGES,
   findBadgeById,
 } from "@/lib/badges/badges-catalog";
+import { isCreatorPseudo } from "@/lib/badges/badges-engine";
 import {
   assertTrustedMutationOrigin,
   buildSafeErrorResponse,
@@ -39,12 +41,14 @@ function sanitizeBadgesRecord(raw: unknown): EquippedBadgesRecord {
     if (normKey.length === 0 || !Array.isArray(val)) {
       continue;
     }
+    const isCreatorKey = CREATOR_PLAYER_KEYS.includes(normKey);
     const ids: string[] = [];
     for (const item of val) {
       if (
         typeof item === "string" &&
         findBadgeById(item) !== null &&
-        !ids.includes(item)
+        !ids.includes(item) &&
+        (item !== "creator" || isCreatorKey)
       ) {
         ids.push(item);
       }
@@ -139,8 +143,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    const callerIsCreator = isCreatorPseudo(account.pseudo);
     const cleanIds: string[] = [];
     for (const id of parsed.data.badgeIds) {
+      if (id === "creator" && !callerIsCreator) {
+        continue;
+      }
       if (findBadgeById(id) !== null && !cleanIds.includes(id)) {
         cleanIds.push(id);
       }

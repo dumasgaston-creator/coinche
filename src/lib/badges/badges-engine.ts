@@ -624,7 +624,10 @@ export function evaluatePlayerBadges(params: {
         progressCurrent = 0;
         progressLabel = "Pas encore débloqué";
       }
-    } else if (def.id === "mastery-winstreak") {
+    } else if (
+      def.id === "mastery-winstreak" ||
+      def.id.startsWith("mastery-winstreak-")
+    ) {
       progressCurrent = Math.min(progressTarget, bestWinStreak);
       unlocked = bestWinStreak >= progressTarget;
       if (unlocked) {

@@ -200,13 +200,19 @@ describe("badges-engine — Creator & Own Creator", () => {
       tournamentState: null,
     });
 
-    const winstreak = snap.badges.find((b) => b.definition.id === "mastery-winstreak");
+    const winstreak5 = snap.badges.find((b) => b.definition.id === "mastery-winstreak");
+    const winstreak10 = snap.badges.find((b) => b.definition.id === "mastery-winstreak-10");
+    const winstreak20 = snap.badges.find((b) => b.definition.id === "mastery-winstreak-20");
     const top3Month = snap.badges.find((b) => b.definition.id === "monthly-top3");
     const badge2025 = snap.badges.find((b) => b.definition.id === "seniority-2025");
     const ownCreator = snap.badges.find((b) => b.definition.id === "own-creator");
 
-    assert.equal(winstreak?.unlocked, true);
-    assert.equal(winstreak?.definition.rarity, "legendary");
+    assert.equal(winstreak5?.unlocked, true);
+    assert.equal(winstreak5?.definition.rarity, "rare");
+    assert.equal(winstreak10?.unlocked, false);
+    assert.equal(winstreak10?.definition.rarity, "epic");
+    assert.equal(winstreak20?.unlocked, false);
+    assert.equal(winstreak20?.definition.rarity, "legendary");
     assert.equal(top3Month?.unlocked, true);
     assert.equal(badge2025?.definition.rarity, "common");
     assert.equal(ownCreator?.definition.rarity, "legendary");

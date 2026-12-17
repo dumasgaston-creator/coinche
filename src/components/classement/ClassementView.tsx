@@ -1606,11 +1606,7 @@ export function ClassementView() {
                           <MiniBadgesRow
                             badgeIds={resolveEquippedBadgesForPlayer(
                               equippedBadgesMap,
-                              [
-                                player.playerKey,
-                                player.displayName,
-                                player.addedByPseudo,
-                              ],
+                              [player.playerKey, player.displayName],
                             )}
                             variant="inline"
                           />
@@ -1702,11 +1698,7 @@ export function ClassementView() {
                         <MiniBadgesRow
                           badgeIds={resolveEquippedBadgesForPlayer(
                             equippedBadgesMap,
-                            [
-                              player.playerKey,
-                              player.displayName,
-                              player.addedByPseudo,
-                            ],
+                            [player.playerKey, player.displayName],
                           )}
                           variant="profile"
                         />

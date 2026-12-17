@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  CREATOR_PLAYER_KEYS,
   MAX_EQUIPPED_BADGES,
   findBadgeById,
 } from "@/lib/badges/badges-catalog";
@@ -130,11 +131,30 @@ async function pushEquippedBadgesToServer(ids: readonly string[]): Promise<void>
   }
 }
 
-// Resout les badges equipes d'un joueur a partir de ses identifiants possibles (pseudo, prenom, cle)
+function isCreatorCandidate(raw: string | null | undefined): boolean {
+  if (raw === null || raw === undefined) {
+    return false;
+  }
+  const key = normalizeComparisonKey(raw);
+  if (key.length === 0) {
+    return false;
+  }
+  return CREATOR_PLAYER_KEYS.includes(key);
+}
+
+// Resout les badges equipes d'un joueur a partir de ses identifiants propres (jamais addedByPseudo)
 export function resolveEquippedBadgesForPlayer(
   map: EquippedBadgesMap,
   candidates: readonly (string | null | undefined)[],
 ): string[] {
+  let candidateIsCreator = false;
+  for (const raw of candidates) {
+    if (isCreatorCandidate(raw)) {
+      candidateIsCreator = true;
+      break;
+    }
+  }
+
   for (const raw of candidates) {
     if (raw === null || raw === undefined) {
       continue;
@@ -145,14 +165,17 @@ export function resolveEquippedBadgesForPlayer(
     }
     const found = map[key];
     if (Array.isArray(found)) {
-      return sanitizeBadgeList(found);
+      const sanitized = sanitizeBadgeList(found);
+      if (candidateIsCreator) {
+        return sanitized;
+      }
+      // Bloque le badge Creator pour tt joueur autre que Gaston
+      return sanitized.filter((id) => id !== "creator");
     }
   }
 
-  for (const raw of candidates) {
-    if (isCreatorPseudo(raw)) {
-      return ["creator"];
-    }
+  if (candidateIsCreator) {
+    return ["creator"];
   }
   return [];
 }

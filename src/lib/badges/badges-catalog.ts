@@ -48,7 +48,7 @@ export const CREATOR_PLAYER_KEYS: readonly string[] = [
 ];
 
 export const OWN_CREATOR_STREAK_TARGET = 3;
-export const WINSTREAK_LEGENDARY_TARGET = 5;
+export const WINSTREAK_LEGENDARY_TARGET = 20;
 export const MAX_EQUIPPED_BADGES = 3;
 
 export const BADGE_RARITY_LABELS: Record<BadgeRarity, string> = {
@@ -276,19 +276,71 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     targetValue: 25,
   },
 
-  // 5. Maitrises & Exploits Coinche (faciles = Commun, serie max = Legendaire)
+  // 5. Maitrises & Exploits Coinche (paliers Winstreak 5 -> 10 -> 15 -> 20 -> 30)
   {
     id: "mastery-winstreak",
-    name: "Max Winstreak",
-    shortLabel: "Winstreak",
+    name: "Winstreak ×5",
+    shortLabel: "5×W",
     category: "mastery",
-    rarity: "legendary",
-    description: "Record personnel de victoires consécutives toutes parties confondues.",
+    rarity: "rare",
+    description: "Série de 5 victoires consécutives toutes parties confondues.",
     unlockHint: "Enchaîner 5 victoires d'affilée en matchs officiels ou au BAR.",
     imageUrl: null,
     artKind: "mastery_crest",
     emblemTag: "5×W",
+    targetValue: 5,
+  },
+  {
+    id: "mastery-winstreak-10",
+    name: "Winstreak ×10",
+    shortLabel: "10×W",
+    category: "mastery",
+    rarity: "epic",
+    description: "Série solide de 10 victoires consécutives sans perdre une seule partie.",
+    unlockHint: "Enchaîner 10 victoires d'affilée en matchs officiels ou au BAR.",
+    imageUrl: null,
+    artKind: "mastery_crest",
+    emblemTag: "10×W",
+    targetValue: 10,
+  },
+  {
+    id: "mastery-winstreak-15",
+    name: "Winstreak ×15",
+    shortLabel: "15×W",
+    category: "mastery",
+    rarity: "epic",
+    description: "Série impressionnante de 15 victoires d'affilée au club.",
+    unlockHint: "Enchaîner 15 victoires d'affilée en matchs officiels ou au BAR.",
+    imageUrl: null,
+    artKind: "mastery_crest",
+    emblemTag: "15×W",
+    targetValue: 15,
+  },
+  {
+    id: "mastery-winstreak-20",
+    name: "Winstreak ×20",
+    shortLabel: "20×W",
+    category: "mastery",
+    rarity: "legendary",
+    description: "Série mythique de 20 victoires consécutives toutes tables confondues.",
+    unlockHint: "Enchaîner 20 victoires d'affilée en matchs officiels ou au BAR.",
+    imageUrl: null,
+    artKind: "mastery_crest",
+    emblemTag: "20×W",
     targetValue: WINSTREAK_LEGENDARY_TARGET,
+  },
+  {
+    id: "mastery-winstreak-30",
+    name: "Winstreak ×30",
+    shortLabel: "30×W",
+    category: "mastery",
+    rarity: "legendary",
+    description: "Série légendaire de 30 victoires d'affilée : intouchable à la coinche.",
+    unlockHint: "Enchaîner 30 victoires d'affilée en matchs officiels ou au BAR.",
+    imageUrl: null,
+    artKind: "mastery_crest",
+    emblemTag: "30×W",
+    targetValue: 30,
   },
   {
     id: "mastery-capot",
