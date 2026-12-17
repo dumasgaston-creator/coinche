@@ -1,8 +1,6 @@
 export const INITIAL_ELO_RATING = 1000;
 export const ELO_COINCHE_SCALE = 550;
 export const ELO_BEGINNER_LOSS_SOFTENING = 0.75;
-export const ELO_MIXED_DUO_GAP = 75;
-export const ELO_MIXED_DUO_CARRY_SHIELD = 0.72;
 export const ELO_STACKED_DUO_MIN_RATING = 1080;
 export const ELO_STACKED_DUO_WINS_FLOOR = 3;
 export const ELO_STACKED_DUO_WINS_RATIO = 0.55;
@@ -186,53 +184,29 @@ function computeIndividualLossDeltas(params: {
     leaderMaxWins: params.leaderMaxWins,
   });
 
-  const computeForOne = (
-    selfElo: number,
-    partnerElo: number,
-    selfWins: number | null,
-    partnerWins: number | null,
-  ): number => {
-    let factor = 1;
-    const carryingBeginnerByWins =
-      selfWins !== null &&
-      partnerWins !== null &&
-      selfWins >= ELO_STACKED_DUO_WINS_FLOOR &&
-      partnerWins <= 1;
+  // Les 2 coequipiers perdent tjs exactement le meme Elo (zero avantage individuel)
+  let factor = 1;
+  const bothBeginners =
+    params.players[0] < INITIAL_ELO_RATING &&
+    params.players[1] < INITIAL_ELO_RATING;
 
-    if (stacked) {
-      // Deux forts ensemble qui perdent contre moins forts : vraie sanction
-      factor = ELO_STACKED_DUO_LOSS_FACTOR;
-    } else if (
-      selfElo - partnerElo >= ELO_MIXED_DUO_GAP ||
-      carryingBeginnerByWins
-    ) {
-      // Un fort qui joue avec un joueur plus faible / debutant : bouclier anti-penalite
-      factor = ELO_MIXED_DUO_CARRY_SHIELD;
-    } else if (selfElo < INITIAL_ELO_RATING) {
-      // Amorti debutant uniquement sous 1000 Elo
-      factor = ELO_BEGINNER_LOSS_SOFTENING;
-    }
-    return -Math.max(1, Math.round(params.baseDelta * factor));
-  };
-
-  let w0: number | null = null;
-  let w1: number | null = null;
-  if (params.playerWins !== null) {
-    w0 = params.playerWins[0];
-    w1 = params.playerWins[1];
+  if (stacked) {
+    // Deux forts ensemble qui perdent contre moins forts : vraie sanction
+    factor = ELO_STACKED_DUO_LOSS_FACTOR;
+  } else if (bothBeginners) {
+    // Amorti debutant uniquement si les 2 partenaires sont sous 1000 Elo
+    factor = ELO_BEGINNER_LOSS_SOFTENING;
   }
 
-  return [
-    computeForOne(params.players[0], params.players[1], w0, w1),
-    computeForOne(params.players[1], params.players[0], w1, w0),
-  ];
+  const loss = -Math.max(1, Math.round(params.baseDelta * factor));
+  return [loss, loss];
 }
 
 // Elo 2v2 equilibre coinche calibre sur les victoires reelles des premiers :
+// - Symetrie stricte par equipe : les 2 coequipiers gagnent ou perdent tjs le meme Elo
 // - Variance maitrisee (/550, 12%-88%), somme nulle sur matchs equilibres
-// - Fort + nul (ecart >= 75 Elo ou >= 3V avec partenaire <= 1V) : bouclier perte x0.72
 // - Deux forts ensemble (calibres sur les victoires du leader) vs moins forts : gain x0.70, perte x1.30
-// - Debutant < 1000 : perte adoucie x0.75
+// - Duo de debutants (< 1000 tous les 2) : perte adoucie x0.75
 export function computeEloMatchDeltas(params: {
   teamAElo: number;
   teamBElo: number;

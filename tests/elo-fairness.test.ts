@@ -25,13 +25,16 @@ describe("Elo 2v2 Coinche (variance maitrisee, bouclier fort+nul, malus duo de 2
     assert.equal(res.playerDeltasB[0], -16);
   });
 
-  it("protege un joueur fort qui joue avec un nul en cas de defaite", () => {
+  it("fait perdre exactement le meme Elo aux deux coequipiers meme avec un ecart de trophees", () => {
     // 1280 + 920 (moy 1100) perd contre 1050 + 1050 (moy 1050)
     const mixedLoss = computeEloMatchDeltas({
       teamAElo: 1100,
       teamBElo: 1050,
       teamAPlayers: [1280, 920],
       teamBPlayers: [1050, 1050],
+      teamAPlayerWins: [8, 1],
+      teamBPlayerWins: [3, 3],
+      leaderMaxWins: 8,
       scoreA: 760,
       scoreB: 1000,
       winnerSide: "team_b",
@@ -39,9 +42,10 @@ describe("Elo 2v2 Coinche (variance maitrisee, bouclier fort+nul, malus duo de 2
       isFinal: false,
     });
 
-    // Le fort (1280) qui aide un nul perd beaucoup moins qu'un duo de 2 forts
-    assert.ok(mixedLoss.playerDeltasA[0] > -16);
-    assert.ok(mixedLoss.playerDeltasA[0] <= -10);
+    // Egalite stricte entre les 2 coequipiers : zero avantage pr le mieux classe
+    assert.equal(mixedLoss.playerDeltasA[0], mixedLoss.playerDeltasA[1]);
+    assert.equal(mixedLoss.playerDeltasA[0], mixedLoss.deltaA);
+    assert.equal(mixedLoss.deltaA, -mixedLoss.deltaB);
   });
 
   it("penalise deux forts ensemble contre plus faibles (gain reduit, defaite lourde)", () => {
