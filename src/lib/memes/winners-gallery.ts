@@ -6,7 +6,7 @@ export const WINNERS_GALLERY_CHANNEL = "coincheirb-winners-sync";
 export const WINNERS_GALLERY_LOCAL_EVENT = "coincheirb-winners-updated";
 
 export const DEFAULT_LATEST_WINNER_PHOTO_URL =
-  "/assets/vainqueurs/vainqueur-01.jpg";
+  "/assets/vainqueurs/vainqueur-santa-coinche.jpg";
 
 export interface WinnerPhotoRecord {
   id: string;
@@ -17,6 +17,13 @@ export interface WinnerPhotoRecord {
 }
 
 const BUILTIN_WINNER_PHOTOS: readonly WinnerPhotoRecord[] = [
+  {
+    id: "winner-santa-coinche",
+    imageUrl: "/assets/vainqueurs/vainqueur-santa-coinche.jpg",
+    caption: "Vainqueurs Santa Coinche · Lilian & Marion",
+    isBuiltin: true,
+    addedAt: "2026-12-19T13:30:00.000Z",
+  },
   {
     id: "winner-builtin-01",
     imageUrl: "/assets/vainqueurs/vainqueur-01.jpg",

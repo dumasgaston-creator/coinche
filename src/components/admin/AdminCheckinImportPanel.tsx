@@ -17,15 +17,16 @@ import {
   formatOptionalTeamNickname,
   formatPlayersPrimaryName,
 } from "@/lib/tournament/live-store";
+import type { UnifiedTeamRecord } from "@/lib/tournament/live-store-types";
+import { useClubAccount } from "@/lib/auth/use-club-account";
 import {
   parseRegistrationsFromText,
   resolveGoogleSheetsCsvUrl,
   type RawImportedTeamRow,
-  type TournamentTeamInput,
 } from "@/lib/tournament";
 
 interface AdminCheckinImportPanelProps {
-  teams: TournamentTeamInput[];
+  teams: UnifiedTeamRecord[];
   registrationsLocked: boolean;
   onImportTeams: (
     rows: RawImportedTeamRow[],
@@ -45,6 +46,8 @@ interface AdminCheckinImportPanelProps {
     player2Name: string;
     checkedIn: boolean;
     isForfeit: boolean;
+    player1LinkedAccount?: string | null;
+    player2LinkedAccount?: string | null;
   }) => void;
   onRemoveTeam: (teamId: string) => void;
 }
@@ -66,10 +69,13 @@ export function AdminCheckinImportPanel(props: AdminCheckinImportPanelProps) {
   const [manualPlayer2, setManualPlayer2] = useState<string>("");
   const [manualError, setManualError] = useState<string | null>(null);
 
+  const { verifiedPseudos } = useClubAccount();
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
   const [editTeamName, setEditTeamName] = useState<string>("");
   const [editPlayer1, setEditPlayer1] = useState<string>("");
   const [editPlayer2, setEditPlayer2] = useState<string>("");
+  const [editLinked1, setEditLinked1] = useState<string>("");
+  const [editLinked2, setEditLinked2] = useState<string>("");
   const [editForfeit, setEditForfeit] = useState<boolean>(false);
 
   const parsedResult = useMemo(() => {
@@ -492,6 +498,37 @@ export function AdminCheckinImportPanel(props: AdminCheckinImportPanelProps) {
                       onChange={(e) => setEditPlayer2(e.target.value)}
                     />
                   </div>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "6px",
+                    }}
+                  >
+                    <input
+                      type="text"
+                      className="admin-auth-input"
+                      aria-label="Pseudo appli Joueur 1"
+                      placeholder="Pseudo appli J1 (si différent du Sheet)"
+                      list="admin-known-pseudos-list"
+                      value={editLinked1}
+                      onChange={(e) => setEditLinked1(e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      className="admin-auth-input"
+                      aria-label="Pseudo appli Joueur 2"
+                      placeholder="Pseudo appli J2 (si différent du Sheet)"
+                      list="admin-known-pseudos-list"
+                      value={editLinked2}
+                      onChange={(e) => setEditLinked2(e.target.value)}
+                    />
+                    <datalist id="admin-known-pseudos-list">
+                      {verifiedPseudos.map((vp) => (
+                        <option key={vp} value={vp} />
+                      ))}
+                    </datalist>
+                  </div>
                   <input
                     type="text"
                     className="admin-auth-input"
@@ -555,6 +592,8 @@ export function AdminCheckinImportPanel(props: AdminCheckinImportPanelProps) {
                               player2Name: p2Clean,
                               checkedIn: team.checkedIn,
                               isForfeit: editForfeit,
+                              player1LinkedAccount: editLinked1.trim() || null,
+                              player2LinkedAccount: editLinked2.trim() || null,
                             });
                             setEditingTeamId(null);
                           }
@@ -577,6 +616,21 @@ export function AdminCheckinImportPanel(props: AdminCheckinImportPanelProps) {
               team.player1Name,
               team.player2Name,
             );
+            let linkedLabel1 = "—";
+            if (team.player1LinkedAccount !== null) {
+              linkedLabel1 = `@${team.player1LinkedAccount}`;
+            }
+            let linkedLabel2 = "—";
+            if (team.player2LinkedAccount !== null) {
+              linkedLabel2 = `@${team.player2LinkedAccount}`;
+            }
+            let linkedAccountsLine: string | null = null;
+            if (
+              team.player1LinkedAccount !== null ||
+              team.player2LinkedAccount !== null
+            ) {
+              linkedAccountsLine = `Comptes liés : ${linkedLabel1} / ${linkedLabel2}`;
+            }
 
             return (
               <div
@@ -594,6 +648,11 @@ export function AdminCheckinImportPanel(props: AdminCheckinImportPanelProps) {
                   {optionalNickname !== null && (
                     <span className="admin-checkin-players">
                       {optionalNickname}
+                    </span>
+                  )}
+                  {linkedAccountsLine !== null && (
+                    <span className="admin-checkin-players">
+                      {linkedAccountsLine}
                     </span>
                   )}
                 </div>
@@ -618,6 +677,8 @@ export function AdminCheckinImportPanel(props: AdminCheckinImportPanelProps) {
                       setEditTeamName(optionalNickname ?? "");
                       setEditPlayer1(team.player1Name);
                       setEditPlayer2(team.player2Name);
+                      setEditLinked1(team.player1LinkedAccount ?? "");
+                      setEditLinked2(team.player2LinkedAccount ?? "");
                       setEditForfeit(team.isForfeit);
                     }}
                   >

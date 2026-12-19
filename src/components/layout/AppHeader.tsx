@@ -31,8 +31,8 @@ export function AppHeader() {
   const [appGuideOpen, setAppGuideOpen] = useState<boolean>(false);
   const [storyOpen, setStoryOpen] = useState<boolean>(false);
 
-  let activeWinnerPhoto = "/assets/vainqueurs/vainqueur-01.jpg";
-  let activeWinnerCaption = "Derniers vainqueurs · Coinch'Eirb";
+  let activeWinnerPhoto = "/assets/vainqueurs/vainqueur-santa-coinche.jpg";
+  let activeWinnerCaption = "Vainqueurs Santa Coinche · Lilian & Marion";
   if (tournamentHydrated) {
     if (tournamentState.tournament.winnerPhotoUrl !== undefined) {
       activeWinnerPhoto = tournamentState.tournament.winnerPhotoUrl;

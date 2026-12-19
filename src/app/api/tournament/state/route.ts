@@ -414,9 +414,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           const tablePlayers: string[] = [];
           if (teamA !== null) {
             tablePlayers.push(teamA.player1Name, teamA.player2Name);
+            if (teamA.player1LinkedAccount !== null) {
+              tablePlayers.push(teamA.player1LinkedAccount);
+            }
+            if (teamA.player2LinkedAccount !== null) {
+              tablePlayers.push(teamA.player2LinkedAccount);
+            }
           }
           if (teamB !== null) {
             tablePlayers.push(teamB.player1Name, teamB.player2Name);
+            if (teamB.player1LinkedAccount !== null) {
+              tablePlayers.push(teamB.player1LinkedAccount);
+            }
+            if (teamB.player2LinkedAccount !== null) {
+              tablePlayers.push(teamB.player2LinkedAccount);
+            }
           }
 
           let accountAtTable = false;

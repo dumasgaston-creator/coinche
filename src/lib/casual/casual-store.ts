@@ -1114,6 +1114,20 @@ export function deleteCasualGameFromStore(gameId: string): CasualGameRecord[] {
   return next;
 }
 
+function resolveEffectiveTournamentPlayerName(
+  rawName: string,
+  linkedAccount: string | null | undefined,
+): string {
+  if (
+    linkedAccount !== undefined &&
+    linkedAccount !== null &&
+    linkedAccount.trim().length > 0
+  ) {
+    return sanitizePlainName(linkedAccount);
+  }
+  return sanitizePlainName(rawName);
+}
+
 /**
  * Construit l'annuaire auto-alimente des joueurs de l'ecole a partir de l'annuaire ENSEIRB,
  * des tournois et de toutes les parties libres enregistrees au BAR.
@@ -1137,8 +1151,8 @@ export function collectKnownSchoolPlayers(
     register(entry.name);
   }
   for (const t of tournamentState.teams) {
-    register(t.player1Name);
-    register(t.player2Name);
+    register(resolveEffectiveTournamentPlayerName(t.player1Name, t.player1LinkedAccount));
+    register(resolveEffectiveTournamentPlayerName(t.player2Name, t.player2LinkedAccount));
   }
   for (const g of casualGames) {
     if (g.localOnly === true) {
@@ -2290,9 +2304,26 @@ export function computeEnseirbTeamLeaderboard(
         teamB.player2Name,
       );
 
+      const pA1 = resolveEffectiveTournamentPlayerName(
+        teamA.player1Name,
+        teamA.player1LinkedAccount,
+      );
+      const pA2 = resolveEffectiveTournamentPlayerName(
+        teamA.player2Name,
+        teamA.player2LinkedAccount,
+      );
+      const pB1 = resolveEffectiveTournamentPlayerName(
+        teamB.player1Name,
+        teamB.player1LinkedAccount,
+      );
+      const pB2 = resolveEffectiveTournamentPlayerName(
+        teamB.player2Name,
+        teamB.player2LinkedAccount,
+      );
+
       recordTeamMatch({
-        pairA: [teamA.player1Name, teamA.player2Name],
-        pairB: [teamB.player1Name, teamB.player2Name],
+        pairA: [pA1, pA2],
+        pairB: [pB1, pB2],
         nickA,
         nickB,
         scoreA: match.scoreTeamA,
@@ -2622,12 +2653,12 @@ export function computePlayerMatchHistoryMap(
         continue;
       }
       const pairA: [string, string] = [
-        sanitizePlainName(tA.player1Name),
-        sanitizePlainName(tA.player2Name),
+        resolveEffectiveTournamentPlayerName(tA.player1Name, tA.player1LinkedAccount),
+        resolveEffectiveTournamentPlayerName(tA.player2Name, tA.player2LinkedAccount),
       ];
       const pairB: [string, string] = [
-        sanitizePlainName(tB.player1Name),
-        sanitizePlainName(tB.player2Name),
+        resolveEffectiveTournamentPlayerName(tB.player1Name, tB.player1LinkedAccount),
+        resolveEffectiveTournamentPlayerName(tB.player2Name, tB.player2LinkedAccount),
       ];
 
       let winnerSide: "team_a" | "team_b" = "team_a";
@@ -2914,12 +2945,12 @@ export function computeDuoMatchHistoryMap(
         continue;
       }
       const pairA: [string, string] = [
-        sanitizePlainName(tA.player1Name),
-        sanitizePlainName(tA.player2Name),
+        resolveEffectiveTournamentPlayerName(tA.player1Name, tA.player1LinkedAccount),
+        resolveEffectiveTournamentPlayerName(tA.player2Name, tA.player2LinkedAccount),
       ];
       const pairB: [string, string] = [
-        sanitizePlainName(tB.player1Name),
-        sanitizePlainName(tB.player2Name),
+        resolveEffectiveTournamentPlayerName(tB.player1Name, tB.player1LinkedAccount),
+        resolveEffectiveTournamentPlayerName(tB.player2Name, tB.player2LinkedAccount),
       ];
       const keyA = makeCanonicalPairKey(pairA[0], pairA[1]).key;
       const keyB = makeCanonicalPairKey(pairB[0], pairB[1]).key;
@@ -3190,8 +3221,14 @@ export function computePartnerCompatibilityProfile(params: {
           }
         }
         inspectMatch(
-          [tA.player1Name, tA.player2Name],
-          [tB.player1Name, tB.player2Name],
+          [
+            resolveEffectiveTournamentPlayerName(tA.player1Name, tA.player1LinkedAccount),
+            resolveEffectiveTournamentPlayerName(tA.player2Name, tA.player2LinkedAccount),
+          ],
+          [
+            resolveEffectiveTournamentPlayerName(tB.player1Name, tB.player1LinkedAccount),
+            resolveEffectiveTournamentPlayerName(tB.player2Name, tB.player2LinkedAccount),
+          ],
           m.scoreTeamA,
           m.scoreTeamB,
           winSide,

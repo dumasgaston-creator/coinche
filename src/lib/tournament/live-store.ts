@@ -1553,6 +1553,8 @@ export function adminForceUpdateMatchInStore(params: {
   status: MatchStatus;
   lockedByAdmin: boolean;
   forfeitTeamId: string | null;
+  teamAId?: string | null;
+  teamBId?: string | null;
 }): {
   state: UnifiedTournamentState;
   syncPromise: Promise<{ ok: boolean; error: string | null }>;
@@ -1565,23 +1567,34 @@ export function adminForceUpdateMatchInStore(params: {
           return match;
         }
 
+        let resolvedTeamAId = match.teamAId;
+        if (params.teamAId !== undefined) {
+          resolvedTeamAId = params.teamAId;
+        }
+        let resolvedTeamBId = match.teamBId;
+        if (params.teamBId !== undefined) {
+          resolvedTeamBId = params.teamBId;
+        }
+
         let winnerId: string | null = null;
         if (params.status === "forfeit" && params.forfeitTeamId !== null) {
-          if (params.forfeitTeamId === match.teamAId) {
-            winnerId = match.teamBId;
+          if (params.forfeitTeamId === resolvedTeamAId) {
+            winnerId = resolvedTeamBId;
           } else {
-            winnerId = match.teamAId;
+            winnerId = resolvedTeamAId;
           }
         } else if (params.status === "completed") {
           if (params.scoreTeamA > params.scoreTeamB) {
-            winnerId = match.teamAId;
+            winnerId = resolvedTeamAId;
           } else if (params.scoreTeamB > params.scoreTeamA) {
-            winnerId = match.teamBId;
+            winnerId = resolvedTeamBId;
           }
         }
 
         return {
           ...match,
+          teamAId: resolvedTeamAId,
+          teamBId: resolvedTeamBId,
           scoreTeamA: params.scoreTeamA,
           scoreTeamB: params.scoreTeamB,
           status: params.status,
@@ -1846,6 +1859,8 @@ export function adminUpdateTeamDetailsInStore(params: {
   player2Name: string;
   checkedIn: boolean;
   isForfeit: boolean;
+  player1LinkedAccount?: string | null;
+  player2LinkedAccount?: string | null;
 }): UnifiedTournamentState {
   const cleanP1 = sanitizePlainName(params.player1Name);
   const cleanP2 = sanitizePlainName(params.player2Name);
@@ -1859,6 +1874,28 @@ export function adminUpdateTeamDetailsInStore(params: {
       if (t.id !== params.teamId) {
         return t;
       }
+      let nextLinked1 = t.player1LinkedAccount;
+      if (params.player1LinkedAccount !== undefined) {
+        if (
+          params.player1LinkedAccount !== null &&
+          params.player1LinkedAccount.trim().length > 0
+        ) {
+          nextLinked1 = sanitizePlainName(params.player1LinkedAccount);
+        } else {
+          nextLinked1 = null;
+        }
+      }
+      let nextLinked2 = t.player2LinkedAccount;
+      if (params.player2LinkedAccount !== undefined) {
+        if (
+          params.player2LinkedAccount !== null &&
+          params.player2LinkedAccount.trim().length > 0
+        ) {
+          nextLinked2 = sanitizePlainName(params.player2LinkedAccount);
+        } else {
+          nextLinked2 = null;
+        }
+      }
       return {
         ...t,
         teamName: cleanTeam,
@@ -1867,6 +1904,8 @@ export function adminUpdateTeamDetailsInStore(params: {
         player2Name: cleanP2,
         checkedIn: params.checkedIn,
         isForfeit: params.isForfeit,
+        player1LinkedAccount: nextLinked1,
+        player2LinkedAccount: nextLinked2,
       };
     });
 

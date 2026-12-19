@@ -43,6 +43,8 @@ interface AdminTablesLiveGridProps {
     status: MatchStatus;
     lockedByAdmin: boolean;
     forfeitTeamId: string | null;
+    teamAId?: string | null;
+    teamBId?: string | null;
   }) => void;
   onUndoLastDeal?: (matchId: string) => void;
   onPushLiveAnnouncement: (params: {
@@ -87,6 +89,12 @@ export function AdminTablesLiveGrid(props: AdminTablesLiveGridProps) {
   const [editLocked, setEditLocked] = useState<boolean>(
     Boolean(selectedMatch?.lockedByAdmin),
   );
+  const [editTeamAId, setEditTeamAId] = useState<string>(
+    selectedMatch?.teamAId ?? "",
+  );
+  const [editTeamBId, setEditTeamBId] = useState<string>(
+    selectedMatch?.teamBId ?? "",
+  );
 
   const [announceType, setAnnounceType] = useState<AnnouncementType>("capot");
   const [announcePhase, setAnnouncePhase] = useState<LivePopupPhase>("passed");
@@ -110,6 +118,8 @@ export function AdminTablesLiveGrid(props: AdminTablesLiveGridProps) {
         setEditScoreB(String(found.scoreTeamB));
         setEditStatus(found.status);
         setEditLocked(found.lockedByAdmin);
+        setEditTeamAId(found.teamAId ?? "");
+        setEditTeamBId(found.teamBId ?? "");
       }
     }
   }, [resolvedSelectedId, selectedMatchId, props.matches]);
@@ -140,6 +150,8 @@ export function AdminTablesLiveGrid(props: AdminTablesLiveGridProps) {
     setEditScoreB(String(match.scoreTeamB));
     setEditStatus(match.status);
     setEditLocked(match.lockedByAdmin);
+    setEditTeamAId(match.teamAId ?? "");
+    setEditTeamBId(match.teamBId ?? "");
     setOverrideFeedback(null);
   }
 
@@ -175,6 +187,19 @@ export function AdminTablesLiveGrid(props: AdminTablesLiveGridProps) {
     setEditScoreA(String(parsedA));
     setEditScoreB(String(parsedB));
 
+    let nextTeamAId: string | null | undefined = undefined;
+    let nextTeamBId: string | null | undefined = undefined;
+    if (selectedMatch.phase !== "pool") {
+      nextTeamAId = null;
+      if (editTeamAId.length > 0) {
+        nextTeamAId = editTeamAId;
+      }
+      nextTeamBId = null;
+      if (editTeamBId.length > 0) {
+        nextTeamBId = editTeamBId;
+      }
+    }
+
     props.onForceUpdateMatch({
       matchId: selectedMatch.id,
       scoreTeamA: parsedA,
@@ -182,6 +207,8 @@ export function AdminTablesLiveGrid(props: AdminTablesLiveGridProps) {
       status: targetStatus,
       lockedByAdmin: editLocked,
       forfeitTeamId: selectedMatch.forfeitTeamId,
+      teamAId: nextTeamAId,
+      teamBId: nextTeamBId,
     });
 
     let statusWord = "mis à jour";
@@ -497,6 +524,50 @@ export function AdminTablesLiveGrid(props: AdminTablesLiveGridProps) {
               <span>Verrouiller cette table (`locked_by_admin`)</span>
             </label>
           </div>
+
+          {selectedMatch.phase !== "pool" && (
+            <div className="admin-override-scores" style={{ marginBottom: "8px" }}>
+              <div className="admin-override-field">
+                <label className="field-label" htmlFor="admin-override-team-a">
+                  Équipe A (arbre)
+                </label>
+                <select
+                  id="admin-override-team-a"
+                  className="field-input"
+                  style={{ minHeight: "38px", fontSize: "13px" }}
+                  value={editTeamAId}
+                  onChange={(e) => setEditTeamAId(e.target.value)}
+                >
+                  <option value="">— En attente —</option>
+                  {props.teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {formatPlayersPrimaryName(t.player1Name, t.player2Name)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="admin-override-field">
+                <label className="field-label" htmlFor="admin-override-team-b">
+                  Équipe B (arbre)
+                </label>
+                <select
+                  id="admin-override-team-b"
+                  className="field-input"
+                  style={{ minHeight: "38px", fontSize: "13px" }}
+                  value={editTeamBId}
+                  onChange={(e) => setEditTeamBId(e.target.value)}
+                >
+                  <option value="">— En attente —</option>
+                  {props.teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {formatPlayersPrimaryName(t.player1Name, t.player2Name)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
 
           <div className="admin-override-scores">
             <div className="admin-override-field">

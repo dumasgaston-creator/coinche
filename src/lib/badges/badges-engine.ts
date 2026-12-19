@@ -449,7 +449,13 @@ export function evaluatePlayerBadges(params: {
     }
   }
 
-  // Classement mensuel simplifie (Top 3 & Top 10 sur les parties du mois)
+  // Classement mensuel simplifie (Top 3 & Top 10 sur les mois déjà clôturés)
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth() + 1;
+  const annualSeasonClosed =
+    now.getTime() >= new Date(2027, 5, 25, 0, 0, 0).getTime();
+
   const monthlyTop3Months = new Set<number>();
   const monthlyTop10Months = new Set<number>();
   if (playerKeys.length > 0) {
@@ -459,7 +465,14 @@ export function evaluatePlayerBadges(params: {
       if (Number.isNaN(dt.getTime())) {
         continue;
       }
+      const gameYear = dt.getFullYear();
       const mIdx = dt.getMonth() + 1;
+      if (
+        gameYear > currentYear ||
+        (gameYear === currentYear && mIdx >= currentMonth)
+      ) {
+        continue;
+      }
       let board = monthScores.get(mIdx);
       if (board === undefined) {
         board = new Map<string, number>();
@@ -570,22 +583,32 @@ export function evaluatePlayerBadges(params: {
         progressLabel = "0 / 1 demi-finale";
       }
     } else if (def.id === "annual-champion") {
-      unlocked = annualRank === 1;
+      unlocked = annualSeasonClosed && annualRank === 1;
       if (unlocked) {
         progressCurrent = 1;
         progressLabel = "#1 Annuel";
       } else {
         progressCurrent = 0;
-        progressLabel = "Viser la 1re place";
+        if (!annualSeasonClosed && annualRank !== null) {
+          progressLabel = `Actuel : #${annualRank} · Attribué en fin d'année`;
+        } else if (!annualSeasonClosed) {
+          progressLabel = "Attribué en fin d'année";
+        } else {
+          progressLabel = "Viser la 1re place";
+        }
       }
     } else if (def.id === "annual-top3") {
-      unlocked = annualRank !== null && annualRank <= 3;
+      unlocked = annualSeasonClosed && annualRank !== null && annualRank <= 3;
       if (unlocked) {
         progressCurrent = 1;
       } else {
         progressCurrent = 0;
       }
-      if (annualRank !== null) {
+      if (!annualSeasonClosed && annualRank !== null) {
+        progressLabel = `Actuel : #${annualRank} · Fin d'année`;
+      } else if (!annualSeasonClosed) {
+        progressLabel = "Attribué en fin d'année";
+      } else if (annualRank !== null) {
         progressLabel = `Actuel : #${annualRank}`;
       } else {
         progressLabel = "Podium annuel (#1–#3)";
@@ -597,16 +620,20 @@ export function evaluatePlayerBadges(params: {
         progressLabel = `${monthlyTop3Months.size} mois sur le podium`;
       } else {
         progressCurrent = 0;
-        progressLabel = "0 mois dans le Top 3";
+        progressLabel = "Calculé en fin de mois";
       }
     } else if (def.id === "annual-top10") {
-      unlocked = annualRank !== null && annualRank <= 10;
+      unlocked = annualSeasonClosed && annualRank !== null && annualRank <= 10;
       if (unlocked) {
         progressCurrent = 1;
       } else {
         progressCurrent = 0;
       }
-      if (annualRank !== null) {
+      if (!annualSeasonClosed && annualRank !== null) {
+        progressLabel = `Actuel : #${annualRank} · Fin d'année`;
+      } else if (!annualSeasonClosed) {
+        progressLabel = "Attribué en fin d'année";
+      } else if (annualRank !== null) {
         progressLabel = `Actuel : #${annualRank}`;
       } else {
         progressLabel = "Non classé";
@@ -620,6 +647,9 @@ export function evaluatePlayerBadges(params: {
       } else if (unlocked) {
         progressCurrent = 1;
         progressLabel = "Top 10 validé";
+      } else if (def.monthIndex === currentMonth) {
+        progressCurrent = 0;
+        progressLabel = "Calculé à la fin du mois";
       } else {
         progressCurrent = 0;
         progressLabel = "Pas encore débloqué";

@@ -331,6 +331,8 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
     status: MatchStatus;
     lockedByAdmin: boolean;
     forfeitTeamId: string | null;
+    teamAId?: string | null;
+    teamBId?: string | null;
   }) {
     const { syncPromise } = adminForceUpdateMatchInStore(params);
 
@@ -560,6 +562,8 @@ export function AdminDashboardClient(props: AdminDashboardClientProps) {
     player2Name: string;
     checkedIn: boolean;
     isForfeit: boolean;
+    player1LinkedAccount?: string | null;
+    player2LinkedAccount?: string | null;
   }) {
     adminUpdateTeamDetailsInStore(params);
     const primaryLabel = formatPlayersPrimaryName(

@@ -59,7 +59,7 @@ export function buildDemoTournamentSnapshot(): LiveTournamentSnapshot {
     startTimeLabel: "1er tour à 18h30",
     posterUrl: "/assets/affiche-soiree.jpg",
     dealsPerPoolMatch: 5,
-    roundOf16Threshold: 12,
+    roundOf16Threshold: 15,
     poolStandings: [],
     wildcardCandidates: [],
     wildcardSlotsAvailable: 0,

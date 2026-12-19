@@ -244,7 +244,7 @@ function buildDefaultTournamentMeta(
     status,
     registrationsLocked: locked,
     playerScoreEditingEnabled: true,
-    roundOf16Threshold: 12,
+    roundOf16Threshold: 15,
     dealsPerPoolMatch: 5,
     targetScoreR16: 500,
     targetScoreQf: 600,
@@ -253,8 +253,8 @@ function buildDefaultTournamentMeta(
     posterUrl: "/assets/affiche-soiree.jpg",
     posterMimeLabel: "image/jpeg",
     posterSizeLabel: "Affiche officielle",
-    winnerPhotoUrl: "/assets/vainqueurs/vainqueur-01.jpg",
-    winnerPhotoCaption: "Derniers vainqueurs · Coinch'Eirb",
+    winnerPhotoUrl: "/assets/vainqueurs/vainqueur-santa-coinche.jpg",
+    winnerPhotoCaption: "Vainqueurs Santa Coinche · Lilian & Marion",
   };
 }
 

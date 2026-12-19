@@ -19,12 +19,12 @@ interface DemoStoryData {
 }
 
 const LAST_WINNERS: DemoStoryData = {
-  storyLabel: "Derniers vainqueurs · Coinch'Eirb",
-  players: ["Mathis", "Showshow"],
-  opponentName: "Maxence / Ghezzouz",
+  storyLabel: "Vainqueurs Santa Coinche · Coinch'Eirb",
+  players: ["Lilian", "Marion"],
+  opponentName: "Finale Santa Coinche",
   scoreWinner: 1000,
   scoreLoser: 890,
-  photoUrl: "/assets/vainqueurs/vainqueur-01.jpg",
+  photoUrl: "/assets/vainqueurs/vainqueur-santa-coinche.jpg",
 };
 
 // Disque sombre de la video mesure sur la frame finale : 720x779 sur 720x1280

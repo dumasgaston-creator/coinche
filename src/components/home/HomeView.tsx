@@ -84,8 +84,8 @@ export function HomeView(props: HomeViewProps) {
   let activePosterUrl = props.posterUrl;
   let activeStart = props.startTimeLabel;
   let activePosterComment = "";
-  let activeWinnerPhoto = "/assets/vainqueurs/vainqueur-01.jpg";
-  let activeWinnerCaption = "Derniers vainqueurs · Coinch'Eirb";
+  let activeWinnerPhoto = "/assets/vainqueurs/vainqueur-santa-coinche.jpg";
+  let activeWinnerCaption = "Vainqueurs Santa Coinche · Lilian & Marion";
 
   if (hydrated) {
     activePosterUrl = state.tournament.posterUrl;

@@ -62,6 +62,12 @@ export function searchTeamsByFirstName(
     const p2Norm = normalizeComparisonKey(team.player2Name);
     const p1First = getFirstToken(team.player1Name);
     const p2First = getFirstToken(team.player2Name);
+    const p1LinkedNorm = normalizeComparisonKey(
+      team.player1LinkedAccount ?? "",
+    );
+    const p2LinkedNorm = normalizeComparisonKey(
+      team.player2LinkedAccount ?? "",
+    );
     const teamNorm = team.normalizedName;
     const codeNorm = normalizeComparisonKey(team.shortCode);
 
@@ -69,27 +75,49 @@ export function searchTeamsByFirstName(
     let matchedPlayerName: string | null = null;
     let partnerName: string | null = null;
 
-    if (p1First === q || p1Norm === q) {
+    if (
+      p1First === q ||
+      p1Norm === q ||
+      (p1LinkedNorm.length > 0 && p1LinkedNorm === q)
+    ) {
       score = 100;
       matchedPlayerName = team.player1Name;
       partnerName = team.player2Name;
-    } else if (p2First === q || p2Norm === q) {
+    } else if (
+      p2First === q ||
+      p2Norm === q ||
+      (p2LinkedNorm.length > 0 && p2LinkedNorm === q)
+    ) {
       score = 100;
       matchedPlayerName = team.player2Name;
       partnerName = team.player1Name;
-    } else if (p1First.startsWith(q) || p1Norm.startsWith(q)) {
+    } else if (
+      p1First.startsWith(q) ||
+      p1Norm.startsWith(q) ||
+      (p1LinkedNorm.length > 0 && p1LinkedNorm.startsWith(q))
+    ) {
       score = 80;
       matchedPlayerName = team.player1Name;
       partnerName = team.player2Name;
-    } else if (p2First.startsWith(q) || p2Norm.startsWith(q)) {
+    } else if (
+      p2First.startsWith(q) ||
+      p2Norm.startsWith(q) ||
+      (p2LinkedNorm.length > 0 && p2LinkedNorm.startsWith(q))
+    ) {
       score = 80;
       matchedPlayerName = team.player2Name;
       partnerName = team.player1Name;
-    } else if (p1Norm.includes(q)) {
+    } else if (
+      p1Norm.includes(q) ||
+      (p1LinkedNorm.length > 0 && p1LinkedNorm.includes(q))
+    ) {
       score = 60;
       matchedPlayerName = team.player1Name;
       partnerName = team.player2Name;
-    } else if (p2Norm.includes(q)) {
+    } else if (
+      p2Norm.includes(q) ||
+      (p2LinkedNorm.length > 0 && p2LinkedNorm.includes(q))
+    ) {
       score = 60;
       matchedPlayerName = team.player2Name;
       partnerName = team.player1Name;

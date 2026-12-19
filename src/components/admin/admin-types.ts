@@ -111,7 +111,7 @@ export function buildInitialTournamentMeta(): AdminTournamentMeta {
     status: "checkin",
     registrationsLocked: false,
     playerScoreEditingEnabled: true,
-    roundOf16Threshold: 12,
+    roundOf16Threshold: 15,
     dealsPerPoolMatch: 5,
     targetScoreR16: 500,
     targetScoreQf: 600,
