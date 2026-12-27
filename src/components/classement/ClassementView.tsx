@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { prefersReducedMotion } from "@/components/live/gsap-plugins";
 import { useClubAccount } from "@/lib/auth/use-club-account";
 import { MiniBadgesRow } from "@/components/badges/MiniBadgesRow";
 import {
@@ -517,6 +518,8 @@ export function ClassementView() {
     null,
   );
   const [expandedTeamKey, setExpandedTeamKey] = useState<string | null>(null);
+  const [highlightedRowKey, setHighlightedRowKey] = useState<string | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
   const [expandedMatchAccordionKey, setExpandedMatchAccordionKey] = useState<
     string | null
   >(null);
@@ -556,6 +559,40 @@ export function ClassementView() {
       setTournamentTab("podium");
     }
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Clic sur une marche du podium : ouvre la fiche + scroll doux + flash ambre
+  function handleSelectPodiumKey(keyId: string) {
+    if (seasonTab === "individual") {
+      setExpandedPlayerKey(keyId);
+    } else {
+      setExpandedTeamKey(keyId);
+    }
+    setHighlightedRowKey(keyId);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedRowKey(null);
+    }, 1600);
+    window.requestAnimationFrame(() => {
+      const targetRow = document.querySelector(`[data-row-key="${CSS.escape(keyId)}"]`);
+      if (targetRow !== null) {
+        let scrollBehavior: ScrollBehavior = "smooth";
+        if (prefersReducedMotion()) {
+          scrollBehavior = "auto";
+        }
+        targetRow.scrollIntoView({ behavior: scrollBehavior, block: "center" });
+      }
+    });
+  }
 
   const verifiedKeySet = useMemo(() => {
     const s = new Set<string>();
@@ -1312,7 +1349,7 @@ export function ClassementView() {
             }
 
             return (
-              <div className="cl-podium-stage">
+              <div key={`podium-${seasonTab}`} className="cl-podium-stage">
                 <div className="cl-podium-stage-head">
                   <span className="cl-podium-stage-eyebrow">
                     <TrophyIcon size={14} />
@@ -1418,11 +1455,7 @@ export function ClassementView() {
                           if (slot.keyId === null) {
                             return;
                           }
-                          if (seasonTab === "individual") {
-                            setExpandedPlayerKey(slot.keyId);
-                          } else {
-                            setExpandedTeamKey(slot.keyId);
-                          }
+                          handleSelectPodiumKey(slot.keyId);
                         }}
                       >
                         <span className="cl-podium-name">{slot.name}</span>
@@ -1533,6 +1566,8 @@ export function ClassementView() {
                   <div
                     key={player.playerKey}
                     className="cl-player-row"
+                    data-row-key={player.playerKey}
+                    data-highlighted={String(highlightedRowKey === player.playerKey)}
                     data-rank={String(player.rank)}
                     style={{
                       borderBottom: rowBorder,
@@ -2603,6 +2638,8 @@ export function ClassementView() {
                     <div
                       key={team.teamKey}
                       className="cl-player-row"
+                      data-row-key={team.teamKey}
+                      data-highlighted={String(highlightedRowKey === team.teamKey)}
                       data-rank={String(team.rank)}
                       style={{
                         borderBottom: rowBorder,

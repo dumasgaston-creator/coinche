@@ -11,6 +11,10 @@ import type { CommunityMemeItem } from "@/lib/memes/meme-bank";
 
 import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
 import { normalizeUploadedExcelTournamentState } from "@/lib/tournament/excel-test-tournament";
+import {
+  SANTA_COINCHE_ARCHIVED_TOURNAMENT,
+  SANTA_COINCHE_ARCHIVE_ID,
+} from "@/lib/tournament/santa-coinche-archive";
 
 const SEASON_SNAPSHOT_ID = "casual-annual-season";
 
@@ -177,6 +181,14 @@ export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> 
     }
   } catch {
     // Fallback memoire
+  }
+
+  // Garantit que le tournoi Santa Coinche cloture figure dans l'historique annuel
+  if (!serverArchivedTournaments.has(SANTA_COINCHE_ARCHIVE_ID)) {
+    serverArchivedTournaments.set(
+      SANTA_COINCHE_ARCHIVE_ID,
+      SANTA_COINCHE_ARCHIVED_TOURNAMENT,
+    );
   }
 
   return {

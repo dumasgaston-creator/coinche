@@ -1,4 +1,4 @@
-/* Story Champions : calque commun video + photo cale sur le meme repere 9:16 */
+/* Story Champions & Santa Coinche Wrapped (9:16 mobile) */
 .cs-stage {
   container-type: size;
 }
@@ -40,6 +40,11 @@
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.btn-story-test:active {
+  transform: scale(0.96);
 }
 
 .btn-story-test-primary {
@@ -56,11 +61,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: rgba(22, 18, 16, 0.72);
+  background-color: rgba(22, 18, 16, 0.78);
   border: 1px solid rgba(255, 253, 248, 0.42);
   color: #fffdf8;
   cursor: pointer;
-  transition: background-color 140ms ease, transform 140ms ease;
+  transition: background-color 140ms ease,
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .cs-close-btn:active {
@@ -77,17 +83,625 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  width: 100%;
   padding: 10px 12px;
-  border-radius: 10px;
-  background-color: rgba(22, 18, 16, 0.82);
-  border: 1px solid rgba(232, 166, 40, 0.45);
+  border-radius: 11px;
+  background-color: rgba(22, 18, 16, 0.86);
+  border: 1px solid rgba(232, 166, 40, 0.48);
   font-size: 13px;
   font-weight: 700;
   color: #fffdf8;
   text-decoration: none;
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 140ms ease;
+}
+
+.cs-ranking-link:active {
+  transform: scale(0.97);
 }
 
 .cs-ranking-link:focus-visible {
   outline: 2px solid #e8a628;
   outline-offset: 2px;
+}
+
+/* Multi-slides Wrapped : barres segmentees & zones tactiles */
+.ws-progress-row {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.ws-progress-track {
+  flex: 1;
+  height: 3px;
+  border-radius: 999px;
+  background-color: rgba(255, 253, 248, 0.24);
+  overflow: hidden;
+}
+
+.ws-progress-fill {
+  width: 100%;
+  height: 100%;
+  background-color: #e8a628;
+  transform-origin: left center;
+}
+
+.ws-slide-counter {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: rgba(232, 166, 40, 0.14);
+  border: 1px solid rgba(232, 166, 40, 0.42);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e8a628;
+}
+
+.ws-tap-zones {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+}
+
+.ws-tap-prev {
+  width: 30%;
+  height: 100%;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.ws-tap-next {
+  width: 70%;
+  height: 100%;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.ws-backdrop-ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 24%, rgba(232, 166, 40, 0.16) 0%, transparent 56%),
+    radial-gradient(circle at 50% 85%, rgba(166, 70, 34, 0.22) 0%, transparent 58%),
+    linear-gradient(180deg, #1b1411 0%, #161210 55%, #120e0c 100%);
+}
+
+.ws-slide-body {
+  position: relative;
+  z-index: 6;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  pointer-events: none;
+}
+
+.ws-header-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ws-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e8a628;
+}
+
+.ws-title {
+  margin: 0;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 0.96;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: #fffdf8;
+}
+
+.ws-cta-link {
+  pointer-events: auto;
+  position: relative;
+  z-index: 9;
+}
+
+.ws-cta-gold {
+  background-color: #e8a628;
+  border-color: #e8a628;
+  color: #161210;
+  font-weight: 800;
+}
+
+.ws-next-pill {
+  border-color: rgba(232, 166, 40, 0.65);
+  background-color: rgba(232, 166, 40, 0.16);
+}
+
+/* Slide 2 : Arbre Santa Coinche compact 9:16 */
+.ws-bracket-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+  justify-content: center;
+}
+
+.ws-tier-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #b5a695;
+}
+
+.ws-qf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ws-sf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.ws-match-card {
+  background-color: rgba(34, 27, 23, 0.92);
+  border: 1px solid rgba(255, 253, 248, 0.13);
+  border-radius: 10px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ws-match-card[data-champ="true"] {
+  border-color: rgba(232, 166, 40, 0.65);
+  background-color: rgba(232, 166, 40, 0.1);
+}
+
+.ws-match-row {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 253, 248, 0.56);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ws-match-row[data-win="true"] {
+  color: #fffdf8;
+  font-weight: 800;
+}
+
+.ws-match-card[data-champ="true"] .ws-match-row[data-win="true"] {
+  color: #f6cf59;
+}
+
+.ws-match-score {
+  margin-top: 2px;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  color: #e8a628;
+  letter-spacing: 0.03em;
+}
+
+.ws-final-card {
+  border-radius: 13px;
+  padding: 10px 12px;
+  background: linear-gradient(
+    135deg,
+    rgba(232, 166, 40, 0.22) 0%,
+    rgba(166, 70, 34, 0.24) 100%
+  );
+  border: 1.5px solid #e8a628;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ws-final-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #f6cf59;
+}
+
+.ws-final-winner {
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fffdf8;
+}
+
+.ws-final-sub {
+  font-size: 11.5px;
+  color: rgba(255, 253, 248, 0.78);
+}
+
+/* Slide 3 : Top 5 Elo Live */
+.ws-lb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  justify-content: center;
+}
+
+.ws-lb-row {
+  background-color: rgba(34, 27, 23, 0.9);
+  border: 1px solid rgba(255, 253, 248, 0.12);
+  border-left: 3px solid rgba(255, 253, 248, 0.25);
+  border-radius: 11px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ws-lb-row[data-place="1"] {
+  border-color: rgba(232, 166, 40, 0.58);
+  border-left: 3.5px solid #e8a628;
+  background-color: rgba(232, 166, 40, 0.13);
+}
+
+.ws-lb-row[data-place="2"] {
+  border-left-color: #d6dde5;
+}
+
+.ws-lb-row[data-place="3"] {
+  border-left-color: #c45932;
+}
+
+.ws-lb-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ws-lb-ident {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ws-lb-rank {
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+  color: #e8a628;
+  min-width: 24px;
+}
+
+.ws-lb-name {
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 19px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #fffdf8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ws-lb-pts {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.ws-lb-pts strong {
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 21px;
+  font-weight: 800;
+  color: #f6cf59;
+  line-height: 1;
+}
+
+.ws-lb-pts span {
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbbeb0;
+}
+
+.ws-lb-bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background-color: rgba(255, 253, 248, 0.12);
+  overflow: hidden;
+}
+
+.ws-lb-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #a64622 0%, #e8a628 100%);
+  transform-origin: left center;
+}
+
+.ws-lb-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: #cbbeb0;
+}
+
+/* Slide 4 : Eventail 3D Clash Royale */
+.ws-fan-stage {
+  position: relative;
+  flex: 1;
+  min-height: 190px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+}
+
+.ws-fan-rays {
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  border-radius: 999px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(232, 166, 40, 0.25) 20deg,
+    transparent 44deg,
+    rgba(166, 70, 34, 0.2) 110deg,
+    transparent 140deg,
+    rgba(232, 166, 40, 0.22) 220deg,
+    transparent 250deg,
+    rgba(45, 125, 78, 0.18) 310deg,
+    transparent 340deg
+  );
+  -webkit-mask-image: radial-gradient(circle, #000 30%, transparent 72%);
+  mask-image: radial-gradient(circle, #000 30%, transparent 72%);
+  pointer-events: none;
+  animation: wsSpinRays 20s linear infinite;
+}
+
+.ws-fan-badge {
+  position: absolute;
+  filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.55));
+}
+
+.ws-fan-badge[data-fan-idx="0"] {
+  --fan-x: -98px;
+  --fan-y: 22px;
+  --fan-rot: -16deg;
+  --fan-sc: 0.84;
+  animation: wsFanOut 580ms cubic-bezier(0.23, 1, 0.32, 1) 280ms both;
+}
+
+.ws-fan-badge[data-fan-idx="1"] {
+  --fan-x: -52px;
+  --fan-y: 6px;
+  --fan-rot: -8deg;
+  --fan-sc: 0.94;
+  animation: wsFanOut 560ms cubic-bezier(0.23, 1, 0.32, 1) 210ms both;
+}
+
+.ws-fan-badge[data-fan-idx="2"] {
+  --fan-x: 0px;
+  --fan-y: -8px;
+  --fan-rot: 0deg;
+  --fan-sc: 1.06;
+  animation: wsFanOut 560ms cubic-bezier(0.23, 1, 0.32, 1) 140ms both;
+}
+
+.ws-fan-badge[data-fan-idx="3"] {
+  --fan-x: 52px;
+  --fan-y: 6px;
+  --fan-rot: 8deg;
+  --fan-sc: 0.94;
+  animation: wsFanOut 560ms cubic-bezier(0.23, 1, 0.32, 1) 210ms both;
+}
+
+.ws-fan-badge[data-fan-idx="4"] {
+  --fan-x: 98px;
+  --fan-y: 22px;
+  --fan-rot: 16deg;
+  --fan-sc: 0.84;
+  animation: wsFanOut 580ms cubic-bezier(0.23, 1, 0.32, 1) 280ms both;
+}
+
+/* Keyframes GPU-composited (zero blocage opacity:0 sur iPhone ou mode eco) */
+.ws-anim-in {
+  animation: wsFadeUp 380ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.ws-anim-card {
+  animation: wsCardPop 400ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.ws-anim-slam {
+  animation: wsFinalSlam 520ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.ws-anim-slide-x {
+  animation: wsSlideX 400ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.ws-anim-bar {
+  animation: wsBarGrow 650ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@keyframes wsFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes wsCardPop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.93);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes wsFinalSlam {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes wsSlideX {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes wsBarGrow {
+  from {
+    transform: scaleX(0.08);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes wsFanOut {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) rotate(0deg) scale(0.76);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(var(--fan-x), var(--fan-y), 0) rotate(var(--fan-rot)) scale(var(--fan-sc));
+  }
+}
+
+@keyframes wsSpinRays {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ws-badges-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ws-badges-pitch {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: rgba(255, 253, 248, 0.86);
+  text-align: center;
+}
+
+.ws-badges-pitch strong {
+  color: #f6cf59;
+}
+
+.ws-rarity-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ws-rarity-chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.ws-rarity-chip[data-r="common"] {
+  background-color: rgba(255, 253, 248, 0.1);
+  color: #dfd4c0;
+  border: 1px solid rgba(255, 253, 248, 0.24);
+}
+
+.ws-rarity-chip[data-r="rare"] {
+  background-color: rgba(45, 125, 78, 0.22);
+  color: #7ee2a8;
+  border: 1px solid #2d7d4e;
+}
+
+.ws-rarity-chip[data-r="epic"] {
+  background-color: rgba(166, 70, 34, 0.26);
+  color: #f2a27e;
+  border: 1px solid #c45932;
+}
+
+.ws-rarity-chip[data-r="legendary"] {
+  background-color: rgba(232, 166, 40, 0.24);
+  color: #f6cf59;
+  border: 1px solid #e8a628;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-fan-rays {
+    display: none;
+  }
+  .ws-anim-in,
+  .ws-anim-card,
+  .ws-anim-slam,
+  .ws-anim-slide-x,
+  .ws-anim-bar {
+    animation: none;
+  }
+  .ws-fan-badge {
+    animation: none;
+    transform: translate3d(var(--fan-x, 0), var(--fan-y, 0), 0) rotate(var(--fan-rot, 0deg)) scale(var(--fan-sc, 1));
+  }
 }

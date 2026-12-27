@@ -10,7 +10,95 @@ export interface BadgeArtworkProps {
   emptyCreatorSlot?: boolean;
 }
 
-// Affiche le visuel Clash Royale (WebP genere) ou un blason SVG propre pr les futurs badges
+interface CrestPalette {
+  rimLight: string;
+  rimMid: string;
+  rimDark: string;
+  enamelTop: string;
+  enamelBot: string;
+  gemLight: string;
+  gemDark: string;
+}
+
+function resolveCrestPalette(badge: BadgeDefinition): CrestPalette {
+  if (badge.artKind === "crown_bronze") {
+    return {
+      rimLight: "#F0B682",
+      rimMid: "#C4773D",
+      rimDark: "#703A16",
+      enamelTop: "#573220",
+      enamelBot: "#2C180F",
+      gemLight: "#FFD88A",
+      gemDark: "#B86E14",
+    };
+  }
+  if (badge.artKind === "crown_silver") {
+    return {
+      rimLight: "#F5F3EE",
+      rimMid: "#B6B0A6",
+      rimDark: "#5F5A52",
+      enamelTop: "#3B342E",
+      enamelBot: "#1B1613",
+      gemLight: "#FFD77A",
+      gemDark: "#C77D16",
+    };
+  }
+  if (badge.artKind === "month_shield" && badge.id !== "monthly-top3") {
+    return {
+      rimLight: "#FFE394",
+      rimMid: "#E8A628",
+      rimDark: "#965E0E",
+      enamelTop: "#36945E",
+      enamelBot: "#1A4D30",
+      gemLight: "#FFE49E",
+      gemDark: "#C47912",
+    };
+  }
+  if (badge.rarity === "legendary" || badge.id === "annual-champion") {
+    return {
+      rimLight: "#FFF0B3",
+      rimMid: "#E8A628",
+      rimDark: "#8F520B",
+      enamelTop: "#C9582A",
+      enamelBot: "#6E2610",
+      gemLight: "#FFF4C2",
+      gemDark: "#D98218",
+    };
+  }
+  if (badge.rarity === "epic" || badge.id === "monthly-top3") {
+    return {
+      rimLight: "#FFE08C",
+      rimMid: "#DC9622",
+      rimDark: "#85490E",
+      enamelTop: "#B34B24",
+      enamelBot: "#5A210F",
+      gemLight: "#FFD97D",
+      gemDark: "#B55D12",
+    };
+  }
+  if (badge.artKind === "seniority_seal") {
+    return {
+      rimLight: "#F2CC7E",
+      rimMid: "#B88438",
+      rimDark: "#634114",
+      enamelTop: "#3B2B20",
+      enamelBot: "#1C140F",
+      gemLight: "#F8CA59",
+      gemDark: "#9E5D12",
+    };
+  }
+  return {
+    rimLight: "#F5D488",
+    rimMid: "#C98C2B",
+    rimDark: "#704612",
+    enamelTop: "#2E6D49",
+    enamelBot: "#193A28",
+    gemLight: "#FFE08C",
+    gemDark: "#B87414",
+  };
+}
+
+// Rendu haute qualite : WebP 3D Clash Royale si genere, sinon blason SVG 3D biseaute assorti
 export function BadgeArtwork(props: BadgeArtworkProps) {
   const px = props.size;
   const locked = props.locked === true;
@@ -74,85 +162,158 @@ export function BadgeArtwork(props: BadgeArtworkProps) {
     );
   }
 
-  // Blason SVG provisoire (style Clash Royale sobre) pr les badges non encore illustres
-  let rimColor = "#C9A15C";
-  let fillColor = "#3A2C23";
-  let accentColor = "#E8A628";
-
-  if (props.badge.artKind === "crown_gold" || props.badge.rarity === "legendary") {
-    rimColor = "#E8A628";
-    fillColor = "#7A341A";
-    accentColor = "#FFE29A";
-  } else if (props.badge.artKind === "crown_silver") {
-    rimColor = "#C9C5BD";
-    fillColor = "#3D3834";
-    accentColor = "#F5F2EC";
-  } else if (props.badge.artKind === "crown_bronze") {
-    rimColor = "#C77D4E";
-    fillColor = "#4C2B1B";
-    accentColor = "#F2B88B";
-  } else if (props.badge.artKind === "month_shield") {
-    rimColor = "#2D7D4E";
-    fillColor = "#1F3B2B";
-    accentColor = "#9CE0B8";
-  } else if (props.badge.artKind === "seniority_seal") {
-    rimColor = "#B88438";
-    fillColor = "#2E241E";
-    accentColor = "#E8A628";
-  } else if (props.badge.artKind === "mastery_crest") {
-    rimColor = "#A64622";
-    fillColor = "#2D1C15";
-    accentColor = "#F5B841";
-  }
-
+  const pal = resolveCrestPalette(props.badge);
+  const uid = `cr-${props.badge.id.replace(/[^a-z0-9]/gi, "")}`;
   let svgClass = "badge-art-svg";
   if (locked) {
     svgClass = "badge-art-svg badge-art-svg-locked";
   }
 
+  const showWings =
+    props.badge.rarity === "legendary" ||
+    props.badge.id === "annual-top10" ||
+    props.badge.id === "mastery-winstreak-20" ||
+    props.badge.id === "mastery-winstreak-30";
+
+  const showCrown =
+    props.badge.artKind === "crown_gold" ||
+    props.badge.artKind === "crown_silver" ||
+    props.badge.artKind === "crown_bronze" ||
+    props.badge.id === "annual-champion" ||
+    props.badge.id === "mastery-winstreak-30";
+
+  const showFlames =
+    props.badge.id.startsWith("mastery-winstreak") && !showCrown;
+
+  const showStars =
+    props.badge.id === "annual-top3" ||
+    props.badge.id === "monthly-top3" ||
+    props.badge.id === "seniority-2026";
+
   return (
     <svg
       width={px}
       height={px}
-      viewBox="0 0 96 96"
+      viewBox="0 0 120 120"
       fill="none"
       aria-hidden="true"
       className={svgClass}
     >
-      <path
-        d="M48 11 19 22v23c0 19 12.5 34 29 39 16.5-5 29-20 29-39V22L48 11Z"
-        fill={fillColor}
-        stroke={rimColor}
-        strokeWidth="5"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M48 19 26 27.5v17c0 14.5 9.5 26 22 30 12.5-4 22-15.5 22-30v-17L48 19Z"
-        stroke={accentColor}
-        strokeWidth="1.5"
-        strokeOpacity="0.45"
-      />
-      {(props.badge.artKind === "crown_gold" ||
-        props.badge.artKind === "crown_silver" ||
-        props.badge.artKind === "crown_bronze" ||
-        props.badge.artKind === "year_trophy") && (
+      <defs>
+        <linearGradient id={`${uid}-rim`} x1="18" y1="12" x2="102" y2="108" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={pal.rimLight} />
+          <stop offset="50%" stopColor={pal.rimMid} />
+          <stop offset="100%" stopColor={pal.rimDark} />
+        </linearGradient>
+        <linearGradient id={`${uid}-enamel`} x1="60" y1="22" x2="60" y2="100" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={pal.enamelTop} />
+          <stop offset="100%" stopColor={pal.enamelBot} />
+        </linearGradient>
+        <linearGradient id={`${uid}-gem`} x1="48" y1="20" x2="72" y2="48" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={pal.gemLight} />
+          <stop offset="100%" stopColor={pal.gemDark} />
+        </linearGradient>
+      </defs>
+
+      {/* Ailes dorees laterales facon Clash Royale Legendaire */}
+      {showWings && (
+        <g stroke="#161210" strokeWidth="3.2" strokeLinejoin="round">
+          <path
+            d="M24 44 L6 36 L14 50 L8 58 L20 62 L14 70 L28 70 Z"
+            fill={`url(#${uid}-rim)`}
+          />
+          <path
+            d="M96 44 L114 36 L106 50 L112 58 L100 62 L106 70 L92 70 Z"
+            fill={`url(#${uid}-rim)`}
+          />
+        </g>
+      )}
+
+      {/* Couronne de flammes pr paliers Winstreak */}
+      {showFlames && (
         <path
-          d="m35 39 3.5-11 9.5 7 9.5-7 3.5 11H35Z"
-          fill={accentColor}
+          d="M38 30 C36 18 45 14 48 22 C52 10 60 6 62 18 C67 11 76 14 74 24 C81 20 84 28 80 34 Z"
+          fill="#F5A623"
           stroke="#161210"
-          strokeWidth="2"
+          strokeWidth="3.2"
           strokeLinejoin="round"
         />
       )}
-      <text
-        x="48"
-        y="61"
-        textAnchor="middle"
+
+      {/* Couronne royale 3D */}
+      {showCrown && (
+        <g stroke="#161210" strokeWidth="3.2" strokeLinejoin="round">
+          <path
+            d="M35 33 L39 14 L50 23 L60 10 L70 23 L81 14 L85 33 Z"
+            fill={`url(#${uid}-rim)`}
+          />
+          <rect x="36" y="29" width="48" height="7" rx="3" fill={`url(#${uid}-rim)`} />
+          <polygon points="60,16 64,22 60,27 56,22" fill={`url(#${uid}-gem)`} strokeWidth="2" />
+        </g>
+      )}
+
+      {/* 3 etoiles ambre en arc pr Top 3 / 2026 */}
+      {showStars && (
+        <g fill={`url(#${uid}-gem)`} stroke="#161210" strokeWidth="2.4" strokeLinejoin="round">
+          <polygon points="60,10 63,18 71,18 65,23 67,31 60,26 53,31 55,23 49,18 57,18" />
+          <polygon points="39,17 41,22 47,22 42,26 44,31 39,28 34,31 36,26 31,22 37,22" />
+          <polygon points="81,17 83,22 89,22 84,26 86,31 81,28 76,31 78,26 73,22 79,22" />
+        </g>
+      )}
+
+      {/* Blason principal biseaute a contour epais #161210 */}
+      <path
+        d="M60 22 L22 34 V63 C22 86 38 103 60 111 C82 103 98 86 98 63 V34 L60 22 Z"
+        fill={`url(#${uid}-rim)`}
+        stroke="#161210"
+        strokeWidth="4.2"
+        strokeLinejoin="round"
+      />
+
+      {/* Email central en relief */}
+      <path
+        d="M60 31 L31 41 V62 C31 80 43 94 60 101 C77 94 89 80 89 62 V41 L60 31 Z"
+        fill={`url(#${uid}-enamel)`}
+        stroke="#161210"
+        strokeWidth="2.8"
+        strokeLinejoin="round"
+      />
+
+      {/* Reflet brillant cartoon haut-gauche */}
+      <path
+        d="M35 44 L59 36 V60 C46 57 38 61 35 66 Z"
         fill="#FFFDF8"
-        fontSize="17"
+        opacity="0.14"
+      />
+
+      {/* Rivets metalliques Clash Royale */}
+      <circle cx="27" cy="40" r="2.6" fill={pal.rimLight} stroke="#161210" strokeWidth="1.6" />
+      <circle cx="93" cy="40" r="2.6" fill={pal.rimLight} stroke="#161210" strokeWidth="1.6" />
+      <circle cx="60" cy="105" r="3.4" fill={`url(#${uid}-gem)`} stroke="#161210" strokeWidth="1.8" />
+
+      {/* Etiquette embleme lisible meme a 48px */}
+      <text
+        x="60"
+        y="74"
+        textAnchor="middle"
+        fill="#161210"
+        fontSize="24"
         fontWeight="800"
         fontFamily="'Barlow Condensed', sans-serif"
-        letterSpacing="0.04em"
+        letterSpacing="0.03em"
+        dy="2"
+      >
+        {props.badge.emblemTag}
+      </text>
+      <text
+        x="60"
+        y="74"
+        textAnchor="middle"
+        fill="#FFFDF8"
+        fontSize="24"
+        fontWeight="800"
+        fontFamily="'Barlow Condensed', sans-serif"
+        letterSpacing="0.03em"
       >
         {props.badge.emblemTag}
       </text>

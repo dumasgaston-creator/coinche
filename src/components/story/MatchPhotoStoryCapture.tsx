@@ -336,6 +336,7 @@ export function MatchPhotoStoryCapture(props: MatchPhotoStoryCaptureProps) {
       {storyOpen && photoUrl !== null && (
         <ChampionsStoryPreview
           modal
+          singleSlide
           photoUrl={photoUrl}
           teamLabel={props.winnerLabel}
           opponentName={props.opponentLabel}

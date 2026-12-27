@@ -109,12 +109,40 @@ function parseTimestampMs(raw: string | null | undefined): number {
   return ms;
 }
 
+// Liste de ts les tournois a analyser (en cours + archives), sans doublon
+function collectTournamentSnapshots(
+  active: UnifiedTournamentState | null,
+  archived?: readonly UnifiedTournamentState[],
+): UnifiedTournamentState[] {
+  const list: UnifiedTournamentState[] = [];
+  const seen = new Set<string>();
+  const pushIfNew = (snap: UnifiedTournamentState | null | undefined) => {
+    if (snap === null || snap === undefined || snap.matches.length === 0) {
+      return;
+    }
+    const key = `${snap.tournament.title}::${snap.tournament.eventDate}::${snap.matches.length}`;
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    list.push(snap);
+  };
+  if (archived !== undefined) {
+    for (const arch of archived) {
+      pushIfNew(arch);
+    }
+  }
+  pushIfNew(active);
+  return list;
+}
+
 // Calcule les confrontations directes joueur vs Gaston (en equipes adverses uniquement)
 export function evaluateCreatorChallenge(params: {
   account: ClubAccountProfile | null;
   playerKeys?: readonly string[];
   casualGames: readonly CasualGameRecord[];
   tournamentState: UnifiedTournamentState | null;
+  archivedSnapshots?: readonly UnifiedTournamentState[];
 }): CreatorChallengeSummary {
   const isCreator = isCreatorPseudo(params.account?.pseudo);
   if (isCreator) {
@@ -174,10 +202,14 @@ export function evaluateCreatorChallenge(params: {
     }
   }
 
-  // 2. Matchs de tournoi officiel termines
-  if (params.tournamentState !== null) {
-    const teamById = new Map(params.tournamentState.teams.map((t) => [t.id, t]));
-    for (const match of params.tournamentState.matches) {
+  // 2. Matchs de tournois officiels termines (actuel + archives)
+  const allTourneySnaps = collectTournamentSnapshots(
+    params.tournamentState,
+    params.archivedSnapshots,
+  );
+  for (const tourneySnap of allTourneySnaps) {
+    const teamById = new Map(tourneySnap.teams.map((t) => [t.id, t]));
+    for (const match of tourneySnap.matches) {
       if (match.status !== "completed" || match.winnerTeamId === null) {
         continue;
       }
@@ -203,7 +235,7 @@ export function evaluateCreatorChallenge(params: {
         matchesAnyKey(teamB.player2Name, CREATOR_PLAYER_KEYS);
 
       const matchTs =
-        parseTimestampMs(params.tournamentState.updatedAt) +
+        parseTimestampMs(tourneySnap.updatedAt) +
         match.roundNumber * 60_000;
       if (playerInA && creatorInB && !creatorInA && !playerInB) {
         headToHead.push({
@@ -257,6 +289,7 @@ export function evaluatePlayerBadges(params: {
   playerKeys?: readonly string[];
   casualGames: readonly CasualGameRecord[];
   tournamentState: UnifiedTournamentState | null;
+  archivedSnapshots?: readonly UnifiedTournamentState[];
 }): PlayerBadgesSnapshot {
   const isCreator = isCreatorPseudo(params.account?.pseudo);
   const playerKeys = buildPlayerIdentityKeys(params.account, params.playerKeys);
@@ -357,60 +390,66 @@ export function evaluatePlayerBadges(params: {
     }
   }
 
-  // Tournoi officiel : podium & annee
+  // Tournois officiels (en cours + archives) : podium & annee
   let wonTournament = false;
   let reachedFinal = false;
   let reachedSemis = false;
-  if (params.tournamentState !== null && playerKeys.length > 0) {
-    const teamById = new Map(params.tournamentState.teams.map((t) => [t.id, t]));
-    for (const match of params.tournamentState.matches) {
-      if (match.status !== "completed") {
-        continue;
-      }
-      let teamA = undefined;
-      if (match.teamAId !== null) {
-        teamA = teamById.get(match.teamAId);
-      }
-      let teamB = undefined;
-      if (match.teamBId !== null) {
-        teamB = teamById.get(match.teamBId);
-      }
-      const inA =
-        teamA !== undefined &&
-        (matchesAnyKey(teamA.player1Name, playerKeys) ||
-          matchesAnyKey(teamA.player2Name, playerKeys));
-      const inB =
-        teamB !== undefined &&
-        (matchesAnyKey(teamB.player1Name, playerKeys) ||
-          matchesAnyKey(teamB.player2Name, playerKeys));
-      if (!inA && !inB) {
-        continue;
-      }
-      completedMatches += 1;
-      const tTs =
-        parseTimestampMs(params.tournamentState.updatedAt) +
-        match.roundNumber * 60_000;
-      if (match.winnerTeamId !== null) {
-        const wonTourney =
-          (inA && teamA !== undefined && match.winnerTeamId === teamA.id) ||
-          (inB && teamB !== undefined && match.winnerTeamId === teamB.id);
-        allMatchOutcomes.push({ timestampMs: tTs, playerWon: wonTourney });
-      }
-      const dt = new Date(parseTimestampMs(params.tournamentState.updatedAt));
-      if (!Number.isNaN(dt.getTime())) {
-        yearsPlayed.add(dt.getFullYear());
-      }
-      if (match.phase === "semifinals") {
-        reachedSemis = true;
-      }
-      if (match.phase === "final") {
-        reachedSemis = true;
-        reachedFinal = true;
-        if (
-          (inA && teamA !== undefined && match.winnerTeamId === teamA.id) ||
-          (inB && teamB !== undefined && match.winnerTeamId === teamB.id)
-        ) {
-          wonTournament = true;
+  const allTourneySnaps = collectTournamentSnapshots(
+    params.tournamentState,
+    params.archivedSnapshots,
+  );
+  if (playerKeys.length > 0) {
+    for (const tourneySnap of allTourneySnaps) {
+      const teamById = new Map(tourneySnap.teams.map((t) => [t.id, t]));
+      for (const match of tourneySnap.matches) {
+        if (match.status !== "completed" && match.status !== "forfeit") {
+          continue;
+        }
+        let teamA = undefined;
+        if (match.teamAId !== null) {
+          teamA = teamById.get(match.teamAId);
+        }
+        let teamB = undefined;
+        if (match.teamBId !== null) {
+          teamB = teamById.get(match.teamBId);
+        }
+        const inA =
+          teamA !== undefined &&
+          (matchesAnyKey(teamA.player1Name, playerKeys) ||
+            matchesAnyKey(teamA.player2Name, playerKeys));
+        const inB =
+          teamB !== undefined &&
+          (matchesAnyKey(teamB.player1Name, playerKeys) ||
+            matchesAnyKey(teamB.player2Name, playerKeys));
+        if (!inA && !inB) {
+          continue;
+        }
+        completedMatches += 1;
+        const tTs =
+          parseTimestampMs(tourneySnap.updatedAt) +
+          match.roundNumber * 60_000;
+        if (match.winnerTeamId !== null) {
+          const wonTourney =
+            (inA && teamA !== undefined && match.winnerTeamId === teamA.id) ||
+            (inB && teamB !== undefined && match.winnerTeamId === teamB.id);
+          allMatchOutcomes.push({ timestampMs: tTs, playerWon: wonTourney });
+        }
+        const dt = new Date(parseTimestampMs(tourneySnap.updatedAt));
+        if (!Number.isNaN(dt.getTime())) {
+          yearsPlayed.add(dt.getFullYear());
+        }
+        if (match.phase === "semifinals") {
+          reachedSemis = true;
+        }
+        if (match.phase === "final") {
+          reachedSemis = true;
+          reachedFinal = true;
+          if (
+            (inA && teamA !== undefined && match.winnerTeamId === teamA.id) ||
+            (inB && teamB !== undefined && match.winnerTeamId === teamB.id)
+          ) {
+            wonTournament = true;
+          }
         }
       }
     }
@@ -422,6 +461,8 @@ export function evaluatePlayerBadges(params: {
     const standings = computeCombinedAnnualLeaderboard(
       params.casualGames,
       params.tournamentState,
+      undefined,
+      params.archivedSnapshots,
     );
     for (const row of standings) {
       if (

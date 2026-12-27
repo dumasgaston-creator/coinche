@@ -1,14 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ClubAccountGateCard } from "@/components/auth/ClubAccountGateCard";
 import { BadgeArtwork } from "@/components/badges/BadgeArtwork";
+import { BadgeHoloStage } from "@/components/badges/BadgeHoloStage";
 import {
+  ArrowRightIcon,
   CrownIcon,
   LockIcon,
   ShieldBadgeIcon,
+  TrophyIcon,
   XIcon,
 } from "@/components/icons/Icons";
+import {
+  playBuiltinSoundPreset,
+  readSoundEnabledPreference,
+} from "@/components/live/sound-engine";
 import { useClubAccount } from "@/lib/auth/use-club-account";
 import {
   BADGE_CATEGORY_TABS,
@@ -24,18 +31,43 @@ import {
 } from "@/lib/badges/badges-engine";
 import { useEquippedBadges } from "@/lib/badges/badges-storage";
 import { useCasualGamesStore } from "@/lib/casual/use-casual-store";
+import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
 import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
+
+// Ordre de defilement du Coffre Legendaire (nos 8 meilleurs blasons 3D)
+const SHOWCASE_BADGE_IDS: readonly string[] = [
+  "creator",
+  "own-creator",
+  "crown-gold",
+  "mastery-generale",
+  "mastery-winstreak-15",
+  "mastery-capot",
+  "mastery-coinche",
+  "crown-silver",
+];
 
 // Sous-espace Badges Coinch'Eirb (style vitrine profil Clash Royale)
 export function BadgesView() {
   const { account } = useClubAccount();
-  const { games } = useCasualGamesStore();
+  const { games, archivedTournaments } = useCasualGamesStore();
   const { state: tournamentState } = useTournamentStore();
 
   const [activeTab, setActiveTab] = useState<"all" | BadgeCategory>("all");
   const [selectedBadge, setSelectedBadge] = useState<EvaluatedBadge | null>(
     null,
   );
+  const [slamTrigger, setSlamTrigger] = useState<number>(0);
+  const [showcaseIndex, setShowcaseIndex] = useState<number | null>(null);
+
+  const archivedSnapshots = useMemo(() => {
+    const snaps: UnifiedTournamentState[] = [];
+    for (const item of archivedTournaments) {
+      if (item.snapshotState !== null && item.snapshotState !== undefined) {
+        snaps.push(item.snapshotState);
+      }
+    }
+    return snaps;
+  }, [archivedTournaments]);
 
   const snapshot = useMemo(
     () =>
@@ -43,8 +75,9 @@ export function BadgesView() {
         account,
         casualGames: games,
         tournamentState,
+        archivedSnapshots,
       }),
-    [account, games, tournamentState],
+    [account, games, tournamentState, archivedSnapshots],
   );
 
   const unlockedIds = useMemo(() => {
@@ -103,6 +136,56 @@ export function BadgesView() {
     return snapshot.featuredCreatorSlot;
   }, [snapshot]);
 
+  const openBadgeDetail = useCallback((item: EvaluatedBadge, fromShowcaseIdx: number | null) => {
+    setShowcaseIndex(fromShowcaseIdx);
+    setSelectedBadge(item);
+    setSlamTrigger((prev) => prev + 1);
+  }, []);
+
+  const closeModal = useCallback(() => {
+    setSelectedBadge(null);
+    setShowcaseIndex(null);
+  }, []);
+
+  // Ouvre ou avance dans le Coffre Legendaire (demo 3D Clash Royale)
+  const openShowcaseAt = useCallback(
+    (nextIdx: number) => {
+      const safeIdx = nextIdx % SHOWCASE_BADGE_IDS.length;
+      const targetId = SHOWCASE_BADGE_IDS[safeIdx];
+      let found: EvaluatedBadge | null = null;
+      for (const item of snapshot.badges) {
+        if (item.definition.id === targetId) {
+          found = item;
+          break;
+        }
+      }
+      if (found === null) {
+        return;
+      }
+      if (readSoundEnabledPreference()) {
+        playBuiltinSoundPreset("victory_fanfare");
+      }
+      openBadgeDetail(found, safeIdx);
+    },
+    [snapshot.badges, openBadgeDetail],
+  );
+
+  // Echap pr fermer la modale badge
+  useEffect(() => {
+    if (selectedBadge === null) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        closeModal();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [selectedBadge, closeModal]);
+
   let profileTitle = "Trophées & Badges";
   let profileEyebrow = "Collection Coinch'Eirb · Style Arène";
   if (account !== null) {
@@ -150,11 +233,21 @@ export function BadgesView() {
               </span>
               <h1 className="badges-hero-title">{profileTitle}</h1>
             </div>
-            <div className="badges-hero-counter">
-              <strong>
-                {snapshot.unlockedCount} / {snapshot.totalCount}
-              </strong>
-              <span>Débloqués</span>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "8px" }}>
+              <div className="badges-hero-counter">
+                <strong>
+                  {snapshot.unlockedCount} / {snapshot.totalCount}
+                </strong>
+                <span>Débloqués</span>
+              </div>
+              <button
+                type="button"
+                className="badges-showcase-trigger"
+                onClick={() => openShowcaseAt(0)}
+              >
+                <TrophyIcon size={12} />
+                <span>Coffre 3D</span>
+              </button>
             </div>
           </div>
 
@@ -188,7 +281,7 @@ export function BadgesView() {
                   onClick={() => {
                     for (const item of snapshot.badges) {
                       if (item.definition.id === def.id) {
-                        setSelectedBadge(item);
+                        openBadgeDetail(item, null);
                         break;
                       }
                     }
@@ -230,7 +323,7 @@ export function BadgesView() {
               type="button"
               className="creator-duel-tile"
               data-unlocked={String(creatorItem.unlocked)}
-              onClick={() => setSelectedBadge(creatorItem)}
+              onClick={() => openBadgeDetail(creatorItem, null)}
             >
               <BadgeArtwork
                 badge={creatorItem.definition}
@@ -246,7 +339,7 @@ export function BadgesView() {
               type="button"
               className="creator-duel-tile"
               data-unlocked={String(ownCreatorItem.unlocked)}
-              onClick={() => setSelectedBadge(ownCreatorItem)}
+              onClick={() => openBadgeDetail(ownCreatorItem, null)}
             >
               <BadgeArtwork
                 badge={ownCreatorItem.definition}
@@ -312,13 +405,18 @@ export function BadgesView() {
         </div>
 
         {/* 4. GRILLE COLLECTION */}
-        <section className="badges-grid" aria-label="Collection des badges">
-          {collectionGridItems.map((item) => {
+        <section
+          key={`grid-${activeTab}`}
+          className="badges-grid"
+          aria-label="Collection des badges"
+        >
+          {collectionGridItems.map((item, idx) => {
             const isEquipped = equippedIds.includes(item.definition.id);
             let cardTitle = item.definition.shortLabel;
             if (item.isEmptyCreatorSlot) {
               cardTitle = "Creator (Vide)";
             }
+            const delayMs = Math.min(idx, 12) * 24;
 
             return (
               <button
@@ -327,7 +425,8 @@ export function BadgesView() {
                 className="badge-tile"
                 data-rarity={item.definition.rarity}
                 data-unlocked={String(item.unlocked)}
-                onClick={() => setSelectedBadge(item)}
+                style={{ animationDelay: `${delayMs}ms` }}
+                onClick={() => openBadgeDetail(item, null)}
               >
                 {isEquipped && (
                   <span className="badge-tile-equipped-dot">Profil</span>
@@ -345,7 +444,7 @@ export function BadgesView() {
           })}
         </section>
 
-        {/* Note honnete sur les illustrations progressives */}
+        {/* Note collection 3D + blasons metalliques */}
         <p
           style={{
             margin: "4px 0 8px",
@@ -354,19 +453,19 @@ export function BadgesView() {
             textAlign: "center",
           }}
         >
-          Visuels 3D générés pour Creator &amp; Own Creator · les couronnes, mois Top 10
-          et anciennetés utilisent des blasons vectoriels en attendant leurs illustrations.
+          12 blasons 3D sculptés style Arène (Creator, Couronnes, Maîtrises, Séries, Promo 2025)
+          · {Math.max(0, snapshot.totalCount - 12)} blasons métalliques coordonnés. Touche un badge pour l&apos;inspecter en 3D.
         </p>
       </div>
 
-      {/* 5. MODALE DETAIL & EQUIPEMENT SUR LE PROFIL */}
+      {/* 5. MODALE DETAIL 3D & EQUIPEMENT SUR LE PROFIL */}
       {selectedBadge !== null && (
         <div
           className="badge-modal-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label={`Détail du badge ${selectedBadge.definition.name}`}
-          onClick={() => setSelectedBadge(null)}
+          onClick={closeModal}
         >
           <div
             className="badge-modal-card"
@@ -390,7 +489,7 @@ export function BadgesView() {
               </span>
               <button
                 type="button"
-                onClick={() => setSelectedBadge(null)}
+                onClick={closeModal}
                 aria-label="Fermer"
                 style={{
                   width: "32px",
@@ -409,12 +508,23 @@ export function BadgesView() {
               </button>
             </div>
 
-            <BadgeArtwork
+            <BadgeHoloStage
               badge={selectedBadge.definition}
-              size={148}
-              locked={!selectedBadge.unlocked && selectedBadge.definition.imageUrl === null}
-              emptyCreatorSlot={selectedBadge.isEmptyCreatorSlot}
+              size={156}
+              locked={
+                showcaseIndex === null &&
+                !selectedBadge.unlocked &&
+                selectedBadge.definition.imageUrl === null
+              }
+              emptyCreatorSlot={
+                showcaseIndex === null && selectedBadge.isEmptyCreatorSlot
+              }
+              slamTrigger={slamTrigger}
             />
+
+            <span className="badge-holo-hint">
+              Glisse ton doigt sur le blason pour l&apos;incliner en 3D
+            </span>
 
             <h3
               style={{
@@ -468,12 +578,40 @@ export function BadgesView() {
               </span>
             </div>
 
+            {/* Actions 3D : rejouer l'impact + blason suivant en mode Coffre */}
+            <div style={{ width: "100%", display: "flex", gap: "8px" }}>
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                style={{ flex: 1 }}
+                onClick={() => setSlamTrigger((prev) => prev + 1)}
+              >
+                Rejouer l&apos;impact
+              </button>
+              {showcaseIndex !== null && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  style={{ flex: 1 }}
+                  onClick={() => openShowcaseAt(showcaseIndex + 1)}
+                >
+                  <span>
+                    Suivant ({showcaseIndex + 1}/{SHOWCASE_BADGE_IDS.length})
+                  </span>
+                  <ArrowRightIcon size={13} />
+                </button>
+              )}
+            </div>
+
             {account !== null && selectedBadge.unlocked && (
               <button
                 type="button"
                 className="btn btn-primary"
                 style={{ width: "100%" }}
                 onClick={() => {
+                  if (readSoundEnabledPreference()) {
+                    playBuiltinSoundPreset("victory_fanfare");
+                  }
                   toggleEquipBadge(selectedBadge.definition.id);
                 }}
               >

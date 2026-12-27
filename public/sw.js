@@ -1,6 +1,6 @@
 // Service Worker pour utiliser Coinch'Eirb en mode avion (compteur BAR + regles + settings)
-const CACHE_NAME = "coincheirb-offline-shell-v3";
-const PRECACHE_PAGES = ["/", "/jouer", "/ma-table", "/regles", "/settings"];
+const CACHE_NAME = "coincheirb-offline-shell-v4";
+const PRECACHE_PAGES = ["/", "/jouer", "/ma-table", "/badges", "/regles", "/settings"];
 const PRECACHE_STATIC = [
   "/manifest.webmanifest",
   "/assets/media/logo-abeilles.jpg",
@@ -83,11 +83,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Assets Next.js immutables & medias locaux -> cache first
-  if (
-    url.pathname.startsWith("/_next/static/") ||
-    url.pathname.startsWith("/assets/")
-  ) {
+  // Bundles Next.js immutables -> cache first
+  if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(
       caches.match(req).then((cached) => {
         if (cached) {
@@ -100,6 +97,25 @@ self.addEventListener("fetch", (event) => {
           }
           return res;
         });
+      }),
+    );
+    return;
+  }
+
+  // Medias locaux (/assets/ et /live/clips/) -> stale-while-revalidate pr tjs avoir les nouvelles photos/badges
+  if (url.pathname.startsWith("/assets/")) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        const networkPromise = fetch(req)
+          .then((res) => {
+            if (res && res.ok) {
+              const clone = res.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+            }
+            return res;
+          })
+          .catch(() => cached);
+        return cached || networkPromise;
       }),
     );
     return;

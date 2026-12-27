@@ -8,6 +8,7 @@ import { evaluatePlayerBadges } from "@/lib/badges/badges-engine";
 import { useEquippedBadges } from "@/lib/badges/badges-storage";
 import { useCasualGamesStore } from "@/lib/casual/use-casual-store";
 import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
+import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
 import { BadgeArtwork } from "@/components/badges/BadgeArtwork";
 import { ArrowRightIcon, ShieldBadgeIcon } from "@/components/icons/Icons";
 import "@/components/badges/badges.css";
@@ -18,8 +19,18 @@ interface ProfileBadgesStripProps {
 
 // Affiche les badges equipes sur le profil joueur (Creator / Own Creator / etc.) + lien /badges
 export function ProfileBadgesStrip(props: ProfileBadgesStripProps) {
-  const { games } = useCasualGamesStore();
+  const { games, archivedTournaments } = useCasualGamesStore();
   const { state: tournamentState } = useTournamentStore();
+
+  const archivedSnapshots = useMemo(() => {
+    const snaps: UnifiedTournamentState[] = [];
+    for (const item of archivedTournaments) {
+      if (item.snapshotState !== null && item.snapshotState !== undefined) {
+        snaps.push(item.snapshotState);
+      }
+    }
+    return snaps;
+  }, [archivedTournaments]);
 
   const snapshot = useMemo(
     () =>
@@ -27,8 +38,9 @@ export function ProfileBadgesStrip(props: ProfileBadgesStripProps) {
         account: props.account,
         casualGames: games,
         tournamentState,
+        archivedSnapshots,
       }),
-    [props.account, games, tournamentState],
+    [props.account, games, tournamentState, archivedSnapshots],
   );
 
   const unlockedIds = useMemo(() => {

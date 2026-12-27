@@ -533,13 +533,10 @@ export async function readSnapshotRowResilient(
         .eq("id", snapshotId)
         .maybeSingle();
 
-      if (error === null) {
-        if (data !== null) {
-          const typed = data as ResilientSnapshotRow;
-          memorySnapshotsById.set(snapshotId, typed);
-          return typed;
-        }
-        return null;
+      if (error === null && data !== null) {
+        const typed = data as ResilientSnapshotRow;
+        memorySnapshotsById.set(snapshotId, typed);
+        return typed;
       }
     } catch {
       // Bascule sur Storage fallback

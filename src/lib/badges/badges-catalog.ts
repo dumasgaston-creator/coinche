@@ -75,34 +75,41 @@ const SCHOOL_MONTHS: readonly {
   monthIndex: number;
   label: string;
   tag: string;
+  imageUrl: string | null;
 }[] = [
-  { slug: "septembre", monthIndex: 9, label: "Septembre", tag: "SEP" },
-  { slug: "octobre", monthIndex: 10, label: "Octobre", tag: "OCT" },
-  { slug: "novembre", monthIndex: 11, label: "Novembre", tag: "NOV" },
-  { slug: "decembre", monthIndex: 12, label: "Décembre", tag: "DÉC" },
-  { slug: "janvier", monthIndex: 1, label: "Janvier", tag: "JAN" },
-  { slug: "fevrier", monthIndex: 2, label: "Février", tag: "FÉV" },
-  { slug: "mars", monthIndex: 3, label: "Mars", tag: "MAR" },
-  { slug: "avril", monthIndex: 4, label: "Avril", tag: "AVR" },
-  { slug: "mai", monthIndex: 5, label: "Mai", tag: "MAI" },
-  { slug: "juin", monthIndex: 6, label: "Juin", tag: "JUN" },
+  { slug: "septembre", monthIndex: 9, label: "Septembre", tag: "SEP", imageUrl: "/assets/badges/top10-septembre.webp" },
+  { slug: "octobre", monthIndex: 10, label: "Octobre", tag: "OCT", imageUrl: null },
+  { slug: "novembre", monthIndex: 11, label: "Novembre", tag: "NOV", imageUrl: null },
+  { slug: "decembre", monthIndex: 12, label: "Décembre", tag: "DÉC", imageUrl: null },
+  { slug: "janvier", monthIndex: 1, label: "Janvier", tag: "JAN", imageUrl: null },
+  { slug: "fevrier", monthIndex: 2, label: "Février", tag: "FÉV", imageUrl: "/assets/badges/top10-fevrier.webp" },
+  { slug: "mars", monthIndex: 3, label: "Mars", tag: "MAR", imageUrl: null },
+  { slug: "avril", monthIndex: 4, label: "Avril", tag: "AVR", imageUrl: null },
+  { slug: "mai", monthIndex: 5, label: "Mai", tag: "MAI", imageUrl: null },
+  { slug: "juin", monthIndex: 6, label: "Juin", tag: "JUN", imageUrl: null },
 ];
 
 function buildMonthlyBadges(): BadgeDefinition[] {
-  return SCHOOL_MONTHS.map((m) => ({
-    id: `top10-${m.slug}`,
-    name: `Top 10 ${m.label}`,
-    shortLabel: `Top 10 ${m.tag}`,
-    category: "monthly",
-    rarity: "rare",
-    description: `Classé parmi les 10 meilleurs joueurs du BAR sur le mois de ${m.label}.`,
-    unlockHint: `Finir dans le Top 10 mensuel en ${m.label}.`,
-    imageUrl: null,
-    artKind: "month_shield",
-    emblemTag: m.tag,
-    targetValue: 1,
-    monthIndex: m.monthIndex,
-  }));
+  return SCHOOL_MONTHS.map((m) => {
+    let artKind: BadgeArtKind = "month_shield";
+    if (m.imageUrl !== null) {
+      artKind = "image";
+    }
+    return {
+      id: `top10-${m.slug}`,
+      name: `Top 10 ${m.label}`,
+      shortLabel: `Top 10 ${m.tag}`,
+      category: "monthly",
+      rarity: "rare",
+      description: `Classé parmi les 10 meilleurs joueurs du BAR sur le mois de ${m.label}.`,
+      unlockHint: `Finir dans le Top 10 mensuel en ${m.label}.`,
+      imageUrl: m.imageUrl,
+      artKind,
+      emblemTag: m.tag,
+      targetValue: 1,
+      monthIndex: m.monthIndex,
+    };
+  });
 }
 
 export const BADGES_CATALOG: readonly BadgeDefinition[] = [
@@ -146,8 +153,8 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     rarity: "epic",
     description: "Vainqueur d'un tournoi officiel Coinch'Eirb (Grande Finale en 1000 pts).",
     unlockHint: "Remporter une finale de tournoi officiel.",
-    imageUrl: null,
-    artKind: "crown_gold",
+    imageUrl: "/assets/badges/crown-gold.webp",
+    artKind: "image",
     emblemTag: "1er",
     targetValue: 1,
   },
@@ -159,8 +166,8 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     rarity: "rare",
     description: "Finaliste d'une soirée tournoi Coinch'Eirb au BAR.",
     unlockHint: "Atteindre la Grande Finale d'un tournoi.",
-    imageUrl: null,
-    artKind: "crown_silver",
+    imageUrl: "/assets/badges/crown-silver.webp",
+    artKind: "image",
     emblemTag: "2e",
     targetValue: 1,
   },
@@ -242,8 +249,8 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     rarity: "common",
     description: "Pionnier présent sur l'édition 2025 de Coinch'Eirb au BAR.",
     unlockHint: "Avoir joué ou créé son compte lors de l'année 2025.",
-    imageUrl: null,
-    artKind: "seniority_seal",
+    imageUrl: "/assets/badges/seniority-2025.webp",
+    artKind: "image",
     emblemTag: "2025",
     targetValue: 1,
     seasonYear: 2025,
@@ -298,8 +305,8 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     rarity: "epic",
     description: "Série solide de 10 victoires consécutives sans perdre une seule partie.",
     unlockHint: "Enchaîner 10 victoires d'affilée en matchs officiels ou au BAR.",
-    imageUrl: null,
-    artKind: "mastery_crest",
+    imageUrl: "/assets/badges/winstreak-10.webp",
+    artKind: "image",
     emblemTag: "10×W",
     targetValue: 10,
   },
@@ -311,8 +318,8 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     rarity: "epic",
     description: "Série impressionnante de 15 victoires d'affilée au club.",
     unlockHint: "Enchaîner 15 victoires d'affilée en matchs officiels ou au BAR.",
-    imageUrl: null,
-    artKind: "mastery_crest",
+    imageUrl: "/assets/badges/winstreak-15.webp",
+    artKind: "image",
     emblemTag: "15×W",
     targetValue: 15,
   },
@@ -350,8 +357,8 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     rarity: "epic",
     description: "Avoir participé à 3 capots annoncés et validés en partie.",
     unlockHint: "Valider 3 capots en parties enregistrées.",
-    imageUrl: null,
-    artKind: "mastery_crest",
+    imageUrl: "/assets/badges/mastery-capot.webp",
+    artKind: "image",
     emblemTag: "250",
     targetValue: 3,
   },
@@ -363,8 +370,8 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     rarity: "legendary",
     description: "L'exploit ultime à la coinche : une Générale passée (500 pts).",
     unlockHint: "Réussir une Générale enregistrée en match.",
-    imageUrl: null,
-    artKind: "mastery_crest",
+    imageUrl: "/assets/badges/mastery-generale.webp",
+    artKind: "image",
     emblemTag: "500",
     targetValue: 1,
   },
@@ -376,8 +383,8 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     rarity: "common",
     description: "Amateur de gros risques : 5 coinches ou surcoinches enregistrées.",
     unlockHint: "Cumuler 5 coinches / surcoinches en match.",
-    imageUrl: null,
-    artKind: "mastery_crest",
+    imageUrl: "/assets/badges/mastery-coinche.webp",
+    artKind: "image",
     emblemTag: "×4",
     targetValue: 5,
   },

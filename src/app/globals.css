@@ -433,14 +433,14 @@ a {
   line-height: 1.1;
   text-align: center;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    transform 80ms ease,
-    box-shadow 80ms ease;
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    transform 120ms var(--ease-out),
+    box-shadow 120ms var(--ease-out);
 }
 
 .btn:active:not(:disabled) {
-  transform: translate(1px, 1px);
+  transform: scale(0.97) translate(1px, 1px);
 }
 
 .btn:disabled {
