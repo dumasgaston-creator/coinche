@@ -7,7 +7,11 @@ import type {
   CasualGameRecord,
   SchoolPlayerDirectoryEntry,
 } from "@/lib/casual/casual-store";
+import {
+  BUILTIN_PLAYER_ALIASES,
+} from "@/lib/casual/player-aliases";
 import type { CommunityMemeItem } from "@/lib/memes/meme-bank";
+import { normalizeComparisonKey } from "@/lib/security/sanitize";
 
 import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
 import { normalizeUploadedExcelTournamentState } from "@/lib/tournament/excel-test-tournament";
@@ -72,6 +76,7 @@ export interface PersistedSeasonState {
   games: CasualGameRecord[];
   archivedTournaments: ArchivedTournamentRecord[];
   adjustments: AdminPlayerAdjustmentRecord[];
+  playerAliases?: Record<string, string>;
   feedbackIdeas?: SiteFeedbackIdeaRecord[];
   communityMemes?: CommunityMemeItem[];
   playerWarnings?: PlayerWarningRecord[];
@@ -82,11 +87,82 @@ const serverDirectoryByKey = new Map<string, SchoolPlayerDirectoryEntry>();
 const serverCasualGamesById = new Map<string, CasualGameRecord>();
 const serverArchivedTournaments = new Map<string, ArchivedTournamentRecord>();
 const serverAdjustmentsByKey = new Map<string, AdminPlayerAdjustmentRecord>();
+const serverPlayerAliasesByKey = new Map<string, string>();
 const serverFeedbackIdeasById = new Map<string, SiteFeedbackIdeaRecord>();
 const serverCommunityMemesById = new Map<string, CommunityMemeItem>();
 const serverPlayerWarningsById = new Map<string, PlayerWarningRecord>();
 let serverLastResetAt = "2026-11-30T00:00:00.000Z";
 let seasonMutationChain: Promise<unknown> = Promise.resolve();
+
+function buildAliasObject(): Record<string, string> {
+  const obj: Record<string, string> = {};
+  for (const [k, v] of serverPlayerAliasesByKey.entries()) {
+    obj[k] = v;
+  }
+  return obj;
+}
+
+// Lie les noms connus (builtin + playerAliases) dans les archives deja stockees
+function applyKnownAliasesToArchivedTournament(
+  arch: ArchivedTournamentRecord,
+  aliases: Readonly<Record<string, string>>,
+): ArchivedTournamentRecord {
+  const snap = arch.snapshotState;
+  if (snap === undefined || snap === null || !Array.isArray(snap.teams)) {
+    return arch;
+  }
+  const combined: Record<string, string> = { ...BUILTIN_PLAYER_ALIASES };
+  for (const [k, v] of Object.entries(aliases)) {
+    if (v.trim().length > 0) {
+      combined[normalizeComparisonKey(k)] = v;
+    }
+  }
+
+  let changed = false;
+  const nextTeams = snap.teams.map((team) => {
+    let p1Linked = team.player1LinkedAccount;
+    let p2Linked = team.player2LinkedAccount;
+    const p1Key = normalizeComparisonKey(team.player1Name);
+    const p2Key = normalizeComparisonKey(team.player2Name);
+
+    if (
+      (p1Linked === null || p1Linked === undefined || p1Linked.trim().length === 0) &&
+      combined[p1Key] !== undefined
+    ) {
+      p1Linked = combined[p1Key] ?? null;
+      changed = true;
+    }
+    if (
+      (p2Linked === null || p2Linked === undefined || p2Linked.trim().length === 0) &&
+      combined[p2Key] !== undefined
+    ) {
+      p2Linked = combined[p2Key] ?? null;
+      changed = true;
+    }
+    if (
+      p1Linked === team.player1LinkedAccount &&
+      p2Linked === team.player2LinkedAccount
+    ) {
+      return team;
+    }
+    return {
+      ...team,
+      player1LinkedAccount: p1Linked,
+      player2LinkedAccount: p2Linked,
+    };
+  });
+
+  if (!changed) {
+    return arch;
+  }
+  return {
+    ...arch,
+    snapshotState: {
+      ...snap,
+      teams: nextTeams,
+    },
+  };
+}
 
 function runSerializedSeasonMutation<T>(task: () => Promise<T>): Promise<T> {
   const next = seasonMutationChain.then(task, task);
@@ -104,6 +180,15 @@ export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> 
         serverCasualGamesById.clear();
         serverArchivedTournaments.clear();
         serverAdjustmentsByKey.clear();
+        serverPlayerAliasesByKey.clear();
+
+        if (raw.playerAliases !== undefined && raw.playerAliases !== null) {
+          for (const [k, v] of Object.entries(raw.playerAliases)) {
+            if (typeof v === "string" && v.trim().length > 0) {
+              serverPlayerAliasesByKey.set(normalizeComparisonKey(k), v.trim());
+            }
+          }
+        }
 
         if (Array.isArray(raw.directory)) {
           for (const entry of raw.directory) {
@@ -191,15 +276,26 @@ export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> 
     );
   }
 
+  const aliasObj = buildAliasObject();
+  const patchedArchives: ArchivedTournamentRecord[] = [];
+  for (const [archId, arch] of serverArchivedTournaments.entries()) {
+    const patched = applyKnownAliasesToArchivedTournament(arch, aliasObj);
+    if (patched !== arch) {
+      serverArchivedTournaments.set(archId, patched);
+    }
+    patchedArchives.push(patched);
+  }
+
   return {
     directory: Array.from(serverDirectoryByKey.values()),
     games: Array.from(serverCasualGamesById.values()).sort((a, b) =>
       b.createdAt.localeCompare(a.createdAt),
     ),
-    archivedTournaments: Array.from(serverArchivedTournaments.values()).sort(
-      (a, b) => b.archivedAt.localeCompare(a.archivedAt),
+    archivedTournaments: patchedArchives.sort((a, b) =>
+      b.archivedAt.localeCompare(a.archivedAt),
     ),
     adjustments: Array.from(serverAdjustmentsByKey.values()),
+    playerAliases: aliasObj,
     feedbackIdeas: Array.from(serverFeedbackIdeasById.values()).sort((a, b) =>
       b.createdAt.localeCompare(a.createdAt),
     ),
@@ -219,6 +315,7 @@ export async function savePersistedSeasonState(
     games: Map<string, CasualGameRecord>;
     archivedTournaments: Map<string, ArchivedTournamentRecord>;
     adjustments: Map<string, AdminPlayerAdjustmentRecord>;
+    playerAliases: Map<string, string>;
     feedbackIdeas: Map<string, SiteFeedbackIdeaRecord>;
     communityMemes: Map<string, CommunityMemeItem>;
     playerWarnings: Map<string, PlayerWarningRecord>;
@@ -235,6 +332,7 @@ export async function savePersistedSeasonState(
       games: serverCasualGamesById,
       archivedTournaments: serverArchivedTournaments,
       adjustments: serverAdjustmentsByKey,
+      playerAliases: serverPlayerAliasesByKey,
       feedbackIdeas: serverFeedbackIdeasById,
       communityMemes: serverCommunityMemesById,
       playerWarnings: serverPlayerWarningsById,
@@ -252,6 +350,7 @@ export async function savePersistedSeasonState(
         (a, b) => b.archivedAt.localeCompare(a.archivedAt),
       ),
       adjustments: Array.from(serverAdjustmentsByKey.values()),
+      playerAliases: buildAliasObject(),
       feedbackIdeas: Array.from(serverFeedbackIdeasById.values()).sort((a, b) =>
         b.createdAt.localeCompare(a.createdAt),
       ),

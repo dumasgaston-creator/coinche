@@ -8,7 +8,6 @@ import {
   resolveEquippedBadgesForPlayer,
   useAllEquippedBadgesMap,
 } from "@/lib/badges/badges-storage";
-import { requestOpenEveningRecap } from "@/lib/recap/recap-signal";
 import { normalizeComparisonKey } from "@/lib/security/sanitize";
 import {
   buildClassementDataset,
@@ -29,7 +28,14 @@ import {
   type PlayerAnnualStandingLive,
   type PlayerMatchHistoryDeal,
 } from "@/lib/casual/casual-store";
-import { useCasualGamesStore } from "@/lib/casual/use-casual-store";
+import {
+  findFuzzyMergeCandidates,
+  type FuzzyMergeInputCandidate,
+} from "@/lib/casual/player-aliases";
+import {
+  refreshCasualSyncNow,
+  useCasualGamesStore,
+} from "@/lib/casual/use-casual-store";
 import {
   deriveTournamentViews,
   findUnifiedTeam,
@@ -501,6 +507,7 @@ export function ClassementView() {
     directory: playerDirectory,
     archivedTournaments,
     adjustments,
+    playerAliases,
   } = useCasualGamesStore();
   const { account: clubAccount, verifiedPseudos } = useClubAccount();
   const equippedBadgesMap = useAllEquippedBadgesMap();
@@ -540,6 +547,48 @@ export function ClassementView() {
     ok: boolean;
     message: string;
   } | null>(null);
+  const [dismissedMergeKeys, setDismissedMergeKeys] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || clubAccount === null) {
+      setDismissedMergeKeys([]);
+      return;
+    }
+    const storageKey = `coincheirb-dismissed-merges-${normalizeComparisonKey(clubAccount.pseudo)}`;
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw !== null && raw.length > 0) {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setDismissedMergeKeys(
+            parsed.filter((item): item is string => typeof item === "string"),
+          );
+          return;
+        }
+      }
+    } catch {
+      // Ignore
+    }
+    setDismissedMergeKeys([]);
+  }, [clubAccount]);
+
+  function handleDismissMergeSuggestion(playerKey: string) {
+    setDismissedMergeKeys((prev) => {
+      if (prev.includes(playerKey)) {
+        return prev;
+      }
+      const next = [...prev, playerKey];
+      if (typeof window !== "undefined" && clubAccount !== null) {
+        const storageKey = `coincheirb-dismissed-merges-${normalizeComparisonKey(clubAccount.pseudo)}`;
+        try {
+          window.localStorage.setItem(storageKey, JSON.stringify(next));
+        } catch {
+          // Ignore
+        }
+      }
+      return next;
+    });
+  }
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -640,6 +689,7 @@ export function ClassementView() {
       state,
       playerDirectory,
       archivedSnapshots,
+      playerAliases,
     );
     if (adjustments.length === 0) {
       return base;
@@ -660,7 +710,11 @@ export function ClassementView() {
         existing.gamesWon = Math.max(0, existing.gamesWon + adj.bonusWins);
         existing.gamesLost = Math.max(0, existing.gamesLost + adj.bonusLosses);
         existing.gamesPlayed = existing.gamesWon + existing.gamesLost;
-        existing.isPlaced = existing.gamesPlayed >= PLACEMENT_MIN_GAMES;
+        existing.casualGames = Math.max(
+          0,
+          existing.casualGames + adj.bonusWins + adj.bonusLosses,
+        );
+        existing.isPlaced = existing.casualGames >= PLACEMENT_MIN_GAMES;
         if (existing.gamesPlayed > 0) {
           existing.winRatePercent = Math.round(
             (existing.gamesWon * 100) / existing.gamesPlayed,
@@ -714,8 +768,8 @@ export function ClassementView() {
         }
         return 1;
       }
-      if (!a.isPlaced && b.gamesPlayed !== a.gamesPlayed) {
-        return b.gamesPlayed - a.gamesPlayed;
+      if (!a.isPlaced && b.casualGames !== a.casualGames) {
+        return b.casualGames - a.casualGames;
       }
       if (b.annualPoints !== a.annualPoints) {
         return b.annualPoints - a.annualPoints;
@@ -740,7 +794,14 @@ export function ClassementView() {
         rank: 0,
       };
     });
-  }, [state, casualGames, playerDirectory, adjustments, archivedSnapshots]);
+  }, [
+    state,
+    casualGames,
+    playerDirectory,
+    adjustments,
+    archivedSnapshots,
+    playerAliases,
+  ]);
 
   const liveTeamLeaderboard = useMemo(() => {
     return computeEnseirbTeamLeaderboard(
@@ -748,16 +809,97 @@ export function ClassementView() {
       state,
       playerDirectory,
       archivedSnapshots,
+      playerAliases,
     );
-  }, [state, casualGames, playerDirectory, archivedSnapshots]);
+  }, [state, casualGames, playerDirectory, archivedSnapshots, playerAliases]);
 
   const playerMatchHistoryMap = useMemo(() => {
-    return computePlayerMatchHistoryMap(casualGames, state, archivedSnapshots);
-  }, [casualGames, state, archivedSnapshots]);
+    return computePlayerMatchHistoryMap(
+      casualGames,
+      state,
+      archivedSnapshots,
+      playerAliases,
+    );
+  }, [casualGames, state, archivedSnapshots, playerAliases]);
 
   const duoMatchHistoryMap = useMemo(() => {
-    return computeDuoMatchHistoryMap(casualGames, state, archivedSnapshots);
-  }, [casualGames, state, archivedSnapshots]);
+    return computeDuoMatchHistoryMap(
+      casualGames,
+      state,
+      archivedSnapshots,
+      playerAliases,
+    );
+  }, [casualGames, state, archivedSnapshots, playerAliases]);
+
+  const fuzzyMergeCandidates = useMemo(() => {
+    if (clubAccount === null) {
+      return [];
+    }
+    const rawList: FuzzyMergeInputCandidate[] = [];
+    const gamesCountByKey = new Map<string, number>();
+    for (const row of liveAnnualLeaderboard) {
+      gamesCountByKey.set(row.playerKey, row.gamesPlayed);
+    }
+
+    const pushTeamPlayers = (
+      tState: UnifiedTournamentState,
+      sourceLabel: string,
+    ) => {
+      for (const team of tState.teams) {
+        if (team.player1LinkedAccount === null && team.player1Name.trim().length > 0) {
+          const pKey = normalizeComparisonKey(team.player1Name);
+          rawList.push({
+            rawName: team.player1Name,
+            sourceLabel,
+            partnerName: team.player2Name || null,
+            gamesCount: gamesCountByKey.get(pKey) ?? 0,
+          });
+        }
+        if (team.player2LinkedAccount === null && team.player2Name.trim().length > 0) {
+          const pKey = normalizeComparisonKey(team.player2Name);
+          rawList.push({
+            rawName: team.player2Name,
+            sourceLabel,
+            partnerName: team.player1Name || null,
+            gamesCount: gamesCountByKey.get(pKey) ?? 0,
+          });
+        }
+      }
+    };
+
+    pushTeamPlayers(state, state.tournament.title || "Tournoi actif");
+    for (const arch of archivedTournaments) {
+      if (arch.snapshotState !== undefined && arch.snapshotState !== null) {
+        pushTeamPlayers(arch.snapshotState, arch.monthLabel || arch.title);
+      }
+    }
+
+    for (const row of liveAnnualLeaderboard) {
+      rawList.push({
+        rawName: row.displayName,
+        sourceLabel: "Classement BAR",
+        partnerName: row.bestPartner?.name ?? null,
+        gamesCount: row.gamesPlayed,
+      });
+    }
+
+    return findFuzzyMergeCandidates({
+      accountPseudo: clubAccount.pseudo,
+      accountFirstName: clubAccount.firstName,
+      candidates: rawList,
+      verifiedKeySet,
+      dismissedKeys: new Set(dismissedMergeKeys),
+      extraAliases: playerAliases,
+    });
+  }, [
+    clubAccount,
+    liveAnnualLeaderboard,
+    state,
+    archivedTournaments,
+    verifiedKeySet,
+    dismissedMergeKeys,
+    playerAliases,
+  ]);
 
   function handleSubmitClassementDispute() {
     if (reportingTarget === null) {
@@ -1117,15 +1259,6 @@ export function ClassementView() {
               justifyContent: "flex-end",
             }}
           >
-            <button
-              type="button"
-              className="btn btn-sm btn-secondary"
-              onClick={() => requestOpenEveningRecap()}
-              title="Revoir le récap de la soirée en format story"
-            >
-              Revoir le récap
-            </button>
-
             <div className="segmented" style={{ maxWidth: "340px", flex: "1 1 220px" }}>
             <button
               type="button"
@@ -1395,17 +1528,21 @@ export function ClassementView() {
                         <strong className="tabular-nums">−25 %</strong> uniquement si les deux coéquipiers sont sous 1000 Elo.
                       </div>
                       <div>
-                        • <strong>Placement ({PLACEMENT_MIN_GAMES} parties)</strong> : il faut au moins{" "}
-                        <strong className="tabular-nums">{PLACEMENT_MIN_GAMES} parties classées</strong> (≥ 500 pts ou tournoi) pour entrer sur le Podium.
+                        • <strong>Placement ({PLACEMENT_MIN_GAMES} parties au BAR)</strong> : il faut au moins{" "}
+                        <strong className="tabular-nums">{PLACEMENT_MIN_GAMES} parties classées au BAR</strong> (≥ 500 pts) pour entrer dans le classement annuel et sur le Podium (les tournois ont leur classement dédié dans l&apos;onglet Tournois).
                       </div>
                       <div>
-                        • <strong>Tournois officiels (proportionnels)</strong> :{" "}
-                        <strong className="tabular-nums" style={{ color: "#7fd19b" }}>
-                          K = 40 à 56
-                        </strong>{" "}
-                        (500 à 700 pts) · Finale 1000 pts{" "}
+                        • <strong>Tournois officiels (palier final fixe, non cumulatif)</strong> : on n&apos;additionne jamais les matchs du tournoi, seul le stade final atteint compte.{" "}
+                        <strong>Éliminé en poules :</strong>{" "}
+                        <strong className="tabular-nums" style={{ color: "#E06C65" }}>−25 Elo</strong>{" "}
+                        · <strong>Sorti des poules (même repêché) :</strong>{" "}
+                        8es <strong className="tabular-nums" style={{ color: "#7DD3A2" }}>+25</strong> ·{" "}
+                        Quarts <strong className="tabular-nums" style={{ color: "#7DD3A2" }}>+40</strong> ·{" "}
+                        Demies <strong className="tabular-nums" style={{ color: "#7DD3A2" }}>+75</strong> ·{" "}
+                        Finaliste <strong className="tabular-nums" style={{ color: "#7DD3A2" }}>+105</strong> ·{" "}
+                        Vainqueur{" "}
                         <strong className="tabular-nums" style={{ color: "#E8A628" }}>
-                          K = 80
+                          +145 Elo
                         </strong>.
                       </div>
                     </div>
@@ -1505,6 +1642,89 @@ export function ClassementView() {
                   role="status"
                 >
                   <span>{claimFeedback.message}</span>
+                </div>
+              )}
+
+              {clubAccount !== null && fuzzyMergeCandidates.length > 0 && (
+                <div
+                  style={{
+                    margin: "12px 14px 0",
+                    padding: "10px 12px",
+                    borderRadius: "10px",
+                    backgroundColor: "rgba(232, 166, 40, 0.1)",
+                    border: "1px solid rgba(232, 166, 40, 0.4)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "8px",
+                    fontSize: "12.5px",
+                  }}
+                  role="region"
+                  aria-label="Suggestions de fusion de profil"
+                >
+                  <strong style={{ color: "var(--ink-primary)" }}>
+                    Ces profils ressemblent à ton compte @{clubAccount.pseudo} — c&apos;est bien toi ?
+                  </strong>
+                  {fuzzyMergeCandidates.map((cand) => {
+                    let partnerText = "";
+                    if (cand.partnerName !== null && cand.partnerName.length > 0) {
+                      partnerText = ` · avec ${cand.partnerName}`;
+                    }
+                    return (
+                      <div
+                        key={cand.playerKey}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "8px",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <span>
+                          <strong>« {cand.rawName} »</strong>{" "}
+                          <span style={{ color: "var(--ink-muted)" }}>
+                            ({cand.sourceLabel}
+                            {partnerText})
+                          </span>
+                        </span>
+                        <div style={{ display: "inline-flex", gap: "6px" }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            disabled={claimBusyKey === cand.playerKey}
+                            onClick={() => {
+                              setClaimBusyKey(cand.playerKey);
+                              setClaimFeedback(null);
+                              void claimGuestProfileForConnectedAccount({
+                                guestName: cand.rawName,
+                                targetPseudo: clubAccount.pseudo,
+                              }).then((res) => {
+                                setClaimBusyKey(null);
+                                setClaimFeedback(res);
+                                if (res.ok) {
+                                  handleDismissMergeSuggestion(cand.playerKey);
+                                  refreshCasualSyncNow();
+                                }
+                              });
+                            }}
+                          >
+                            {claimBusyKey === cand.playerKey && "Fusion..."}
+                            {claimBusyKey !== cand.playerKey &&
+                              "Oui, c'est moi · Fusionner"}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-secondary"
+                            onClick={() =>
+                              handleDismissMergeSuggestion(cand.playerKey)
+                            }
+                          >
+                            Non, pas moi
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
@@ -1765,7 +1985,7 @@ export function ClassementView() {
                                 className="badge badge-neutral"
                                 style={{ fontSize: "10px", padding: "1px 6px" }}
                               >
-                                Placement {player.gamesPlayed}/{PLACEMENT_MIN_GAMES}
+                                Placement {player.casualGames}/{PLACEMENT_MIN_GAMES} BAR
                               </span>
                             )}
                             {isVerified && (
@@ -1875,7 +2095,17 @@ export function ClassementView() {
                             </span>
                             <strong
                               className="tabular-nums"
-                              style={{ color: "#2D7D4E" }}
+                              style={{
+                                color: (() => {
+                                  if (player.tournamentPoints > 0) {
+                                    return "#2D7D4E";
+                                  }
+                                  if (player.tournamentPoints < 0) {
+                                    return "#C8342B";
+                                  }
+                                  return "var(--ink-muted)";
+                                })(),
+                              }}
                             >
                               {formatSignedDiff(player.tournamentPoints)} Elo
                             </strong>
@@ -1960,6 +2190,7 @@ export function ClassementView() {
                                     setClaimFeedback(res);
                                     if (res.ok) {
                                       setExpandedPlayerKey(null);
+                                      refreshCasualSyncNow();
                                     }
                                   });
                                 }}
@@ -2040,6 +2271,10 @@ export function ClassementView() {
                                 const isAccOpen =
                                   expandedMatchAccordionKey === accKey;
                                 const matchLabel = `${m.teamA[0]}/${m.teamA[1]} vs ${m.teamB[0]}/${m.teamB[1]}`;
+                                const isStageRow =
+                                  m.tournamentStageLabel !== undefined &&
+                                  m.tournamentStageLabel !== null &&
+                                  m.tournamentStageLabel.length > 0;
                                 let deltaColor = "var(--ink-muted)";
                                 let deltaText = "0 Elo";
                                 if (m.countsElo) {
@@ -2049,16 +2284,30 @@ export function ClassementView() {
                                   } else if (m.eloDelta < 0) {
                                     deltaColor = "#C8342B";
                                     deltaText = `${m.eloDelta} Elo`;
+                                  } else if (
+                                    m.source === "tournament" &&
+                                    !m.won
+                                  ) {
+                                    deltaText = "0 Elo (protégé)";
                                   }
                                 } else if (m.status === "in_progress") {
                                   deltaText = "En cours";
+                                } else if (m.source === "tournament") {
+                                  deltaText = "Match tournoi (palier final)";
                                 } else {
                                   deltaText = "Goal-avg seul";
                                 }
 
                                 let outcomeBadgeClass = "badge badge-neutral";
                                 let outcomeText = "En cours";
-                                if (m.status !== "in_progress") {
+                                if (isStageRow) {
+                                  if (m.eloDelta > 0) {
+                                    outcomeBadgeClass = "badge badge-pass";
+                                  } else {
+                                    outcomeBadgeClass = "badge badge-fail";
+                                  }
+                                  outcomeText = "Palier Tournoi";
+                                } else if (m.status !== "in_progress") {
                                   if (m.won) {
                                     outcomeBadgeClass = "badge badge-pass";
                                     outcomeText = "Victoire";
@@ -2108,24 +2357,49 @@ export function ClassementView() {
                                         >
                                           {outcomeText}
                                         </span>
-                                        <strong>
-                                          {m.teamA[0]} &amp; {m.teamA[1]}
-                                        </strong>
-                                        <span
-                                          className="font-display tabular-nums"
-                                          style={{
-                                            fontSize: "16px",
-                                            fontWeight: 800,
-                                            padding: "1px 7px",
-                                            borderRadius: "999px",
-                                            backgroundColor: "var(--bg-elevated)",
-                                          }}
-                                        >
-                                          {m.scoreA} – {m.scoreB}
-                                        </span>
-                                        <strong>
-                                          {m.teamB[0]} &amp; {m.teamB[1]}
-                                        </strong>
+                                        {isStageRow && (
+                                          <>
+                                            <strong>
+                                              {m.tournamentStageLabel}
+                                            </strong>
+                                            <span
+                                              className="font-display tabular-nums"
+                                              style={{
+                                                fontSize: "14px",
+                                                fontWeight: 700,
+                                                padding: "1px 7px",
+                                                borderRadius: "999px",
+                                                backgroundColor:
+                                                  "var(--bg-elevated)",
+                                              }}
+                                            >
+                                              {m.scoreA}V – {m.scoreB}D
+                                            </span>
+                                          </>
+                                        )}
+                                        {!isStageRow && (
+                                          <>
+                                            <strong>
+                                              {m.teamA[0]} &amp; {m.teamA[1]}
+                                            </strong>
+                                            <span
+                                              className="font-display tabular-nums"
+                                              style={{
+                                                fontSize: "16px",
+                                                fontWeight: 800,
+                                                padding: "1px 7px",
+                                                borderRadius: "999px",
+                                                backgroundColor:
+                                                  "var(--bg-elevated)",
+                                              }}
+                                            >
+                                              {m.scoreA} – {m.scoreB}
+                                            </span>
+                                            <strong>
+                                              {m.teamB[0]} &amp; {m.teamB[1]}
+                                            </strong>
+                                          </>
+                                        )}
                                       </div>
 
                                       <div
@@ -2185,30 +2459,34 @@ export function ClassementView() {
                                           flexWrap: "wrap",
                                         }}
                                       >
-                                        <button
-                                          type="button"
-                                          className="btn btn-sm btn-secondary"
-                                          style={{
-                                            minHeight: "24px",
-                                            padding: "0 8px",
-                                            borderRadius: "999px",
-                                            fontSize: "11px",
-                                          }}
-                                          onClick={() => {
-                                            if (isAccOpen) {
-                                              setExpandedMatchAccordionKey(null);
-                                            } else {
-                                              setExpandedMatchAccordionKey(
-                                                accKey,
-                                              );
-                                            }
-                                          }}
-                                        >
-                                          {isAccOpen &&
-                                            `▲ Masquer donnes (${m.deals.length})`}
-                                          {!isAccOpen &&
-                                            `▼ Suivi donnes (${m.deals.length})`}
-                                        </button>
+                                        {(!isStageRow || m.deals.length > 0) && (
+                                          <button
+                                            type="button"
+                                            className="btn btn-sm btn-secondary"
+                                            style={{
+                                              minHeight: "24px",
+                                              padding: "0 8px",
+                                              borderRadius: "999px",
+                                              fontSize: "11px",
+                                            }}
+                                            onClick={() => {
+                                              if (isAccOpen) {
+                                                setExpandedMatchAccordionKey(
+                                                  null,
+                                                );
+                                              } else {
+                                                setExpandedMatchAccordionKey(
+                                                  accKey,
+                                                );
+                                              }
+                                            }}
+                                          >
+                                            {isAccOpen &&
+                                              `▲ Masquer donnes (${m.deals.length})`}
+                                            {!isAccOpen &&
+                                              `▼ Suivi donnes (${m.deals.length})`}
+                                          </button>
+                                        )}
 
                                         {m.casualGameId !== null && (
                                           <button
@@ -2854,6 +3132,10 @@ export function ClassementView() {
                               const isAccOpen =
                                 expandedMatchAccordionKey === accKey;
                               const matchLabel = `${m.teamA[0]}/${m.teamA[1]} vs ${m.teamB[0]}/${m.teamB[1]}`;
+                              const isDuoStageRow =
+                                m.tournamentStageLabel !== undefined &&
+                                m.tournamentStageLabel !== null &&
+                                m.tournamentStageLabel.length > 0;
                               let deltaColor = "var(--ink-muted)";
                               let deltaText = "0 Elo Duo";
                               if (m.countsElo) {
@@ -2863,16 +3145,30 @@ export function ClassementView() {
                                 } else if (m.duoEloDelta < 0) {
                                   deltaColor = "#C8342B";
                                   deltaText = `${m.duoEloDelta} Elo Duo`;
+                                } else if (
+                                  m.source === "tournament" &&
+                                  !m.won
+                                ) {
+                                  deltaText = "0 Elo Duo (protégé)";
                                 }
                               } else if (m.status === "in_progress") {
                                 deltaText = "En cours";
+                              } else if (m.source === "tournament") {
+                                deltaText = "Match tournoi (palier final)";
                               } else {
                                 deltaText = "Goal-avg seul";
                               }
 
                               let badgeClass = "badge badge-neutral";
                               let badgeTxt = "En cours";
-                              if (m.status !== "in_progress") {
+                              if (isDuoStageRow) {
+                                if (m.duoEloDelta > 0) {
+                                  badgeClass = "badge badge-pass";
+                                } else {
+                                  badgeClass = "badge badge-fail";
+                                }
+                                badgeTxt = "Palier Tournoi";
+                              } else if (m.status !== "in_progress") {
                                 if (m.won) {
                                   badgeClass = "badge badge-pass";
                                   badgeTxt = "Victoire";
@@ -2922,24 +3218,49 @@ export function ClassementView() {
                                       >
                                         {badgeTxt}
                                       </span>
-                                      <strong>
-                                        {m.teamA[0]} &amp; {m.teamA[1]}
-                                      </strong>
-                                      <span
-                                        className="font-display tabular-nums"
-                                        style={{
-                                          fontSize: "16px",
-                                          fontWeight: 800,
-                                          padding: "1px 7px",
-                                          borderRadius: "999px",
-                                          backgroundColor: "var(--bg-elevated)",
-                                        }}
-                                      >
-                                        {m.scoreA} – {m.scoreB}
-                                      </span>
-                                      <strong>
-                                        {m.teamB[0]} &amp; {m.teamB[1]}
-                                      </strong>
+                                      {isDuoStageRow && (
+                                        <>
+                                          <strong>
+                                            {m.tournamentStageLabel}
+                                          </strong>
+                                          <span
+                                            className="font-display tabular-nums"
+                                            style={{
+                                              fontSize: "14px",
+                                              fontWeight: 700,
+                                              padding: "1px 7px",
+                                              borderRadius: "999px",
+                                              backgroundColor:
+                                                "var(--bg-elevated)",
+                                            }}
+                                          >
+                                            {m.scoreA}V – {m.scoreB}D
+                                          </span>
+                                        </>
+                                      )}
+                                      {!isDuoStageRow && (
+                                        <>
+                                          <strong>
+                                            {m.teamA[0]} &amp; {m.teamA[1]}
+                                          </strong>
+                                          <span
+                                            className="font-display tabular-nums"
+                                            style={{
+                                              fontSize: "16px",
+                                              fontWeight: 800,
+                                              padding: "1px 7px",
+                                              borderRadius: "999px",
+                                              backgroundColor:
+                                                "var(--bg-elevated)",
+                                            }}
+                                          >
+                                            {m.scoreA} – {m.scoreB}
+                                          </span>
+                                          <strong>
+                                            {m.teamB[0]} &amp; {m.teamB[1]}
+                                          </strong>
+                                        </>
+                                      )}
                                     </div>
 
                                     <div
@@ -2995,28 +3316,32 @@ export function ClassementView() {
                                         gap: "6px",
                                       }}
                                     >
-                                      <button
-                                        type="button"
-                                        className="btn btn-sm btn-secondary"
-                                        style={{
-                                          minHeight: "24px",
-                                          padding: "0 8px",
-                                          borderRadius: "999px",
-                                          fontSize: "11px",
-                                        }}
-                                        onClick={() => {
-                                          if (isAccOpen) {
-                                            setExpandedMatchAccordionKey(null);
-                                          } else {
-                                            setExpandedMatchAccordionKey(accKey);
-                                          }
-                                        }}
-                                      >
-                                        {isAccOpen &&
-                                          `▲ Masquer donnes (${m.deals.length})`}
-                                        {!isAccOpen &&
-                                          `▼ Suivi donnes (${m.deals.length})`}
-                                      </button>
+                                      {(!isDuoStageRow || m.deals.length > 0) && (
+                                        <button
+                                          type="button"
+                                          className="btn btn-sm btn-secondary"
+                                          style={{
+                                            minHeight: "24px",
+                                            padding: "0 8px",
+                                            borderRadius: "999px",
+                                            fontSize: "11px",
+                                          }}
+                                          onClick={() => {
+                                            if (isAccOpen) {
+                                              setExpandedMatchAccordionKey(null);
+                                            } else {
+                                              setExpandedMatchAccordionKey(
+                                                accKey,
+                                              );
+                                            }
+                                          }}
+                                        >
+                                          {isAccOpen &&
+                                            `▲ Masquer donnes (${m.deals.length})`}
+                                          {!isAccOpen &&
+                                            `▼ Suivi donnes (${m.deals.length})`}
+                                        </button>
+                                      )}
 
                                       {m.casualGameId !== null && (
                                         <button

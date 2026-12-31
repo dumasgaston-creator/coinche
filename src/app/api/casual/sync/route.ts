@@ -277,9 +277,71 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
 
       let migratedGamesCount = 0;
+      let migratedTournamentsCount = 0;
 
       const snapshot = await savePersistedSeasonState(
-        ({ directory, games, adjustments, markAdminPurge }) => {
+        ({
+          directory,
+          games,
+          adjustments,
+          archivedTournaments,
+          playerAliases,
+          markAdminPurge,
+        }) => {
+          playerAliases.set(guestKey, targetPseudo);
+
+          for (const [archId, arch] of archivedTournaments.entries()) {
+            const snap = arch.snapshotState;
+            if (snap === undefined || snap === null || !Array.isArray(snap.teams)) {
+              continue;
+            }
+            let archChanged = false;
+            const nextTeams = snap.teams.map((team) => {
+              let p1Linked = team.player1LinkedAccount;
+              let p2Linked = team.player2LinkedAccount;
+              const p1Key = normalizeComparisonKey(team.player1Name);
+              const p2Key = normalizeComparisonKey(team.player2Name);
+              const p1LinkedKey = normalizeComparisonKey(p1Linked ?? "");
+              const p2LinkedKey = normalizeComparisonKey(p2Linked ?? "");
+
+              if (
+                p1Key === guestKey &&
+                (p1LinkedKey.length === 0 || p1LinkedKey === guestKey)
+              ) {
+                p1Linked = targetPseudo;
+                archChanged = true;
+              }
+              if (
+                p2Key === guestKey &&
+                (p2LinkedKey.length === 0 || p2LinkedKey === guestKey)
+              ) {
+                p2Linked = targetPseudo;
+                archChanged = true;
+              }
+              if (
+                p1Linked === team.player1LinkedAccount &&
+                p2Linked === team.player2LinkedAccount
+              ) {
+                return team;
+              }
+              return {
+                ...team,
+                player1LinkedAccount: p1Linked,
+                player2LinkedAccount: p2Linked,
+              };
+            });
+            if (archChanged) {
+              migratedTournamentsCount += 1;
+              archivedTournaments.set(archId, {
+                ...arch,
+                snapshotState: {
+                  ...snap,
+                  teams: nextTeams,
+                },
+              });
+            }
+          }
+
           for (const [gId, game] of games.entries()) {
             let changed = false;
             const replaceIfGuest = (name: string): string => {
@@ -352,11 +414,24 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         },
       );
 
+      const summaryParts: string[] = [];
+      if (migratedGamesCount > 0) {
+        summaryParts.push(`${migratedGamesCount} partie(s) BAR`);
+      }
+      if (migratedTournamentsCount > 0) {
+        summaryParts.push(`${migratedTournamentsCount} tournoi(s)`);
+      }
+      let summaryLabel = "alias enregistré";
+      if (summaryParts.length > 0) {
+        summaryLabel = `${summaryParts.join(" et ")} récupéré(s)`;
+      }
+
       return NextResponse.json(
         {
           ok: true,
           migratedGamesCount,
-          message: `Profil « ${cleanGuest} » rallié à ton compte @${targetPseudo} (${migratedGamesCount} partie(s) récupérée(s)) !`,
+          migratedTournamentsCount,
+          message: `Profil « ${cleanGuest} » rallié à ton compte @${targetPseudo} (${summaryLabel}) !`,
           snapshot,
         },
         { status: 200 },

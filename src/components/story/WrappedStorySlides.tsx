@@ -182,7 +182,8 @@ export function WrappedBracketSlide(props: WrappedSlideCommonProps) {
 
 // SLIDE 3 : Top 5 Classement General Elo en direct (barres GPU scaleX + roll-up)
 export function WrappedLeaderboardSlide(props: WrappedSlideCommonProps) {
-  const { games, directory, archivedTournaments } = useCasualGamesStore();
+  const { games, directory, archivedTournaments, playerAliases } =
+    useCasualGamesStore();
   const { state: tournamentState } = useTournamentStore();
 
   const topFive = useMemo(() => {
@@ -205,13 +206,14 @@ export function WrappedLeaderboardSlide(props: WrappedSlideCommonProps) {
       tournamentState,
       directory,
       snaps,
+      playerAliases,
     );
     const placed = all.filter((p) => p.isPlaced);
     if (placed.length >= 3) {
       return placed.slice(0, 5);
     }
     return all.slice(0, 5);
-  }, [games, tournamentState, directory, archivedTournaments]);
+  }, [games, tournamentState, directory, archivedTournaments, playerAliases]);
 
   const [animatedScores, setAnimatedScores] = useState<number[]>(() =>
     topFive.map((p) => p.annualPoints),

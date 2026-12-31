@@ -6,23 +6,37 @@ import {
   findUnifiedTeam,
   formatOptionalTeamNickname,
   formatPlayersPrimaryName,
+  type UnifiedMatchRecord,
   type UnifiedTournamentState,
 } from "@/lib/tournament/live-store-types";
 import { isUploadedNonRankedExcelTournament } from "@/lib/tournament/excel-test-tournament";
 import { isNetworkSyncDisabled } from "@/lib/offline/offline-mode";
 import {
+  ELO_TOURNAMENT_PHASE_WIN_K,
+  ELO_TOURNAMENT_STAGE_DELTAS,
+  ELO_TOURNAMENT_STAGE_LABELS,
   INITIAL_ELO_RATING,
   computeEloMatchDeltas,
   computeExpectedEloScore,
   computeMatchKFactor,
   getEloMarginTier,
+  resolveTournamentTeamStages,
+  type TournamentFinalStage,
+  type TournamentMatchPhase,
 } from "@/lib/casual/elo-engine";
+import { resolveCanonicalPlayerName } from "@/lib/casual/player-aliases";
 
 export {
+  ELO_TOURNAMENT_PHASE_WIN_K,
+  ELO_TOURNAMENT_STAGE_DELTAS,
+  ELO_TOURNAMENT_STAGE_LABELS,
   INITIAL_ELO_RATING,
   computeEloMatchDeltas,
   computeMatchKFactor,
   getEloMarginTier,
+  resolveTournamentTeamStages,
+  type TournamentFinalStage,
+  type TournamentMatchPhase,
 };
 
 export const CASUAL_STORE_KEY = "coincheirb-casual-games-v2";
@@ -231,6 +245,7 @@ export interface PlayerMatchHistoryEntry {
   eloDelta: number;
   eloAfter: number;
   status: "in_progress" | "completed" | "forfeit";
+  tournamentStageLabel?: string | null;
   deals: PlayerMatchHistoryDeal[];
   disputeStatus: "open" | "resolved" | null;
   disputeBy: string | null;
@@ -255,6 +270,7 @@ export interface DuoMatchHistoryEntry {
   duoEloDelta: number;
   duoEloAfter: number;
   status: "in_progress" | "completed" | "forfeit";
+  tournamentStageLabel?: string | null;
   deals: PlayerMatchHistoryDeal[];
   disputeStatus: "open" | "resolved" | null;
   disputeBy: string | null;
@@ -1117,15 +1133,96 @@ export function deleteCasualGameFromStore(gameId: string): CasualGameRecord[] {
 function resolveEffectiveTournamentPlayerName(
   rawName: string,
   linkedAccount: string | null | undefined,
+  playerAliases?: Readonly<Record<string, string>>,
 ): string {
   if (
     linkedAccount !== undefined &&
     linkedAccount !== null &&
     linkedAccount.trim().length > 0
   ) {
-    return sanitizePlainName(linkedAccount);
+    return resolveCanonicalPlayerName(linkedAccount, playerAliases);
   }
-  return sanitizePlainName(rawName);
+  return resolveCanonicalPlayerName(rawName, playerAliases);
+}
+
+const TOURNAMENT_PHASE_ORDER: Readonly<Record<TournamentMatchPhase, number>> = {
+  pool: 0,
+  round_of_16: 1,
+  quarterfinals: 2,
+  semifinals: 3,
+  final: 4,
+};
+
+// Evite le double-comptage si un tournoi archive traine encore dans le live state
+function collectRankedTournamentSnapshots(
+  tournamentState: UnifiedTournamentState,
+  archivedSnapshots?: readonly UnifiedTournamentState[],
+): UnifiedTournamentState[] {
+  const result: UnifiedTournamentState[] = [];
+  const seenKeys = new Set<string>();
+
+  const pushUnique = (snap: UnifiedTournamentState | null | undefined) => {
+    if (
+      snap === null ||
+      snap === undefined ||
+      !Array.isArray(snap.teams) ||
+      snap.teams.length === 0 ||
+      isUploadedNonRankedExcelTournament(snap)
+    ) {
+      return;
+    }
+    const titleKey = normalizeComparisonKey(snap.tournament.title || "");
+    const dateKey = (snap.tournament.eventDate || "").trim();
+    let dedupeKey = `${titleKey}::${dateKey}`;
+    if (dateKey.length === 0) {
+      dedupeKey = `${titleKey}::${snap.matches.length}`;
+    }
+    if (seenKeys.has(dedupeKey)) {
+      return;
+    }
+    seenKeys.add(dedupeKey);
+    result.push(snap);
+  };
+
+  if (archivedSnapshots !== undefined) {
+    for (const snap of archivedSnapshots) {
+      pushUnique(snap);
+    }
+  }
+  pushUnique(tournamentState);
+  return result;
+}
+
+function sortTournamentMatchesByPhase(
+  matches: readonly UnifiedMatchRecord[],
+): UnifiedMatchRecord[] {
+  return [...matches].sort((a, b) => {
+    const phaseA = TOURNAMENT_PHASE_ORDER[a.phase] ?? 99;
+    const phaseB = TOURNAMENT_PHASE_ORDER[b.phase] ?? 99;
+    if (phaseA !== phaseB) {
+      return phaseA - phaseB;
+    }
+    if (a.roundNumber !== b.roundNumber) {
+      return a.roundNumber - b.roundNumber;
+    }
+    return (a.bracketSlot ?? 0) - (b.bracketSlot ?? 0);
+  });
+}
+
+function formatTournamentPhaseLabel(phase: TournamentMatchPhase): string {
+  if (phase === "pool") {
+    return "Poules";
+  }
+  if (phase === "round_of_16") {
+    return "8e de finale";
+  }
+  if (phase === "quarterfinals") {
+    return "Quart de finale";
+  }
+  if (phase === "semifinals") {
+    return "Demi-finale";
+  }
+  return "Finale";
 }
 
 /**
@@ -1330,16 +1427,25 @@ export function computeCombinedAnnualLeaderboard(
   tournamentState: UnifiedTournamentState,
   directoryEntries?: readonly SchoolPlayerDirectoryEntry[],
   archivedSnapshots?: readonly UnifiedTournamentState[],
+  playerAliases?: Readonly<Record<string, string>>,
 ): PlayerAnnualStandingLive[] {
   const map = new Map<string, InternalPlayerAcc>();
   const dir = directoryEntries ?? readPlayerDirectory();
   const dirByKey = new Map<string, SchoolPlayerDirectoryEntry>();
   for (const entry of dir) {
-    dirByKey.set(entry.normalizedKey, entry);
+    const canonName = resolveCanonicalPlayerName(entry.name, playerAliases);
+    const canonKey = normalizeComparisonKey(canonName);
+    if (canonKey.length > 0) {
+      dirByKey.set(canonKey, {
+        ...entry,
+        name: canonName,
+        normalizedKey: canonKey,
+      });
+    }
   }
 
   const ensurePlayer = (rawName: string): InternalPlayerAcc => {
-    const clean = sanitizePlainName(rawName);
+    const clean = resolveCanonicalPlayerName(rawName, playerAliases);
     const key = normalizeComparisonKey(clean);
     const existing = map.get(key);
     if (existing !== undefined) {
@@ -1390,27 +1496,11 @@ export function computeCombinedAnnualLeaderboard(
     ensurePlayer(entry.name);
   }
 
-  // Rassemble tous les tournois a comptabiliser (archives + tournoi actif),
-  // en excluant uniquement les tournois marques hors classement annuel (ex. tournoi Excel uploade).
-  const allTournaments: UnifiedTournamentState[] = [];
-  if (archivedSnapshots !== undefined) {
-    for (const snap of archivedSnapshots) {
-      if (
-        snap &&
-        Array.isArray(snap.teams) &&
-        snap.teams.length > 0 &&
-        !isUploadedNonRankedExcelTournament(snap)
-      ) {
-        allTournaments.push(snap);
-      }
-    }
-  }
-  if (
-    tournamentState.teams.length > 0 &&
-    !isUploadedNonRankedExcelTournament(tournamentState)
-  ) {
-    allTournaments.push(tournamentState);
-  }
+  // Rassemble et deduplique les tournois (archives + actif) hors tournois Excel non classes
+  const allTournaments = collectRankedTournamentSnapshots(
+    tournamentState,
+    archivedSnapshots,
+  );
 
   // Detection automatique des homonymes au sein d'un meme tournoi
   // (ex. Maxence / Thomas vs Maxence / Ghezzouz, ou Mathis / Timeo vs Mathis / Showshow)
@@ -1422,16 +1512,36 @@ export function computeCombinedAnnualLeaderboard(
     if (team === null) {
       return null;
     }
-    const p1Clean = sanitizePlainName(team.player1Name);
-    const p2Clean = sanitizePlainName(team.player2Name);
+    const p1Clean = resolveEffectiveTournamentPlayerName(
+      team.player1Name,
+      team.player1LinkedAccount,
+      playerAliases,
+    );
+    const p2Clean = resolveEffectiveTournamentPlayerName(
+      team.player2Name,
+      team.player2LinkedAccount,
+      playerAliases,
+    );
     const p1Key = normalizeComparisonKey(p1Clean);
     const p2Key = normalizeComparisonKey(p2Clean);
 
     let p1Count = 0;
     let p2Count = 0;
     for (const other of tState.teams) {
-      const o1 = normalizeComparisonKey(other.player1Name);
-      const o2 = normalizeComparisonKey(other.player2Name);
+      const o1 = normalizeComparisonKey(
+        resolveEffectiveTournamentPlayerName(
+          other.player1Name,
+          other.player1LinkedAccount,
+          playerAliases,
+        ),
+      );
+      const o2 = normalizeComparisonKey(
+        resolveEffectiveTournamentPlayerName(
+          other.player2Name,
+          other.player2LinkedAccount,
+          playerAliases,
+        ),
+      );
       if (o1 === p1Key || o2 === p1Key) {
         p1Count += 1;
       }
@@ -1474,16 +1584,25 @@ export function computeCombinedAnnualLeaderboard(
     isTournament: boolean;
     isKnockout: boolean;
     isFinal: boolean;
+    tournamentPhase: TournamentMatchPhase | null;
     capots: number;
     generales: number;
     coinches: number;
     sameQuartetGameNumber?: number;
   }) => {
     const allFourKeys = new Set([
-      normalizeComparisonKey(params.sideA[0]),
-      normalizeComparisonKey(params.sideA[1]),
-      normalizeComparisonKey(params.sideB[0]),
-      normalizeComparisonKey(params.sideB[1]),
+      normalizeComparisonKey(
+        resolveCanonicalPlayerName(params.sideA[0], playerAliases),
+      ),
+      normalizeComparisonKey(
+        resolveCanonicalPlayerName(params.sideA[1], playerAliases),
+      ),
+      normalizeComparisonKey(
+        resolveCanonicalPlayerName(params.sideB[0], playerAliases),
+      ),
+      normalizeComparisonKey(
+        resolveCanonicalPlayerName(params.sideB[1], playerAliases),
+      ),
     ]);
     // Anti-triche : un meme joueur ne peut pas jouer contre lui-meme ou occuper 2 places a la table
     if (!params.isTournament && allFourKeys.size < 4) {
@@ -1552,6 +1671,7 @@ export function computeCombinedAnnualLeaderboard(
       winnerSide: params.winnerSide,
       isTournament: params.isTournament,
       isFinal: params.isFinal,
+      tournamentPhase: params.tournamentPhase,
       sameQuartetGameNumber: params.sameQuartetGameNumber,
     });
 
@@ -1593,7 +1713,7 @@ export function computeCombinedAnnualLeaderboard(
         acc.pointsScored += side.scored;
         acc.pointsConceded += side.conceded;
 
-        if (!eloResult.countsWinLoss) {
+        if (!params.isTournament && !eloResult.countsWinLoss) {
           continue;
         }
 
@@ -1603,16 +1723,12 @@ export function computeCombinedAnnualLeaderboard(
           acc.tournamentGames += 1;
         } else {
           acc.casualGames += 1;
-        }
-
-        acc.annualPoints = Math.max(100, acc.annualPoints + playerDelta);
-
-        if (params.isTournament) {
-          acc.tournamentPoints += playerDelta;
-        } else if (playerDelta >= 0) {
-          acc.casualWinPoints += playerDelta;
-        } else {
-          acc.casualLossPenaltyPoints += Math.abs(playerDelta);
+          acc.annualPoints = Math.max(100, acc.annualPoints + playerDelta);
+          if (playerDelta >= 0) {
+            acc.casualWinPoints += playerDelta;
+          } else {
+            acc.casualLossPenaltyPoints += Math.abs(playerDelta);
+          }
         }
 
         if (side.won) {
@@ -1682,10 +1798,18 @@ export function computeCombinedAnnualLeaderboard(
     if (reachesRankedThreshold) {
       const dayKey = (game.createdAt ?? "").slice(0, 10);
       const sortedPlayers = [
-        normalizeComparisonKey(game.teamA[0]),
-        normalizeComparisonKey(game.teamA[1]),
-        normalizeComparisonKey(game.teamB[0]),
-        normalizeComparisonKey(game.teamB[1]),
+        normalizeComparisonKey(
+          resolveCanonicalPlayerName(game.teamA[0], playerAliases),
+        ),
+        normalizeComparisonKey(
+          resolveCanonicalPlayerName(game.teamA[1], playerAliases),
+        ),
+        normalizeComparisonKey(
+          resolveCanonicalPlayerName(game.teamB[0], playerAliases),
+        ),
+        normalizeComparisonKey(
+          resolveCanonicalPlayerName(game.teamB[1], playerAliases),
+        ),
       ]
         .sort()
         .join("::");
@@ -1719,6 +1843,7 @@ export function computeCombinedAnnualLeaderboard(
       isTournament: false,
       isKnockout: false,
       isFinal: false,
+      tournamentPhase: null,
       capots,
       generales,
       coinches,
@@ -1726,9 +1851,9 @@ export function computeCombinedAnnualLeaderboard(
     });
   }
 
-  // 2. Matchs de tournois officiels Coinch'Eirb (archives + actif)
+  // 2. Matchs de tournois officiels Coinch'Eirb (archives + actif, tries par phase)
   for (const tState of allTournaments) {
-    for (const match of tState.matches) {
+    for (const match of sortTournamentMatchesByPhase(tState.matches)) {
       if (
         (match.status !== "completed" && match.status !== "forfeit") ||
         match.winnerTeamId === null ||
@@ -1778,10 +1903,33 @@ export function computeCombinedAnnualLeaderboard(
         isTournament: true,
         isKnockout: match.phase !== "pool",
         isFinal: match.phase === "final",
+        tournamentPhase: match.phase,
         capots,
         generales,
         coinches,
       });
+    }
+
+    // Bareme fixe non cumulatif : un seul delta par tournoi selon le stade final atteint
+    const stagesByTeam = resolveTournamentTeamStages({
+      teams: tState.teams,
+      matches: tState.matches,
+      tournamentStatus: tState.tournament.status,
+    });
+    for (const [teamId, stage] of stagesByTeam.entries()) {
+      const pair = getDisambiguatedTeamPlayers(tState, teamId);
+      if (pair === null) {
+        continue;
+      }
+      const stageDelta = ELO_TOURNAMENT_STAGE_DELTAS[stage];
+      for (const playerName of pair) {
+        if (playerName.length === 0) {
+          continue;
+        }
+        const acc = ensurePlayer(playerName);
+        acc.annualPoints = Math.max(100, acc.annualPoints + stageDelta);
+        acc.tournamentPoints += stageDelta;
+      }
     }
   }
 
@@ -1829,7 +1977,7 @@ export function computeCombinedAnnualLeaderboard(
 
     list.push({
       rank: 0,
-      isPlaced: acc.gamesPlayed >= PLACEMENT_MIN_GAMES,
+      isPlaced: acc.casualGames >= PLACEMENT_MIN_GAMES,
       playerKey: acc.key,
       displayName: acc.displayName,
       department: acc.department,
@@ -1860,15 +2008,23 @@ export function computeCombinedAnnualLeaderboard(
   }
 
   list.sort((a, b) => {
-    // Les joueurs classes (>= 3 parties) passent toujours avant les joueurs en placement (< 3 parties)
+    // Placement uniquement sur les vraies parties au BAR
     if (a.isPlaced !== b.isPlaced) {
       if (a.isPlaced) {
         return -1;
       }
       return 1;
     }
-    if (!a.isPlaced && b.gamesPlayed !== a.gamesPlayed) {
-      return b.gamesPlayed - a.gamesPlayed;
+    if (!a.isPlaced) {
+      if (b.casualGames !== a.casualGames) {
+        return b.casualGames - a.casualGames;
+      }
+      if (b.annualPoints !== a.annualPoints) {
+        return b.annualPoints - a.annualPoints;
+      }
+      if (b.gamesPlayed !== a.gamesPlayed) {
+        return b.gamesPlayed - a.gamesPlayed;
+      }
     }
     if (b.annualPoints !== a.annualPoints) {
       return b.annualPoints - a.annualPoints;
@@ -1925,12 +2081,16 @@ interface InternalTeamAcc {
   bestWinStreak: number;
 }
 
-function makeCanonicalPairKey(nameA: string, nameB: string): {
+function makeCanonicalPairKey(
+  nameA: string,
+  nameB: string,
+  playerAliases?: Readonly<Record<string, string>>,
+): {
   key: string;
   ordered: [string, string];
 } {
-  const cleanA = sanitizePlainName(nameA);
-  const cleanB = sanitizePlainName(nameB);
+  const cleanA = resolveCanonicalPlayerName(nameA, playerAliases);
+  const cleanB = resolveCanonicalPlayerName(nameB, playerAliases);
   const keyA = normalizeComparisonKey(cleanA);
   const keyB = normalizeComparisonKey(cleanB);
   if (keyA.localeCompare(keyB, "fr") <= 0) {
@@ -1949,12 +2109,21 @@ export function computeEnseirbTeamLeaderboard(
   tournamentState: UnifiedTournamentState,
   directoryEntries?: readonly SchoolPlayerDirectoryEntry[],
   archivedSnapshots?: readonly UnifiedTournamentState[],
+  playerAliases?: Readonly<Record<string, string>>,
 ): TeamAnnualStandingLive[] {
   const map = new Map<string, InternalTeamAcc>();
   const dir = directoryEntries ?? readPlayerDirectory();
   const dirByKey = new Map<string, SchoolPlayerDirectoryEntry>();
   for (const entry of dir) {
-    dirByKey.set(entry.normalizedKey, entry);
+    const canonName = resolveCanonicalPlayerName(entry.name, playerAliases);
+    const canonKey = normalizeComparisonKey(canonName);
+    if (canonKey.length > 0) {
+      dirByKey.set(canonKey, {
+        ...entry,
+        name: canonName,
+        normalizedKey: canonKey,
+      });
+    }
   }
 
   const ensureTeam = (
@@ -1963,12 +2132,12 @@ export function computeEnseirbTeamLeaderboard(
     optionalNickname?: string | null,
     optionalPromo?: string | null,
   ): InternalTeamAcc | null => {
-    const clean1 = sanitizePlainName(rawP1);
-    const clean2 = sanitizePlainName(rawP2);
+    const clean1 = resolveCanonicalPlayerName(rawP1, playerAliases);
+    const clean2 = resolveCanonicalPlayerName(rawP2, playerAliases);
     if (clean1.length === 0 || clean2.length === 0) {
       return null;
     }
-    const canonical = makeCanonicalPairKey(clean1, clean2);
+    const canonical = makeCanonicalPairKey(clean1, clean2, playerAliases);
     const existing = map.get(canonical.key);
     if (existing !== undefined) {
       if (
@@ -2020,25 +2189,10 @@ export function computeEnseirbTeamLeaderboard(
     return created;
   };
 
-  const allTournaments: UnifiedTournamentState[] = [];
-  if (archivedSnapshots !== undefined) {
-    for (const snap of archivedSnapshots) {
-      if (
-        snap &&
-        Array.isArray(snap.teams) &&
-        snap.teams.length > 0 &&
-        !isUploadedNonRankedExcelTournament(snap)
-      ) {
-        allTournaments.push(snap);
-      }
-    }
-  }
-  if (
-    tournamentState.teams.length > 0 &&
-    !isUploadedNonRankedExcelTournament(tournamentState)
-  ) {
-    allTournaments.push(tournamentState);
-  }
+  const allTournaments = collectRankedTournamentSnapshots(
+    tournamentState,
+    archivedSnapshots,
+  );
 
   // 1. Pre-enregistre tous les binomes inscrits aux tournois
   for (const tState of allTournaments) {
@@ -2048,7 +2202,17 @@ export function computeEnseirbTeamLeaderboard(
         t.player1Name,
         t.player2Name,
       );
-      ensureTeam(t.player1Name, t.player2Name, nick, t.promotionLabel);
+      const effP1 = resolveEffectiveTournamentPlayerName(
+        t.player1Name,
+        t.player1LinkedAccount,
+        playerAliases,
+      );
+      const effP2 = resolveEffectiveTournamentPlayerName(
+        t.player2Name,
+        t.player2LinkedAccount,
+        playerAliases,
+      );
+      ensureTeam(effP1, effP2, nick, t.promotionLabel);
     }
   }
 
@@ -2063,6 +2227,7 @@ export function computeEnseirbTeamLeaderboard(
     isTournament: boolean;
     isKnockout: boolean;
     isFinal: boolean;
+    tournamentPhase: TournamentMatchPhase | null;
     capotsA: number;
     capotsB: number;
     generalesA: number;
@@ -2089,6 +2254,7 @@ export function computeEnseirbTeamLeaderboard(
       winnerSide: params.winnerSide,
       isTournament: params.isTournament,
       isFinal: params.isFinal,
+      tournamentPhase: params.tournamentPhase,
     });
 
     const applySide = (
@@ -2107,7 +2273,7 @@ export function computeEnseirbTeamLeaderboard(
       acc.pointsScored += scored;
       acc.pointsConceded += conceded;
 
-      if (!eloResult.countsWinLoss) {
+      if (!params.isTournament && !eloResult.countsWinLoss) {
         return;
       }
 
@@ -2115,11 +2281,11 @@ export function computeEnseirbTeamLeaderboard(
       acc.capotsCount += capots;
       acc.generalesCount += generales;
       acc.coinchesCount += coinches;
-      acc.teamPoints = Math.max(100, acc.teamPoints + eloDelta);
 
       if (params.isTournament) {
         acc.tournamentMatchesPlayed += 1;
       } else {
+        acc.teamPoints = Math.max(100, acc.teamPoints + eloDelta);
         acc.casualMatchesPlayed += 1;
       }
 
@@ -2224,6 +2390,7 @@ export function computeEnseirbTeamLeaderboard(
       isTournament: false,
       isKnockout: false,
       isFinal: false,
+      tournamentPhase: null,
       capotsA,
       capotsB,
       generalesA,
@@ -2233,9 +2400,9 @@ export function computeEnseirbTeamLeaderboard(
     });
   }
 
-  // 3. Matchs de tournois officiels Coinch'Eirb (archives + actif)
+  // 3. Matchs de tournois officiels Coinch'Eirb (archives + actif, tries par phase)
   for (const tState of allTournaments) {
-    for (const match of tState.matches) {
+    for (const match of sortTournamentMatchesByPhase(tState.matches)) {
       if (
         (match.status !== "completed" && match.status !== "forfeit") ||
         match.winnerTeamId === null
@@ -2307,18 +2474,22 @@ export function computeEnseirbTeamLeaderboard(
       const pA1 = resolveEffectiveTournamentPlayerName(
         teamA.player1Name,
         teamA.player1LinkedAccount,
+        playerAliases,
       );
       const pA2 = resolveEffectiveTournamentPlayerName(
         teamA.player2Name,
         teamA.player2LinkedAccount,
+        playerAliases,
       );
       const pB1 = resolveEffectiveTournamentPlayerName(
         teamB.player1Name,
         teamB.player1LinkedAccount,
+        playerAliases,
       );
       const pB2 = resolveEffectiveTournamentPlayerName(
         teamB.player2Name,
         teamB.player2LinkedAccount,
+        playerAliases,
       );
 
       recordTeamMatch({
@@ -2332,6 +2503,7 @@ export function computeEnseirbTeamLeaderboard(
         isTournament: true,
         isKnockout: match.phase !== "pool",
         isFinal: match.phase === "final",
+        tournamentPhase: match.phase,
         capotsA,
         capotsB,
         generalesA,
@@ -2339,6 +2511,34 @@ export function computeEnseirbTeamLeaderboard(
         coinchesA,
         coinchesB,
       });
+    }
+
+    // Bareme fixe non cumulatif : un seul delta par tournoi et par duo
+    const stagesByTeam = resolveTournamentTeamStages({
+      teams: tState.teams,
+      matches: tState.matches,
+      tournamentStatus: tState.tournament.status,
+    });
+    for (const [teamId, stage] of stagesByTeam.entries()) {
+      const teamObj = findUnifiedTeam(tState.teams, teamId);
+      if (teamObj === null) {
+        continue;
+      }
+      const effP1 = resolveEffectiveTournamentPlayerName(
+        teamObj.player1Name,
+        teamObj.player1LinkedAccount,
+        playerAliases,
+      );
+      const effP2 = resolveEffectiveTournamentPlayerName(
+        teamObj.player2Name,
+        teamObj.player2LinkedAccount,
+        playerAliases,
+      );
+      const acc = ensureTeam(effP1, effP2);
+      if (acc !== null) {
+        const stageDelta = ELO_TOURNAMENT_STAGE_DELTAS[stage];
+        acc.teamPoints = Math.max(100, acc.teamPoints + stageDelta);
+      }
     }
   }
 
@@ -2350,7 +2550,7 @@ export function computeEnseirbTeamLeaderboard(
     }
     out.push({
       rank: 0,
-      isPlaced: acc.matchesPlayed >= DUO_PLACEMENT_MIN_GAMES,
+      isPlaced: acc.casualMatchesPlayed >= DUO_PLACEMENT_MIN_GAMES,
       teamKey: acc.teamKey,
       player1Name: acc.player1Name,
       player2Name: acc.player2Name,
@@ -2385,6 +2585,9 @@ export function computeEnseirbTeamLeaderboard(
       }
       return 1;
     }
+    if (!a.isPlaced && b.casualMatchesPlayed !== a.casualMatchesPlayed) {
+      return b.casualMatchesPlayed - a.casualMatchesPlayed;
+    }
     if (b.teamPoints !== a.teamPoints) {
       return b.teamPoints - a.teamPoints;
     }
@@ -2396,9 +2599,6 @@ export function computeEnseirbTeamLeaderboard(
     }
     if (b.netBalance !== a.netBalance) {
       return b.netBalance - a.netBalance;
-    }
-    if (!a.isPlaced && b.matchesPlayed !== a.matchesPlayed) {
-      return b.matchesPlayed - a.matchesPlayed;
     }
     return a.pairLabel.localeCompare(b.pairLabel, "fr");
   });
@@ -2429,13 +2629,20 @@ export function computePlayerMatchHistoryMap(
   casualGames: readonly CasualGameRecord[],
   tournamentState: UnifiedTournamentState,
   archivedSnapshots?: readonly UnifiedTournamentState[],
+  playerAliases?: Readonly<Record<string, string>>,
 ): Map<string, PlayerMatchHistoryEntry[]> {
   const historyByPlayer = new Map<string, PlayerMatchHistoryEntry[]>();
   const eloByPlayer = new Map<string, number>();
   const winsByPlayer = new Map<string, number>();
 
+  const getPlayerKey = (rawName: string): string => {
+    return normalizeComparisonKey(
+      resolveCanonicalPlayerName(rawName, playerAliases),
+    );
+  };
+
   const getPlayerWins = (rawName: string): number => {
-    const key = normalizeComparisonKey(sanitizePlainName(rawName));
+    const key = getPlayerKey(rawName);
     if (key.length === 0) {
       return 0;
     }
@@ -2453,7 +2660,7 @@ export function computePlayerMatchHistoryMap(
   };
 
   const getPlayerElo = (rawName: string): number => {
-    const key = normalizeComparisonKey(sanitizePlainName(rawName));
+    const key = getPlayerKey(rawName);
     if (key.length === 0) {
       return INITIAL_ELO_RATING;
     }
@@ -2487,12 +2694,12 @@ export function computePlayerMatchHistoryMap(
       continue;
     }
     const keysA = [
-      normalizeComparisonKey(sanitizePlainName(game.teamA[0])),
-      normalizeComparisonKey(sanitizePlainName(game.teamA[1])),
+      getPlayerKey(game.teamA[0]),
+      getPlayerKey(game.teamA[1]),
     ];
     const keysB = [
-      normalizeComparisonKey(sanitizePlainName(game.teamB[0])),
-      normalizeComparisonKey(sanitizePlainName(game.teamB[1])),
+      getPlayerKey(game.teamB[0]),
+      getPlayerKey(game.teamB[1]),
     ];
     const allFour = new Set([...keysA, ...keysB].filter((k) => k.length > 0));
 
@@ -2616,29 +2823,17 @@ export function computePlayerMatchHistoryMap(
     }
   }
 
-  // 2. Matchs de tournois officiels (archives + actif, hors tournois exclus du classement annuel)
-  const allTournaments: UnifiedTournamentState[] = [];
-  if (archivedSnapshots !== undefined) {
-    for (const snap of archivedSnapshots) {
-      if (
-        snap &&
-        Array.isArray(snap.teams) &&
-        snap.teams.length > 0 &&
-        !isUploadedNonRankedExcelTournament(snap)
-      ) {
-        allTournaments.push(snap);
-      }
-    }
-  }
-  if (
-    tournamentState.teams.length > 0 &&
-    !isUploadedNonRankedExcelTournament(tournamentState)
-  ) {
-    allTournaments.push(tournamentState);
-  }
+  // 2. Matchs de tournois officiels (archives + actif, dedupliques et tries par phase)
+  const allTournaments = collectRankedTournamentSnapshots(
+    tournamentState,
+    archivedSnapshots,
+  );
 
   for (const tState of allTournaments) {
-    for (const match of tState.matches) {
+    const tourneyWinsByTeam = new Map<string, number>();
+    const tourneyLossesByTeam = new Map<string, number>();
+
+    for (const match of sortTournamentMatchesByPhase(tState.matches)) {
       if (
         (match.status !== "completed" && match.status !== "forfeit") ||
         match.winnerTeamId === null ||
@@ -2653,38 +2848,50 @@ export function computePlayerMatchHistoryMap(
         continue;
       }
       const pairA: [string, string] = [
-        resolveEffectiveTournamentPlayerName(tA.player1Name, tA.player1LinkedAccount),
-        resolveEffectiveTournamentPlayerName(tA.player2Name, tA.player2LinkedAccount),
+        resolveEffectiveTournamentPlayerName(
+          tA.player1Name,
+          tA.player1LinkedAccount,
+          playerAliases,
+        ),
+        resolveEffectiveTournamentPlayerName(
+          tA.player2Name,
+          tA.player2LinkedAccount,
+          playerAliases,
+        ),
       ];
       const pairB: [string, string] = [
-        resolveEffectiveTournamentPlayerName(tB.player1Name, tB.player1LinkedAccount),
-        resolveEffectiveTournamentPlayerName(tB.player2Name, tB.player2LinkedAccount),
+        resolveEffectiveTournamentPlayerName(
+          tB.player1Name,
+          tB.player1LinkedAccount,
+          playerAliases,
+        ),
+        resolveEffectiveTournamentPlayerName(
+          tB.player2Name,
+          tB.player2LinkedAccount,
+          playerAliases,
+        ),
       ];
 
       let winnerSide: "team_a" | "team_b" = "team_a";
       if (match.winnerTeamId === tB.id) {
         winnerSide = "team_b";
+        tourneyWinsByTeam.set(tB.id, (tourneyWinsByTeam.get(tB.id) ?? 0) + 1);
+        tourneyLossesByTeam.set(
+          tA.id,
+          (tourneyLossesByTeam.get(tA.id) ?? 0) + 1,
+        );
+      } else {
+        tourneyWinsByTeam.set(tA.id, (tourneyWinsByTeam.get(tA.id) ?? 0) + 1);
+        tourneyLossesByTeam.set(
+          tB.id,
+          (tourneyLossesByTeam.get(tB.id) ?? 0) + 1,
+        );
       }
 
       const eloA0 = getPlayerElo(pairA[0]);
       const eloA1 = getPlayerElo(pairA[1]);
       const eloB0 = getPlayerElo(pairB[0]);
       const eloB1 = getPlayerElo(pairB[1]);
-
-      const res = computeEloMatchDeltas({
-        teamAElo: (eloA0 + eloA1) / 2,
-        teamBElo: (eloB0 + eloB1) / 2,
-        teamAPlayers: [eloA0, eloA1],
-        teamBPlayers: [eloB0, eloB1],
-        teamAPlayerWins: [getPlayerWins(pairA[0]), getPlayerWins(pairA[1])],
-        teamBPlayerWins: [getPlayerWins(pairB[0]), getPlayerWins(pairB[1])],
-        leaderMaxWins: getLeaderMaxWins(),
-        scoreA: match.scoreTeamA,
-        scoreB: match.scoreTeamB,
-        winnerSide,
-        isTournament: true,
-        isFinal: match.phase === "final",
-      });
 
       const dealsMapped: PlayerMatchHistoryDeal[] = match.deals.map((d) => ({
         id: d.id,
@@ -2707,24 +2914,23 @@ export function computePlayerMatchHistoryMap(
         keys: string[];
         elosBefore: number[];
         side: "team_a" | "team_b";
-        deltas: [number, number];
         won: boolean;
       }> = [
         {
           keys: keysA,
           elosBefore: [eloA0, eloA1],
           side: "team_a",
-          deltas: res.playerDeltasA,
           won: winnerSide === "team_a",
         },
         {
           keys: keysB,
           elosBefore: [eloB0, eloB1],
           side: "team_b",
-          deltas: res.playerDeltasB,
           won: winnerSide === "team_b",
         },
       ];
+
+      const tourneyLocationLabel = `${tState.tournament.title || "Tournoi Coinch'Eirb"} · ${formatTournamentPhaseLabel(match.phase)}`;
 
       for (const sp of sides) {
         for (let i = 0; i < sp.keys.length; i += 1) {
@@ -2733,9 +2939,6 @@ export function computePlayerMatchHistoryMap(
             continue;
           }
           const before = sp.elosBefore[i] ?? INITIAL_ELO_RATING;
-          const playerDelta = sp.deltas[i] ?? 0;
-          const after = Math.max(100, before + playerDelta);
-          eloByPlayer.set(pk, after);
           if (sp.won) {
             winsByPlayer.set(pk, (winsByPlayer.get(pk) ?? 0) + 1);
           }
@@ -2744,17 +2947,17 @@ export function computePlayerMatchHistoryMap(
             casualGameId: null,
             source: "tournament",
             dateIso: tState.tournament.eventDateLabel || "Tournoi officiel",
-            locationLabel: tState.tournament.title || "Tournoi Coinch'Eirb",
+            locationLabel: tourneyLocationLabel,
             teamA: pairA,
             teamB: pairB,
             playerSide: sp.side,
             scoreA: match.scoreTeamA,
             scoreB: match.scoreTeamB,
             won: sp.won,
-            countsElo: true,
+            countsElo: false,
             eloBefore: before,
-            eloDelta: playerDelta,
-            eloAfter: after,
+            eloDelta: 0,
+            eloAfter: before,
             status: match.status,
             deals: dealsMapped,
             disputeStatus: null,
@@ -2763,6 +2966,70 @@ export function computePlayerMatchHistoryMap(
             disputeDealNumber: null,
           });
         }
+      }
+    }
+
+    // Resume unique du palier final non cumulatif pour ce tournoi
+    const stagesByTeam = resolveTournamentTeamStages({
+      teams: tState.teams,
+      matches: tState.matches,
+      tournamentStatus: tState.tournament.status,
+    });
+    const tTitle = tState.tournament.title || "Tournoi Coinch'Eirb";
+    for (const [teamId, stage] of stagesByTeam.entries()) {
+      const teamObj = findUnifiedTeam(tState.teams, teamId);
+      if (teamObj === null) {
+        continue;
+      }
+      const pair: [string, string] = [
+        resolveEffectiveTournamentPlayerName(
+          teamObj.player1Name,
+          teamObj.player1LinkedAccount,
+          playerAliases,
+        ),
+        resolveEffectiveTournamentPlayerName(
+          teamObj.player2Name,
+          teamObj.player2LinkedAccount,
+          playerAliases,
+        ),
+      ];
+      const stageDelta = ELO_TOURNAMENT_STAGE_DELTAS[stage];
+      const stageLabel = ELO_TOURNAMENT_STAGE_LABELS[stage];
+      const tWins = tourneyWinsByTeam.get(teamId) ?? 0;
+      const tLosses = tourneyLossesByTeam.get(teamId) ?? 0;
+
+      for (const pName of pair) {
+        const pk = normalizeComparisonKey(pName);
+        if (pk.length === 0) {
+          continue;
+        }
+        const before = getPlayerElo(pName);
+        const after = Math.max(100, before + stageDelta);
+        eloByPlayer.set(pk, after);
+        pushEntry(pk, {
+          matchId: `${tState.tournament.id}-stage-${teamId}`,
+          casualGameId: null,
+          source: "tournament",
+          dateIso: tState.tournament.eventDateLabel || "Tournoi officiel",
+          locationLabel: `${tTitle} · Palier : ${stageLabel}`,
+          teamA: pair,
+          teamB: ["", ""],
+          playerSide: "team_a",
+          scoreA: tWins,
+          scoreB: tLosses,
+          won: stageDelta > 0,
+          countsElo: true,
+          eloBefore: before,
+          eloDelta: stageDelta,
+          eloAfter: after,
+          status: "completed",
+          tournamentStageLabel: stageLabel,
+          deals: [],
+          disputeStatus: null,
+          disputeBy: null,
+          disputeReason: null,
+          disputeDealNumber: null,
+        });
       }
     }
   }
@@ -2782,6 +3049,7 @@ export function computeDuoMatchHistoryMap(
   casualGames: readonly CasualGameRecord[],
   tournamentState: UnifiedTournamentState,
   archivedSnapshots?: readonly UnifiedTournamentState[],
+  playerAliases?: Readonly<Record<string, string>>,
 ): Map<string, DuoMatchHistoryEntry[]> {
   const historyByDuo = new Map<string, DuoMatchHistoryEntry[]>();
   const eloByDuo = new Map<string, number>();
@@ -2814,8 +3082,16 @@ export function computeDuoMatchHistoryMap(
     if (game.localOnly === true) {
       continue;
     }
-    const keyA = makeCanonicalPairKey(game.teamA[0], game.teamA[1]).key;
-    const keyB = makeCanonicalPairKey(game.teamB[0], game.teamB[1]).key;
+    const keyA = makeCanonicalPairKey(
+      game.teamA[0],
+      game.teamA[1],
+      playerAliases,
+    ).key;
+    const keyB = makeCanonicalPairKey(
+      game.teamB[0],
+      game.teamB[1],
+      playerAliases,
+    ).key;
     const eloA = getDuoElo(keyA);
     const eloB = getDuoElo(keyB);
 
@@ -2909,28 +3185,16 @@ export function computeDuoMatchHistoryMap(
     });
   }
 
-  const allTournaments: UnifiedTournamentState[] = [];
-  if (archivedSnapshots !== undefined) {
-    for (const snap of archivedSnapshots) {
-      if (
-        snap &&
-        Array.isArray(snap.teams) &&
-        snap.teams.length > 0 &&
-        !isUploadedNonRankedExcelTournament(snap)
-      ) {
-        allTournaments.push(snap);
-      }
-    }
-  }
-  if (
-    tournamentState.teams.length > 0 &&
-    !isUploadedNonRankedExcelTournament(tournamentState)
-  ) {
-    allTournaments.push(tournamentState);
-  }
+  const allTournaments = collectRankedTournamentSnapshots(
+    tournamentState,
+    archivedSnapshots,
+  );
 
   for (const tState of allTournaments) {
-    for (const match of tState.matches) {
+    const tourneyWinsByTeam = new Map<string, number>();
+    const tourneyLossesByTeam = new Map<string, number>();
+
+    for (const match of sortTournamentMatchesByPhase(tState.matches)) {
       if (
         (match.status !== "completed" && match.status !== "forfeit") ||
         match.winnerTeamId === null ||
@@ -2945,37 +3209,49 @@ export function computeDuoMatchHistoryMap(
         continue;
       }
       const pairA: [string, string] = [
-        resolveEffectiveTournamentPlayerName(tA.player1Name, tA.player1LinkedAccount),
-        resolveEffectiveTournamentPlayerName(tA.player2Name, tA.player2LinkedAccount),
+        resolveEffectiveTournamentPlayerName(
+          tA.player1Name,
+          tA.player1LinkedAccount,
+          playerAliases,
+        ),
+        resolveEffectiveTournamentPlayerName(
+          tA.player2Name,
+          tA.player2LinkedAccount,
+          playerAliases,
+        ),
       ];
       const pairB: [string, string] = [
-        resolveEffectiveTournamentPlayerName(tB.player1Name, tB.player1LinkedAccount),
-        resolveEffectiveTournamentPlayerName(tB.player2Name, tB.player2LinkedAccount),
+        resolveEffectiveTournamentPlayerName(
+          tB.player1Name,
+          tB.player1LinkedAccount,
+          playerAliases,
+        ),
+        resolveEffectiveTournamentPlayerName(
+          tB.player2Name,
+          tB.player2LinkedAccount,
+          playerAliases,
+        ),
       ];
-      const keyA = makeCanonicalPairKey(pairA[0], pairA[1]).key;
-      const keyB = makeCanonicalPairKey(pairB[0], pairB[1]).key;
+      const keyA = makeCanonicalPairKey(pairA[0], pairA[1], playerAliases).key;
+      const keyB = makeCanonicalPairKey(pairB[0], pairB[1], playerAliases).key;
       const eloA = getDuoElo(keyA);
       const eloB = getDuoElo(keyB);
 
       let winnerSide: "team_a" | "team_b" = "team_a";
       if (match.winnerTeamId === tB.id) {
         winnerSide = "team_b";
+        tourneyWinsByTeam.set(tB.id, (tourneyWinsByTeam.get(tB.id) ?? 0) + 1);
+        tourneyLossesByTeam.set(
+          tA.id,
+          (tourneyLossesByTeam.get(tA.id) ?? 0) + 1,
+        );
+      } else {
+        tourneyWinsByTeam.set(tA.id, (tourneyWinsByTeam.get(tA.id) ?? 0) + 1);
+        tourneyLossesByTeam.set(
+          tB.id,
+          (tourneyLossesByTeam.get(tB.id) ?? 0) + 1,
+        );
       }
-
-      const res = computeEloMatchDeltas({
-        teamAElo: eloA,
-        teamBElo: eloB,
-        scoreA: match.scoreTeamA,
-        scoreB: match.scoreTeamB,
-        winnerSide,
-        isTournament: true,
-        isFinal: match.phase === "final",
-      });
-
-      const afterA = Math.max(100, eloA + res.deltaA);
-      const afterB = Math.max(100, eloB + res.deltaB);
-      eloByDuo.set(keyA, afterA);
-      eloByDuo.set(keyB, afterB);
 
       const dealsMapped: PlayerMatchHistoryDeal[] = match.deals.map((d) => ({
         id: d.id,
@@ -2985,22 +3261,24 @@ export function computeDuoMatchHistoryMap(
         specialTag: d.specialAnnouncement ?? null,
       }));
 
+      const tourneyLocationLabel = `${tState.tournament.title || "Tournoi Coinch'Eirb"} · ${formatTournamentPhaseLabel(match.phase)}`;
+
       pushDuoEntry(keyA, {
         matchId: `${tState.tournament.id}-${match.id}`,
         casualGameId: null,
         source: "tournament",
         dateIso: tState.tournament.eventDateLabel || "Tournoi officiel",
-        locationLabel: tState.tournament.title || "Tournoi Coinch'Eirb",
+        locationLabel: tourneyLocationLabel,
         teamA: pairA,
         teamB: pairB,
         duoSide: "team_a",
         scoreA: match.scoreTeamA,
         scoreB: match.scoreTeamB,
         won: winnerSide === "team_a",
-        countsElo: true,
+        countsElo: false,
         duoEloBefore: eloA,
-        duoEloDelta: res.deltaA,
-        duoEloAfter: afterA,
+        duoEloDelta: 0,
+        duoEloAfter: eloA,
         status: match.status,
         deals: dealsMapped,
         disputeStatus: null,
@@ -3014,19 +3292,75 @@ export function computeDuoMatchHistoryMap(
         casualGameId: null,
         source: "tournament",
         dateIso: tState.tournament.eventDateLabel || "Tournoi officiel",
-        locationLabel: tState.tournament.title || "Tournoi Coinch'Eirb",
+        locationLabel: tourneyLocationLabel,
         teamA: pairA,
         teamB: pairB,
         duoSide: "team_b",
         scoreA: match.scoreTeamA,
         scoreB: match.scoreTeamB,
         won: winnerSide === "team_b",
-        countsElo: true,
+        countsElo: false,
         duoEloBefore: eloB,
-        duoEloDelta: res.deltaB,
-        duoEloAfter: afterB,
+        duoEloDelta: 0,
+        duoEloAfter: eloB,
         status: match.status,
         deals: dealsMapped,
+        disputeStatus: null,
+        disputeBy: null,
+        disputeReason: null,
+        disputeDealNumber: null,
+      });
+    }
+
+    // Resume unique du palier final non cumulatif pour ce duo
+    const stagesByTeam = resolveTournamentTeamStages({
+      teams: tState.teams,
+      matches: tState.matches,
+      tournamentStatus: tState.tournament.status,
+    });
+    const tTitle = tState.tournament.title || "Tournoi Coinch'Eirb";
+    for (const [teamId, stage] of stagesByTeam.entries()) {
+      const teamObj = findUnifiedTeam(tState.teams, teamId);
+      if (teamObj === null) {
+        continue;
+      }
+      const pair: [string, string] = [
+        resolveEffectiveTournamentPlayerName(
+          teamObj.player1Name,
+          teamObj.player1LinkedAccount,
+          playerAliases,
+        ),
+        resolveEffectiveTournamentPlayerName(
+          teamObj.player2Name,
+          teamObj.player2LinkedAccount,
+          playerAliases,
+        ),
+      ];
+      const duoKey = makeCanonicalPairKey(pair[0], pair[1], playerAliases).key;
+      const stageDelta = ELO_TOURNAMENT_STAGE_DELTAS[stage];
+      const stageLabel = ELO_TOURNAMENT_STAGE_LABELS[stage];
+      const before = getDuoElo(duoKey);
+      const after = Math.max(100, before + stageDelta);
+      eloByDuo.set(duoKey, after);
+      pushDuoEntry(duoKey, {
+        matchId: `${tState.tournament.id}-stage-${teamId}`,
+        casualGameId: null,
+        source: "tournament",
+        dateIso: tState.tournament.eventDateLabel || "Tournoi officiel",
+        locationLabel: `${tTitle} · Palier : ${stageLabel}`,
+        teamA: pair,
+        teamB: ["", ""],
+        duoSide: "team_a",
+        scoreA: tourneyWinsByTeam.get(teamId) ?? 0,
+        scoreB: tourneyLossesByTeam.get(teamId) ?? 0,
+        won: stageDelta > 0,
+        countsElo: true,
+        duoEloBefore: before,
+        duoEloDelta: stageDelta,
+        duoEloAfter: after,
+        status: "completed",
+        tournamentStageLabel: stageLabel,
+        deals: [],
         disputeStatus: null,
         disputeBy: null,
         disputeReason: null,

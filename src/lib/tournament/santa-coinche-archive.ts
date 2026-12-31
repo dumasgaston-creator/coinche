@@ -175,7 +175,7 @@ export const SANTA_COINCHE_ARCHIVED_TOURNAMENT: ArchivedTournamentRecord = {
         "isForfeit": false,
         "seedOrder": 1,
         "player1LinkedAccount": null,
-        "player2LinkedAccount": null
+        "player2LinkedAccount": "Big_mamat"
       },
       {
         "id": "team-02-582",
@@ -189,7 +189,7 @@ export const SANTA_COINCHE_ARCHIVED_TOURNAMENT: ArchivedTournamentRecord = {
         "isForfeit": false,
         "seedOrder": 2,
         "player1LinkedAccount": null,
-        "player2LinkedAccount": null
+        "player2LinkedAccount": "Tawa33"
       },
       {
         "id": "team-03-582",
@@ -203,7 +203,7 @@ export const SANTA_COINCHE_ARCHIVED_TOURNAMENT: ArchivedTournamentRecord = {
         "isForfeit": false,
         "seedOrder": 3,
         "player1LinkedAccount": null,
-        "player2LinkedAccount": null
+        "player2LinkedAccount": "Kieran"
       },
       {
         "id": "team-04-582",
@@ -287,7 +287,7 @@ export const SANTA_COINCHE_ARCHIVED_TOURNAMENT: ArchivedTournamentRecord = {
         "isForfeit": false,
         "seedOrder": 9,
         "player1LinkedAccount": null,
-        "player2LinkedAccount": null
+        "player2LinkedAccount": "Grizlilian"
       },
       {
         "id": "team-10-582",

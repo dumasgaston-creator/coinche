@@ -12,6 +12,10 @@ import {
   computeCombinedAnnualLeaderboard,
   type CasualGameRecord,
 } from "@/lib/casual/casual-store";
+import {
+  expandPlayerIdentityKeys,
+  resolveCanonicalPlayerName,
+} from "@/lib/casual/player-aliases";
 import { normalizeComparisonKey } from "@/lib/security/sanitize";
 import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
 
@@ -75,27 +79,50 @@ function matchesAnyKey(rawName: string, keys: readonly string[]): boolean {
 function buildPlayerIdentityKeys(
   account: ClubAccountProfile | null,
   explicitPlayerNames?: readonly string[],
+  playerAliases?: Readonly<Record<string, string>>,
 ): string[] {
-  const keys: string[] = [];
-  const addKey = (raw: string | null | undefined) => {
-    if (raw === null || raw === undefined) {
-      return;
-    }
-    const norm = normalizeComparisonKey(raw);
-    if (norm.length > 0 && !keys.includes(norm)) {
-      keys.push(norm);
-    }
-  };
+  const rawNames: string[] = [];
   if (account !== null) {
-    addKey(account.pseudo);
-    addKey(account.firstName);
+    if (account.pseudo.length > 0) {
+      rawNames.push(account.pseudo);
+    }
+    if (account.firstName.length > 0) {
+      rawNames.push(account.firstName);
+    }
   }
   if (explicitPlayerNames !== undefined) {
     for (const name of explicitPlayerNames) {
-      addKey(name);
+      if (name.length > 0) {
+        rawNames.push(name);
+      }
     }
   }
-  return keys;
+  return expandPlayerIdentityKeys(rawNames, playerAliases);
+}
+
+function teamPlayerMatchesKeys(
+  rawName: string,
+  linkedAccount: string | null | undefined,
+  keys: readonly string[],
+  playerAliases?: Readonly<Record<string, string>>,
+): boolean {
+  if (matchesAnyKey(rawName, keys)) {
+    return true;
+  }
+  const canonRaw = resolveCanonicalPlayerName(rawName, playerAliases);
+  if (matchesAnyKey(canonRaw, keys)) {
+    return true;
+  }
+  if (linkedAccount !== null && linkedAccount !== undefined && linkedAccount.trim().length > 0) {
+    if (matchesAnyKey(linkedAccount, keys)) {
+      return true;
+    }
+    const canonLinked = resolveCanonicalPlayerName(linkedAccount, playerAliases);
+    if (matchesAnyKey(canonLinked, keys)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function parseTimestampMs(raw: string | null | undefined): number {
@@ -143,6 +170,7 @@ export function evaluateCreatorChallenge(params: {
   casualGames: readonly CasualGameRecord[];
   tournamentState: UnifiedTournamentState | null;
   archivedSnapshots?: readonly UnifiedTournamentState[];
+  playerAliases?: Readonly<Record<string, string>>;
 }): CreatorChallengeSummary {
   const isCreator = isCreatorPseudo(params.account?.pseudo);
   if (isCreator) {
@@ -157,7 +185,11 @@ export function evaluateCreatorChallenge(params: {
     };
   }
 
-  const playerKeys = buildPlayerIdentityKeys(params.account, params.playerKeys);
+  const playerKeys = buildPlayerIdentityKeys(
+    params.account,
+    params.playerKeys,
+    params.playerAliases,
+  );
   if (playerKeys.length === 0) {
     return {
       isCreator: false,
@@ -222,11 +254,31 @@ export function evaluateCreatorChallenge(params: {
         continue;
       }
       const playerInA =
-        matchesAnyKey(teamA.player1Name, playerKeys) ||
-        matchesAnyKey(teamA.player2Name, playerKeys);
+        teamPlayerMatchesKeys(
+          teamA.player1Name,
+          teamA.player1LinkedAccount,
+          playerKeys,
+          params.playerAliases,
+        ) ||
+        teamPlayerMatchesKeys(
+          teamA.player2Name,
+          teamA.player2LinkedAccount,
+          playerKeys,
+          params.playerAliases,
+        );
       const playerInB =
-        matchesAnyKey(teamB.player1Name, playerKeys) ||
-        matchesAnyKey(teamB.player2Name, playerKeys);
+        teamPlayerMatchesKeys(
+          teamB.player1Name,
+          teamB.player1LinkedAccount,
+          playerKeys,
+          params.playerAliases,
+        ) ||
+        teamPlayerMatchesKeys(
+          teamB.player2Name,
+          teamB.player2LinkedAccount,
+          playerKeys,
+          params.playerAliases,
+        );
       const creatorInA =
         matchesAnyKey(teamA.player1Name, CREATOR_PLAYER_KEYS) ||
         matchesAnyKey(teamA.player2Name, CREATOR_PLAYER_KEYS);
@@ -290,9 +342,14 @@ export function evaluatePlayerBadges(params: {
   casualGames: readonly CasualGameRecord[];
   tournamentState: UnifiedTournamentState | null;
   archivedSnapshots?: readonly UnifiedTournamentState[];
+  playerAliases?: Readonly<Record<string, string>>;
 }): PlayerBadgesSnapshot {
   const isCreator = isCreatorPseudo(params.account?.pseudo);
-  const playerKeys = buildPlayerIdentityKeys(params.account, params.playerKeys);
+  const playerKeys = buildPlayerIdentityKeys(
+    params.account,
+    params.playerKeys,
+    params.playerAliases,
+  );
   const creatorChallenge = evaluateCreatorChallenge(params);
 
   // Collecte des stats reelles sur les parties terminees
@@ -415,12 +472,32 @@ export function evaluatePlayerBadges(params: {
         }
         const inA =
           teamA !== undefined &&
-          (matchesAnyKey(teamA.player1Name, playerKeys) ||
-            matchesAnyKey(teamA.player2Name, playerKeys));
+          (teamPlayerMatchesKeys(
+            teamA.player1Name,
+            teamA.player1LinkedAccount,
+            playerKeys,
+            params.playerAliases,
+          ) ||
+            teamPlayerMatchesKeys(
+              teamA.player2Name,
+              teamA.player2LinkedAccount,
+              playerKeys,
+              params.playerAliases,
+            ));
         const inB =
           teamB !== undefined &&
-          (matchesAnyKey(teamB.player1Name, playerKeys) ||
-            matchesAnyKey(teamB.player2Name, playerKeys));
+          (teamPlayerMatchesKeys(
+            teamB.player1Name,
+            teamB.player1LinkedAccount,
+            playerKeys,
+            params.playerAliases,
+          ) ||
+            teamPlayerMatchesKeys(
+              teamB.player2Name,
+              teamB.player2LinkedAccount,
+              playerKeys,
+              params.playerAliases,
+            ));
         if (!inA && !inB) {
           continue;
         }
@@ -463,6 +540,7 @@ export function evaluatePlayerBadges(params: {
       params.tournamentState,
       undefined,
       params.archivedSnapshots,
+      params.playerAliases,
     );
     for (const row of standings) {
       if (

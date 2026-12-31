@@ -75,6 +75,7 @@ interface SharedCasualSnapshot {
   directory: SchoolPlayerDirectoryEntry[];
   archivedTournaments: ArchivedTournamentItem[];
   adjustments: PlayerAdjustmentItem[];
+  playerAliases: Record<string, string>;
   playerWarnings: PlayerWarningItem[];
 }
 
@@ -91,6 +92,7 @@ const sharedState: SharedCasualSnapshot = {
   directory: [],
   archivedTournaments: [],
   adjustments: [],
+  playerAliases: {},
   playerWarnings: [],
 };
 
@@ -106,6 +108,10 @@ function refreshSharedLocalOnly(): void {
   sharedState.games = readCasualGames();
   sharedState.directory = readPlayerDirectory();
   notifyAllSubscribers();
+}
+
+export function refreshCasualSyncNow(): void {
+  syncFromServerShared(true);
 }
 
 function syncFromServerShared(force: boolean): void {
@@ -131,6 +137,7 @@ function syncFromServerShared(force: boolean): void {
         games?: CasualGameRecord[];
         archivedTournaments?: ArchivedTournamentItem[];
         adjustments?: PlayerAdjustmentItem[];
+        playerAliases?: Record<string, string>;
         playerWarnings?: PlayerWarningItem[];
         communityMemes?: CommunityMemeItem[];
         resetAt?: string;
@@ -244,6 +251,9 @@ function syncFromServerShared(force: boolean): void {
       }
       if (Array.isArray(payload.adjustments)) {
         sharedState.adjustments = payload.adjustments;
+      }
+      if (payload.playerAliases !== undefined && payload.playerAliases !== null) {
+        sharedState.playerAliases = payload.playerAliases;
       }
       if (Array.isArray(payload.playerWarnings)) {
         sharedState.playerWarnings = payload.playerWarnings;
@@ -381,6 +391,7 @@ export function useCasualGamesStore(): {
   directory: SchoolPlayerDirectoryEntry[];
   archivedTournaments: ArchivedTournamentItem[];
   adjustments: PlayerAdjustmentItem[];
+  playerAliases: Record<string, string>;
   playerWarnings: PlayerWarningItem[];
   hydrated: boolean;
 } {
@@ -392,6 +403,9 @@ export function useCasualGamesStore(): {
     ArchivedTournamentItem[]
   >([]);
   const [adjustments, setAdjustments] = useState<PlayerAdjustmentItem[]>([]);
+  const [playerAliases, setPlayerAliases] = useState<Record<string, string>>(
+    {},
+  );
   const [playerWarnings, setPlayerWarnings] = useState<PlayerWarningItem[]>([]);
   const [hydrated, setHydrated] = useState<boolean>(false);
 
@@ -401,6 +415,7 @@ export function useCasualGamesStore(): {
       setDirectory(sharedState.directory);
       setArchivedTournaments(sharedState.archivedTournaments);
       setAdjustments(sharedState.adjustments);
+      setPlayerAliases(sharedState.playerAliases);
       setPlayerWarnings(sharedState.playerWarnings);
     };
 
@@ -420,6 +435,7 @@ export function useCasualGamesStore(): {
     directory,
     archivedTournaments,
     adjustments,
+    playerAliases,
     playerWarnings,
     hydrated,
   };

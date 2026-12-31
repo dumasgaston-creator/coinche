@@ -1,8 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  ELO_TOURNAMENT_STAGE_DELTAS,
   computeEloMatchDeltas,
   computeMatchKFactor,
+  getTournamentStageEloDelta,
+  resolveTournamentTeamStages,
 } from "../src/lib/casual/elo-engine.ts";
 
 describe("Elo 2v2 Coinche (variance maitrisee, bouclier fort+nul, malus duo de 2 forts)", () => {
@@ -174,5 +177,150 @@ describe("Elo 2v2 Coinche (variance maitrisee, bouclier fort+nul, malus duo de 2
     });
     assert.equal(g1000.deltaA, 16);
     assert.equal(g2000.deltaA, 23);
+  });
+
+  it("met K=0 par match en tournoi (Elo attribue une seule fois par palier final)", () => {
+    assert.equal(
+      computeMatchKFactor({
+        maxScore: 600,
+        isTournament: true,
+        isFinal: false,
+        tournamentPhase: "pool",
+      }),
+      0,
+    );
+    assert.equal(
+      computeMatchKFactor({
+        maxScore: 500,
+        isTournament: true,
+        isFinal: false,
+        tournamentPhase: "round_of_16",
+      }),
+      0,
+    );
+    assert.equal(
+      computeMatchKFactor({
+        maxScore: 600,
+        isTournament: true,
+        isFinal: false,
+        tournamentPhase: "quarterfinals",
+      }),
+      0,
+    );
+    assert.equal(
+      computeMatchKFactor({
+        maxScore: 700,
+        isTournament: true,
+        isFinal: false,
+        tournamentPhase: "semifinals",
+      }),
+      0,
+    );
+    assert.equal(
+      computeMatchKFactor({
+        maxScore: 1000,
+        isTournament: true,
+        isFinal: true,
+        tournamentPhase: "final",
+      }),
+      0,
+    );
+
+    const finalMatch = computeEloMatchDeltas({
+      teamAElo: 1000,
+      teamBElo: 1000,
+      scoreA: 1000,
+      scoreB: 750,
+      winnerSide: "team_a",
+      isTournament: true,
+      isFinal: true,
+      tournamentPhase: "final",
+    });
+
+    assert.equal(finalMatch.countsWinLoss, false);
+    assert.equal(finalMatch.deltaA, 0);
+    assert.equal(finalMatch.deltaB, 0);
+    assert.deepEqual(finalMatch.playerDeltasA, [0, 0]);
+    assert.deepEqual(finalMatch.playerDeltasB, [0, 0]);
+  });
+
+  it("applique le bareme fixe non cumulatif par palier final atteint", () => {
+    assert.deepEqual(ELO_TOURNAMENT_STAGE_DELTAS, {
+      pool_eliminated: -25,
+      round_of_16: 25,
+      quarterfinals: 40,
+      semifinals: 75,
+      finalist: 105,
+      winner: 145,
+    });
+    assert.equal(getTournamentStageEloDelta("pool_eliminated"), -25);
+    assert.equal(getTournamentStageEloDelta("winner"), 145);
+
+    // Poules encore en cours : aucun palier attribue (carte vide)
+    const poolOnly = resolveTournamentTeamStages({
+      teams: [{ id: "t1" }, { id: "t2" }],
+      matches: [
+        {
+          phase: "pool",
+          status: "completed",
+          teamAId: "t1",
+          teamBId: "t2",
+          winnerTeamId: "t1",
+        },
+      ],
+      tournamentStatus: "pools",
+    });
+    assert.equal(poolOnly.size, 0);
+
+    // Format <= 15 equipes sans 8es (Santa Coinche)
+    const qfBracket = resolveTournamentTeamStages({
+      teams: [
+        { id: "win" },
+        { id: "fin" },
+        { id: "sf" },
+        { id: "qf" },
+        { id: "pool" },
+        { id: "dns" },
+      ],
+      matches: [
+        { phase: "pool", status: "completed", teamAId: "pool", teamBId: "qf", winnerTeamId: "qf" },
+        { phase: "quarterfinals", status: "completed", teamAId: "win", teamBId: "qf", winnerTeamId: "win" },
+        { phase: "semifinals", status: "completed", teamAId: "win", teamBId: "sf", winnerTeamId: "win" },
+        { phase: "final", status: "completed", teamAId: "win", teamBId: "fin", winnerTeamId: "win" },
+      ],
+      tournamentStatus: "completed",
+    });
+    assert.equal(qfBracket.get("win"), "winner");
+    assert.equal(qfBracket.get("fin"), "finalist");
+    assert.equal(qfBracket.get("sf"), "semifinals");
+    assert.equal(qfBracket.get("qf"), "quarterfinals");
+    assert.equal(qfBracket.get("pool"), "pool_eliminated");
+    assert.equal(qfBracket.get("dns"), undefined);
+
+    // Format >= 16 equipes avec 8es
+    const r16Bracket = resolveTournamentTeamStages({
+      teams: [
+        { id: "win" },
+        { id: "fin" },
+        { id: "sf" },
+        { id: "qf" },
+        { id: "r16" },
+        { id: "pool" },
+      ],
+      matches: [
+        { phase: "pool", status: "completed", teamAId: "pool", teamBId: "r16", winnerTeamId: "r16" },
+        { phase: "round_of_16", status: "completed", teamAId: "win", teamBId: "r16", winnerTeamId: "win" },
+        { phase: "quarterfinals", status: "completed", teamAId: "win", teamBId: "qf", winnerTeamId: "win" },
+        { phase: "semifinals", status: "completed", teamAId: "win", teamBId: "sf", winnerTeamId: "win" },
+        { phase: "final", status: "completed", teamAId: "win", teamBId: "fin", winnerTeamId: "win" },
+      ],
+      tournamentStatus: "completed",
+    });
+    assert.equal(r16Bracket.get("r16"), "round_of_16");
+    assert.equal(r16Bracket.get("qf"), "quarterfinals");
+    assert.equal(r16Bracket.get("sf"), "semifinals");
+    assert.equal(r16Bracket.get("fin"), "finalist");
+    assert.equal(r16Bracket.get("win"), "winner");
+    assert.equal(r16Bracket.get("pool"), "pool_eliminated");
   });
 });

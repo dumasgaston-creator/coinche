@@ -11,27 +11,168 @@ export const ELO_STACKED_DUO_WIN_FACTOR = 0.7;
 export const ELO_STACKED_DUO_LOSS_FACTOR = 1.3;
 export const ELO_BAR_K_PER_1000 = 32;
 export const ELO_BAR_K_MAX = 48;
-export const ELO_TOURNAMENT_K_PER_1000 = 80;
-export const ELO_TOURNAMENT_K_MAX = 120;
 
-// Calcule K selon la longueur du match : racine carree plafonnee au BAR (max 48 < tournoi), proportionnel en tournoi
+export type TournamentMatchPhase =
+  | "pool"
+  | "round_of_16"
+  | "quarterfinals"
+  | "semifinals"
+  | "final";
+
+export type TournamentFinalStage =
+  | "pool_eliminated"
+  | "round_of_16"
+  | "quarterfinals"
+  | "semifinals"
+  | "finalist"
+  | "winner";
+
+// Bareme fixe non cumulatif (seul le stade final atteint compte)
+export const ELO_TOURNAMENT_STAGE_DELTAS: Readonly<
+  Record<TournamentFinalStage, number>
+> = {
+  pool_eliminated: -25,
+  round_of_16: 25,
+  quarterfinals: 40,
+  semifinals: 75,
+  finalist: 105,
+  winner: 145,
+};
+
+export const ELO_TOURNAMENT_STAGE_LABELS: Readonly<
+  Record<TournamentFinalStage, string>
+> = {
+  pool_eliminated: "Éliminé en poules",
+  round_of_16: "8es de finale",
+  quarterfinals: "Quarts de finale",
+  semifinals: "Demi-finales",
+  finalist: "Finaliste (2e)",
+  winner: "Vainqueur (1er)",
+};
+
+export const ELO_TOURNAMENT_PHASE_WIN_K: Readonly<
+  Record<TournamentMatchPhase, number>
+> = {
+  pool: 0,
+  round_of_16: 0,
+  quarterfinals: 0,
+  semifinals: 0,
+  final: 0,
+};
+export const ELO_TOURNAMENT_LOSS_FACTOR = 0;
+
+export function getTournamentStageEloDelta(stage: TournamentFinalStage): number {
+  return ELO_TOURNAMENT_STAGE_DELTAS[stage];
+}
+
+// Attribue un seul palier final non cumulatif par equipe (vide si poules en cours)
+export function resolveTournamentTeamStages(params: {
+  teams: ReadonlyArray<{ id: string }>;
+  matches: ReadonlyArray<{
+    phase: TournamentMatchPhase;
+    status: string;
+    teamAId: string | null;
+    teamBId: string | null;
+    winnerTeamId: string | null;
+  }>;
+  tournamentStatus?: string;
+}): Map<string, TournamentFinalStage> {
+  const result = new Map<string, TournamentFinalStage>();
+  let hasAssignedKnockoutMatch = false;
+  for (const m of params.matches) {
+    if (
+      m.phase !== "pool" &&
+      m.status !== "bye" &&
+      (m.teamAId !== null || m.teamBId !== null)
+    ) {
+      hasAssignedKnockoutMatch = true;
+      break;
+    }
+  }
+
+  if (!hasAssignedKnockoutMatch && params.tournamentStatus !== "completed") {
+    return result;
+  }
+
+  const finalTeams = new Set<string>();
+  const semiTeams = new Set<string>();
+  const qfTeams = new Set<string>();
+  const r16Teams = new Set<string>();
+  const playedAnyMatch = new Set<string>();
+  let finalWinnerId: string | null = null;
+
+  for (const m of params.matches) {
+    if (m.status === "completed" || m.status === "forfeit") {
+      if (m.teamAId !== null) {
+        playedAnyMatch.add(m.teamAId);
+      }
+      if (m.teamBId !== null) {
+        playedAnyMatch.add(m.teamBId);
+      }
+    }
+
+    if (m.phase === "pool" || m.status === "bye") {
+      continue;
+    }
+
+    let bucket: Set<string> | null = null;
+    if (m.phase === "final") {
+      bucket = finalTeams;
+      if (
+        (m.status === "completed" || m.status === "forfeit") &&
+        m.winnerTeamId !== null
+      ) {
+        finalWinnerId = m.winnerTeamId;
+      }
+    } else if (m.phase === "semifinals") {
+      bucket = semiTeams;
+    } else if (m.phase === "quarterfinals") {
+      bucket = qfTeams;
+    } else if (m.phase === "round_of_16") {
+      bucket = r16Teams;
+    }
+
+    if (bucket !== null) {
+      if (m.teamAId !== null) {
+        bucket.add(m.teamAId);
+      }
+      if (m.teamBId !== null) {
+        bucket.add(m.teamBId);
+      }
+    }
+  }
+
+  for (const team of params.teams) {
+    if (finalWinnerId !== null && finalWinnerId === team.id) {
+      result.set(team.id, "winner");
+    } else if (finalTeams.has(team.id)) {
+      result.set(team.id, "finalist");
+    } else if (semiTeams.has(team.id)) {
+      result.set(team.id, "semifinals");
+    } else if (qfTeams.has(team.id)) {
+      result.set(team.id, "quarterfinals");
+    } else if (r16Teams.has(team.id)) {
+      result.set(team.id, "round_of_16");
+    } else if (playedAnyMatch.has(team.id)) {
+      result.set(team.id, "pool_eliminated");
+    }
+  }
+
+  return result;
+}
+
+// Calcule K : 0 par match en tournoi (palier final fixe), courbe racine carree plafonnee au BAR
 export function computeMatchKFactor(params: {
   maxScore: number;
   isTournament: boolean;
   isFinal: boolean;
+  tournamentPhase?: TournamentMatchPhase | null;
 }): number {
-  if (!params.isTournament && params.maxScore < 500) {
+  if (params.isTournament) {
     return 0;
   }
-  if (params.isTournament) {
-    const effectiveScore = Math.max(500, params.maxScore);
-    let baseK = Math.round(
-      (ELO_TOURNAMENT_K_PER_1000 * effectiveScore) / 1000,
-    );
-    if (params.isFinal && baseK < ELO_TOURNAMENT_K_PER_1000) {
-      baseK = ELO_TOURNAMENT_K_PER_1000;
-    }
-    return Math.min(ELO_TOURNAMENT_K_MAX, Math.max(40, baseK));
+  if (params.maxScore < 500) {
+    return 0;
   }
 
   const barK = Math.round(
@@ -174,7 +315,20 @@ function computeIndividualLossDeltas(params: {
   teamAvg: number;
   oppAvg: number;
   leaderMaxWins: number;
+  isTournament: boolean;
 }): [number, number] {
+  if (params.isTournament) {
+    // bouclier tournoi : 0 perte pr les perdants
+    if (ELO_TOURNAMENT_LOSS_FACTOR <= 0) {
+      return [0, 0];
+    }
+    const tourneyLoss = -Math.max(
+      1,
+      Math.round(params.baseDelta * ELO_TOURNAMENT_LOSS_FACTOR),
+    );
+    return [tourneyLoss, tourneyLoss];
+  }
+
   const stacked = isStackedStrongDuo({
     players: params.players,
     playerWins: params.playerWins,
@@ -220,6 +374,7 @@ export function computeEloMatchDeltas(params: {
   winnerSide: "team_a" | "team_b";
   isTournament: boolean;
   isFinal: boolean;
+  tournamentPhase?: TournamentMatchPhase | null;
   sameQuartetGameNumber?: number;
 }): {
   countsWinLoss: boolean;
@@ -229,7 +384,13 @@ export function computeEloMatchDeltas(params: {
   playerDeltasB: [number, number];
 } {
   const maxScore = Math.max(params.scoreA, params.scoreB);
-  const countsWinLoss = params.isTournament || maxScore >= 500;
+  const kFactor = computeMatchKFactor({
+    maxScore,
+    isTournament: params.isTournament,
+    isFinal: params.isFinal,
+    tournamentPhase: params.tournamentPhase,
+  });
+  const countsWinLoss = kFactor > 0 && (params.isTournament || maxScore >= 500);
   if (!countsWinLoss) {
     return {
       countsWinLoss: false,
@@ -239,12 +400,6 @@ export function computeEloMatchDeltas(params: {
       playerDeltasB: [0, 0],
     };
   }
-
-  const kFactor = computeMatchKFactor({
-    maxScore,
-    isTournament: params.isTournament,
-    isFinal: params.isFinal,
-  });
 
   const marginMultiplier = getEloMarginTier(
     params.scoreA,
@@ -291,6 +446,7 @@ export function computeEloMatchDeltas(params: {
       teamAvg: params.teamBElo,
       oppAvg: params.teamAElo,
       leaderMaxWins,
+      isTournament: params.isTournament,
     });
     const deltaA = Math.round((playerDeltasA[0] + playerDeltasA[1]) / 2);
     const deltaB = Math.round((playerDeltasB[0] + playerDeltasB[1]) / 2);
@@ -326,6 +482,7 @@ export function computeEloMatchDeltas(params: {
     teamAvg: params.teamAElo,
     oppAvg: params.teamBElo,
     leaderMaxWins,
+    isTournament: params.isTournament,
   });
   const deltaA = Math.round((playerDeltasA[0] + playerDeltasA[1]) / 2);
   const deltaB = Math.round((playerDeltasB[0] + playerDeltasB[1]) / 2);

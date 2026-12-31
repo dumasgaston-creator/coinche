@@ -217,7 +217,7 @@ function formatCasualSideCompact(
 
 export function PartieLibreView() {
   const { state: tournamentState } = useTournamentStore();
-  const { games, directory } = useCasualGamesStore();
+  const { games, directory, playerAliases } = useCasualGamesStore();
   const { account, verifiedPseudos } = useClubAccount();
   const { bank: memeBank } = useMemeBankStore();
   const { offlineMode, isBrowserOffline, effectiveOffline, toggleOfflineMode } =
@@ -368,12 +368,14 @@ export function PartieLibreView() {
       games,
       tournamentState,
       directory,
+      undefined,
+      playerAliases,
     );
     for (const p of board) {
       out.set(p.playerKey, p.annualPoints);
     }
     return out;
-  }, [games, tournamentState, directory]);
+  }, [games, tournamentState, directory, playerAliases]);
 
   function setActiveGameId(nextId: string | null) {
     setActiveGameIdState(nextId);
