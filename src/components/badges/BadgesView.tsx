@@ -34,16 +34,16 @@ import { useCasualGamesStore } from "@/lib/casual/use-casual-store";
 import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
 import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
 
-// Ordre de defilement du Coffre Legendaire (nos 8 meilleurs blasons 3D)
+// Ordre de defilement du Coffre Mythique & Legendaire
 const SHOWCASE_BADGE_IDS: readonly string[] = [
   "creator",
   "own-creator",
+  "annual-champion",
+  "monthly-top1",
   "crown-gold",
   "mastery-generale",
-  "mastery-winstreak-15",
+  "mastery-winstreak-30",
   "mastery-capot",
-  "mastery-coinche",
-  "crown-silver",
 ];
 
 // Sous-espace Badges Coinch'Eirb (style vitrine profil Clash Royale)
@@ -312,8 +312,8 @@ export function BadgesView() {
             <h2 id="creator-duel-title" className="creator-duel-title">
               Badge Créateur &amp; Pioche Own Creator
             </h2>
-            <span className="badge-rarity-pill" data-rarity="legendary">
-              Légendaire
+            <span className="badge-rarity-pill" data-rarity="mythic">
+              Mythique
             </span>
           </div>
 
@@ -431,6 +431,11 @@ export function BadgesView() {
                 style={{ animationDelay: `${delayMs}ms` }}
                 onClick={() => openBadgeDetail(item, null)}
               >
+                {(item.earnedCount ?? 0) > 1 && (
+                  <span className="badge-tile-count-pill">
+                    ×{item.earnedCount}
+                  </span>
+                )}
                 {isEquipped && (
                   <span className="badge-tile-equipped-dot">Profil</span>
                 )}
@@ -447,7 +452,7 @@ export function BadgesView() {
           })}
         </section>
 
-        {/* Note collection 3D + blasons metalliques */}
+        {/* Note collection 3D */}
         <p
           style={{
             margin: "4px 0 8px",
@@ -456,8 +461,7 @@ export function BadgesView() {
             textAlign: "center",
           }}
         >
-          12 blasons 3D sculptés style Arène (Creator, Couronnes, Maîtrises, Séries, Promo 2025)
-          · {Math.max(0, snapshot.totalCount - 12)} blasons métalliques coordonnés. Touche un badge pour l&apos;inspecter en 3D.
+          {snapshot.totalCount} blasons 3D sculptés style Arène · Rare, Épique, Légendaire et Mythique. Touche un badge pour l&apos;inspecter en 3D.
         </p>
       </div>
 
@@ -579,6 +583,35 @@ export function BadgesView() {
               >
                 Statut : {selectedBadge.progressLabel}
               </span>
+              {selectedBadge.earnedMonths !== undefined &&
+                selectedBadge.earnedMonths.length > 0 && (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "5px",
+                      marginTop: "4px",
+                    }}
+                  >
+                    {selectedBadge.earnedMonths.map((mLabel) => (
+                      <span
+                        key={mLabel}
+                        className="pf-meta-pill"
+                        style={{
+                          padding: "2px 8px",
+                          fontSize: "10.5px",
+                          borderRadius: "999px",
+                          border: "1px solid rgba(232, 166, 40, 0.5)",
+                          backgroundColor: "rgba(232, 166, 40, 0.14)",
+                          color: "var(--ink-primary)",
+                          fontWeight: 700,
+                        }}
+                      >
+                        {mLabel}
+                      </span>
+                    ))}
+                  </div>
+                )}
             </div>
 
             {/* Actions 3D : rejouer l'impact + blason suivant en mode Coffre */}

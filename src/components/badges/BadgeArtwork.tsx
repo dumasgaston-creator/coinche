@@ -109,7 +109,11 @@ function resolveCrestPalette(badge: BadgeDefinition): CrestPalette {
       gemDark: "#C47912",
     };
   }
-  if (badge.rarity === "legendary" || badge.id === "annual-champion") {
+  if (
+    badge.rarity === "mythic" ||
+    badge.rarity === "legendary" ||
+    badge.id === "annual-champion"
+  ) {
     return {
       rimLight: "#FFF0B3",
       rimMid: "#E8A628",
@@ -225,6 +229,7 @@ export function BadgeArtwork(props: BadgeArtworkProps) {
   }
 
   const showWings =
+    props.badge.rarity === "mythic" ||
     props.badge.rarity === "legendary" ||
     props.badge.id === "annual-top10" ||
     props.badge.id === "mastery-winstreak-20" ||
@@ -346,32 +351,77 @@ export function BadgeArtwork(props: BadgeArtworkProps) {
       <circle cx="93" cy="40" r="2.6" fill={pal.rimLight} stroke="#161210" strokeWidth="1.6" />
       <circle cx="60" cy="105" r="3.4" fill={`url(#${uid}-gem)`} stroke="#161210" strokeWidth="1.8" />
 
-      {/* Etiquette embleme lisible meme a 48px */}
-      <text
-        x="60"
-        y="74"
-        textAnchor="middle"
-        fill="#161210"
-        fontSize="24"
-        fontWeight="800"
-        fontFamily="'Barlow Condensed', sans-serif"
-        letterSpacing="0.03em"
-        dy="2"
-      >
-        {props.badge.emblemTag}
-      </text>
-      <text
-        x="60"
-        y="74"
-        textAnchor="middle"
-        fill="#FFFDF8"
-        fontSize="24"
-        fontWeight="800"
-        fontFamily="'Barlow Condensed', sans-serif"
-        letterSpacing="0.03em"
-      >
-        {props.badge.emblemTag}
-      </text>
+      {/* Embleme vectoriel propre pour les 3 badges sans WebP (zero texte) */}
+      {props.badge.id === "mastery-winstreak" && (
+        <g stroke="#161210" strokeWidth="2.4" strokeLinejoin="round">
+          <path
+            d="M40 74 C36 62 42 56 46 61 C48 48 56 44 60 40 C64 44 72 48 74 61 C78 56 84 62 80 74 C76 84 67 89 60 90 C53 89 44 84 40 74 Z"
+            fill="#F5A623"
+          />
+          <path
+            d="M60 51 C54 60 47 64 47 71 C47 76 51 79 56 79 C57.5 79 58.6 78.4 59.3 77.5 L57 85 H63 L60.7 77.5 C61.4 78.4 62.5 79 64 79 C69 79 73 76 73 71 C73 64 66 60 60 51 Z"
+            fill={`url(#${uid}-gem)`}
+          />
+        </g>
+      )}
+
+      {props.badge.id === "mastery-night-owl" && (
+        <g stroke="#161210" strokeWidth="2.4" strokeLinejoin="round">
+          <path
+            d="M64 46 A20 20 0 1 0 78 79 A16 16 0 1 1 64 46 Z"
+            fill={`url(#${uid}-gem)`}
+          />
+          <polygon points="73,53 75,58 80,58 76,61 77,66 73,63 69,66 70,61 66,58 71,58" fill="#FFF0B3" strokeWidth="1.6" />
+          <polygon points="56,47 57.5,51 61,51 58.2,53 59,56.5 56,54.5 53,56.5 53.8,53 51,51 54.5,51" fill="#FFF0B3" strokeWidth="1.4" />
+        </g>
+      )}
+
+      {props.badge.id === "mastery-clean" && (
+        <g stroke="#161210" strokeWidth="2.6" strokeLinejoin="round">
+          <circle cx="60" cy="66" r="20" fill={`url(#${uid}-rim)`} />
+          <circle cx="60" cy="66" r="14.5" fill={`url(#${uid}-gem)`} strokeWidth="2" />
+          <path
+            d="M52 66 L58 72 L69 59"
+            fill="none"
+            stroke="#161210"
+            strokeWidth="4.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+
+      {props.badge.id !== "mastery-winstreak" &&
+        props.badge.id !== "mastery-night-owl" &&
+        props.badge.id !== "mastery-clean" && (
+          <>
+            <text
+              x="60"
+              y="74"
+              textAnchor="middle"
+              fill="#161210"
+              fontSize="24"
+              fontWeight="800"
+              fontFamily="'Barlow Condensed', sans-serif"
+              letterSpacing="0.03em"
+              dy="2"
+            >
+              {props.badge.emblemTag}
+            </text>
+            <text
+              x="60"
+              y="74"
+              textAnchor="middle"
+              fill="#FFFDF8"
+              fontSize="24"
+              fontWeight="800"
+              fontFamily="'Barlow Condensed', sans-serif"
+              letterSpacing="0.03em"
+            >
+              {props.badge.emblemTag}
+            </text>
+          </>
+        )}
     </svg>
   );
 }

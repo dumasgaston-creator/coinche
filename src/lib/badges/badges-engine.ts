@@ -37,10 +37,61 @@ export interface EvaluatedBadge {
   progressCurrent: number;
   progressTarget: number;
   progressLabel: string;
+  // Cumul pr les badges mensuels (ex: 2x · Novembre 2026, Decembre 2026)
+  earnedCount?: number;
+  earnedMonths?: string[];
   // true si l'emplacement Creator est vide (pour un non-createur qui n'a pas encore Own Creator)
   isEmptyCreatorSlot: boolean;
   // true si Own Creator vient remplacer le slot vide de Creator
   replacesCreatorSlot: boolean;
+}
+
+const FRENCH_MONTH_NAMES: readonly string[] = [
+  "Janvier",
+  "Février",
+  "Mars",
+  "Avril",
+  "Mai",
+  "Juin",
+  "Juillet",
+  "Août",
+  "Septembre",
+  "Octobre",
+  "Novembre",
+  "Décembre",
+];
+
+const FRENCH_MONTH_SHORT: readonly string[] = [
+  "Jan.",
+  "Fév.",
+  "Mars",
+  "Avr.",
+  "Mai",
+  "Juin",
+  "Juil.",
+  "Août",
+  "Sept.",
+  "Oct.",
+  "Nov.",
+  "Déc.",
+];
+
+function formatFrenchMonthLabel(ym: string): string {
+  const parts = ym.split("-");
+  const year = parts[0] ?? "";
+  const mNum = Number(parts[1] ?? "1");
+  const idx = Math.max(0, Math.min(11, mNum - 1));
+  return `${FRENCH_MONTH_NAMES[idx] ?? ""} ${year}`.trim();
+}
+
+function formatShortFrenchMonths(yms: readonly string[]): string {
+  const shorts = yms.map((ym) => {
+    const parts = ym.split("-");
+    const mNum = Number(parts[1] ?? "1");
+    const idx = Math.max(0, Math.min(11, mNum - 1));
+    return FRENCH_MONTH_SHORT[idx] ?? "";
+  });
+  return shorts.join(", ");
 }
 
 export interface PlayerBadgesSnapshot {
@@ -616,14 +667,13 @@ export function evaluatePlayerBadges(params: {
   const annualSeasonClosed =
     now.getTime() >= new Date(2027, 5, 25, 0, 0, 0).getTime();
 
-  const monthlyTop1Months = new Set<number>();
-  const monthlyTop2Months = new Set<number>();
-  const monthlyTop3Months = new Set<number>();
-  const monthlyTop10Months = new Set<number>();
-  const monthlyTeamTop1Months = new Set<number>();
+  const monthlyTop1Months: string[] = [];
+  const monthlyTop3Months: string[] = [];
+  const monthlyTop10Months: string[] = [];
+  const monthlyTeamTop1Months: string[] = [];
   if (playerKeys.length > 0) {
-    const monthScores = new Map<number, Map<string, number>>();
-    const monthTeamScores = new Map<number, Map<string, number>>();
+    const monthScores = new Map<string, Map<string, number>>();
+    const monthTeamScores = new Map<string, Map<string, number>>();
     for (const game of playerGamesChrono) {
       const dt = new Date(parseTimestampMs(game.completedAt ?? game.createdAt));
       if (Number.isNaN(dt.getTime())) {
@@ -637,15 +687,16 @@ export function evaluatePlayerBadges(params: {
       ) {
         continue;
       }
-      let board = monthScores.get(mIdx);
+      const ymKey = `${gameYear}-${String(mIdx).padStart(2, "0")}`;
+      let board = monthScores.get(ymKey);
       if (board === undefined) {
         board = new Map<string, number>();
-        monthScores.set(mIdx, board);
+        monthScores.set(ymKey, board);
       }
-      let teamBoard = monthTeamScores.get(mIdx);
+      let teamBoard = monthTeamScores.get(ymKey);
       if (teamBoard === undefined) {
         teamBoard = new Map<string, number>();
-        monthTeamScores.set(mIdx, teamBoard);
+        monthTeamScores.set(ymKey, teamBoard);
       }
       let winners = game.teamB;
       let losers = game.teamA;
@@ -684,38 +735,41 @@ export function evaluatePlayerBadges(params: {
         teamBoard.set(tKey, (teamBoard.get(tKey) ?? 0) + 1);
       }
     }
-    for (const [mIdx, board] of monthScores.entries()) {
+    const sortedMonthKeys = Array.from(monthScores.keys()).sort();
+    for (const ymKey of sortedMonthKeys) {
+      const board = monthScores.get(ymKey);
+      if (board === undefined) {
+        continue;
+      }
       const sorted = Array.from(board.entries()).sort((a, b) => b[1] - a[1]);
       const top1 = sorted.slice(0, 1);
       for (const [k] of top1) {
         if (playerKeys.includes(k)) {
-          monthlyTop1Months.add(mIdx);
-          break;
-        }
-      }
-      const top2 = sorted.slice(0, 2);
-      for (const [k] of top2) {
-        if (playerKeys.includes(k)) {
-          monthlyTop2Months.add(mIdx);
+          monthlyTop1Months.push(ymKey);
           break;
         }
       }
       const top3 = sorted.slice(0, 3);
       for (const [k] of top3) {
         if (playerKeys.includes(k)) {
-          monthlyTop3Months.add(mIdx);
+          monthlyTop3Months.push(ymKey);
           break;
         }
       }
       const top10 = sorted.slice(0, 10);
       for (const [k] of top10) {
         if (playerKeys.includes(k)) {
-          monthlyTop10Months.add(mIdx);
+          monthlyTop10Months.push(ymKey);
           break;
         }
       }
     }
-    for (const [mIdx, teamBoard] of monthTeamScores.entries()) {
+    const sortedTeamMonthKeys = Array.from(monthTeamScores.keys()).sort();
+    for (const ymKey of sortedTeamMonthKeys) {
+      const teamBoard = monthTeamScores.get(ymKey);
+      if (teamBoard === undefined) {
+        continue;
+      }
       const sortedT = Array.from(teamBoard.entries()).sort(
         (a, b) => b[1] - a[1],
       );
@@ -726,7 +780,7 @@ export function evaluatePlayerBadges(params: {
           (parts[0] !== undefined && playerKeys.includes(parts[0])) ||
           (parts[1] !== undefined && playerKeys.includes(parts[1]))
         ) {
-          monthlyTeamTop1Months.add(mIdx);
+          monthlyTeamTop1Months.push(ymKey);
         }
       }
     }
@@ -741,6 +795,8 @@ export function evaluatePlayerBadges(params: {
     let progressLabel = `0 / ${progressTarget}`;
     let isEmptyCreatorSlot = false;
     let replacesCreatorSlot = false;
+    let earnedCount = 0;
+    let earnedMonths: string[] = [];
 
     if (def.id === "creator") {
       if (isCreator) {
@@ -828,22 +884,6 @@ export function evaluatePlayerBadges(params: {
           progressLabel = "Viser la 1re place en duo";
         }
       }
-    } else if (def.id === "annual-top2") {
-      unlocked = annualSeasonClosed && annualRank !== null && annualRank <= 2;
-      if (unlocked) {
-        progressCurrent = 1;
-      } else {
-        progressCurrent = 0;
-      }
-      if (!annualSeasonClosed && annualRank !== null) {
-        progressLabel = `Actuel : #${annualRank} · Fin d'année`;
-      } else if (!annualSeasonClosed) {
-        progressLabel = "Attribué en fin d'année";
-      } else if (annualRank !== null) {
-        progressLabel = `Actuel : #${annualRank}`;
-      } else {
-        progressLabel = "Top 2 annuel (#1–#2)";
-      }
     } else if (def.id === "annual-top3") {
       unlocked = annualSeasonClosed && annualRank !== null && annualRank <= 3;
       if (unlocked) {
@@ -859,22 +899,6 @@ export function evaluatePlayerBadges(params: {
         progressLabel = `Actuel : #${annualRank}`;
       } else {
         progressLabel = "Podium annuel (#1–#3)";
-      }
-    } else if (def.id === "annual-top4") {
-      unlocked = annualSeasonClosed && annualRank !== null && annualRank <= 4;
-      if (unlocked) {
-        progressCurrent = 1;
-      } else {
-        progressCurrent = 0;
-      }
-      if (!annualSeasonClosed && annualRank !== null) {
-        progressLabel = `Actuel : #${annualRank} · Fin d'année`;
-      } else if (!annualSeasonClosed) {
-        progressLabel = "Attribué en fin d'année";
-      } else if (annualRank !== null) {
-        progressLabel = `Actuel : #${annualRank}`;
-      } else {
-        progressLabel = "Top 4 annuel (#1–#4)";
       }
     } else if (def.id === "annual-top5") {
       unlocked = annualSeasonClosed && annualRank !== null && annualRank <= 5;
@@ -893,39 +917,51 @@ export function evaluatePlayerBadges(params: {
         progressLabel = "Top 5 annuel (#1–#5)";
       }
     } else if (def.id === "monthly-top1") {
-      unlocked = monthlyTop1Months.size > 0;
-      if (unlocked) {
-        progressCurrent = 1;
-        progressLabel = `${monthlyTop1Months.size} mois numéro 1`;
+      earnedCount = monthlyTop1Months.length;
+      earnedMonths = monthlyTop1Months.map(formatFrenchMonthLabel);
+      unlocked = earnedCount > 0;
+      progressCurrent = earnedCount;
+      if (earnedCount === 1) {
+        progressLabel = `1× · ${earnedMonths[0]}`;
+      } else if (earnedCount > 1) {
+        progressLabel = `${earnedCount}× · ${formatShortFrenchMonths(monthlyTop1Months)}`;
       } else {
-        progressCurrent = 0;
         progressLabel = "Calculé en fin de mois";
       }
     } else if (def.id === "monthly-team-top1") {
-      unlocked = monthlyTeamTop1Months.size > 0;
-      if (unlocked) {
-        progressCurrent = 1;
-        progressLabel = `${monthlyTeamTop1Months.size} mois #1 en duo`;
+      earnedCount = monthlyTeamTop1Months.length;
+      earnedMonths = monthlyTeamTop1Months.map(formatFrenchMonthLabel);
+      unlocked = earnedCount > 0;
+      progressCurrent = earnedCount;
+      if (earnedCount === 1) {
+        progressLabel = `1× · ${earnedMonths[0]}`;
+      } else if (earnedCount > 1) {
+        progressLabel = `${earnedCount}× · ${formatShortFrenchMonths(monthlyTeamTop1Months)}`;
       } else {
-        progressCurrent = 0;
-        progressLabel = "Calculé en fin de mois";
-      }
-    } else if (def.id === "monthly-top2") {
-      unlocked = monthlyTop2Months.size > 0;
-      if (unlocked) {
-        progressCurrent = 1;
-        progressLabel = `${monthlyTop2Months.size} mois dans le Top 2`;
-      } else {
-        progressCurrent = 0;
         progressLabel = "Calculé en fin de mois";
       }
     } else if (def.id === "monthly-top3") {
-      unlocked = monthlyTop3Months.size > 0;
-      if (unlocked) {
-        progressCurrent = 1;
-        progressLabel = `${monthlyTop3Months.size} mois sur le podium`;
+      earnedCount = monthlyTop3Months.length;
+      earnedMonths = monthlyTop3Months.map(formatFrenchMonthLabel);
+      unlocked = earnedCount > 0;
+      progressCurrent = earnedCount;
+      if (earnedCount === 1) {
+        progressLabel = `1× · ${earnedMonths[0]}`;
+      } else if (earnedCount > 1) {
+        progressLabel = `${earnedCount}× · ${formatShortFrenchMonths(monthlyTop3Months)}`;
       } else {
-        progressCurrent = 0;
+        progressLabel = "Calculé en fin de mois";
+      }
+    } else if (def.id === "monthly-top10") {
+      earnedCount = monthlyTop10Months.length;
+      earnedMonths = monthlyTop10Months.map(formatFrenchMonthLabel);
+      unlocked = earnedCount > 0;
+      progressCurrent = earnedCount;
+      if (earnedCount === 1) {
+        progressLabel = `1× · ${earnedMonths[0]}`;
+      } else if (earnedCount > 1) {
+        progressLabel = `${earnedCount}× · ${formatShortFrenchMonths(monthlyTop10Months)}`;
+      } else {
         progressLabel = "Calculé en fin de mois";
       }
     } else if (def.id === "annual-top10") {
@@ -943,22 +979,6 @@ export function evaluatePlayerBadges(params: {
         progressLabel = `Actuel : #${annualRank}`;
       } else {
         progressLabel = "Non classé";
-      }
-    } else if (def.category === "monthly" && def.monthIndex !== undefined) {
-      const isTop3Month = monthlyTop3Months.has(def.monthIndex);
-      unlocked = monthlyTop10Months.has(def.monthIndex);
-      if (isTop3Month) {
-        progressCurrent = 1;
-        progressLabel = "Top 3 validé";
-      } else if (unlocked) {
-        progressCurrent = 1;
-        progressLabel = "Top 10 validé";
-      } else if (def.monthIndex === currentMonth) {
-        progressCurrent = 0;
-        progressLabel = "Calculé à la fin du mois";
-      } else {
-        progressCurrent = 0;
-        progressLabel = "Pas encore débloqué";
       }
     } else if (
       def.id === "mastery-winstreak" ||
@@ -1048,6 +1068,8 @@ export function evaluatePlayerBadges(params: {
       progressCurrent,
       progressTarget,
       progressLabel,
+      earnedCount,
+      earnedMonths,
       isEmptyCreatorSlot,
       replacesCreatorSlot,
     });

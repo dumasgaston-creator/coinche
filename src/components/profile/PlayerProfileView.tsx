@@ -859,10 +859,14 @@ export function PlayerProfileView(props: { rawSlug: string }) {
                   key={item.definition.id}
                   type="button"
                   className="pf-badge-cell"
+                  data-rarity={item.definition.rarity}
                   data-unlocked={String(item.unlocked)}
                   data-equipped={String(isEquipped)}
                   onClick={() => setSelectedBadge(item)}
                 >
+                  {(item.earnedCount ?? 0) > 1 && (
+                    <span className="pf-badge-count">×{item.earnedCount}</span>
+                  )}
                   <BadgeArtwork
                     badge={item.definition}
                     size={54}
@@ -1128,6 +1132,28 @@ export function PlayerProfileView(props: { rawSlug: string }) {
               <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--ink-secondary)" }}>
                 {selectedBadge.definition.description}
               </p>
+              {selectedBadge.earnedMonths !== undefined &&
+                selectedBadge.earnedMonths.length > 0 && (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      justifyContent: "center",
+                      gap: "5px",
+                      marginTop: "6px",
+                    }}
+                  >
+                    {selectedBadge.earnedMonths.map((mLabel) => (
+                      <span
+                        key={mLabel}
+                        className="pf-meta-pill pf-meta-pill-gold"
+                        style={{ padding: "2px 8px", fontSize: "10.5px" }}
+                      >
+                        {mLabel}
+                      </span>
+                    ))}
+                  </div>
+                )}
             </div>
 
             {isOwnProfile && selectedBadge.unlocked && (

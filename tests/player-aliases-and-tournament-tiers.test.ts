@@ -191,15 +191,54 @@ describe("Player aliases & fixed tournament tiers", () => {
     expect(snap3A.badges.find((b) => b.definition.id === "seniority-2024")?.unlocked).toBe(true);
     expect(snap3A.badges.find((b) => b.definition.id === "seniority-2025")?.unlocked).toBe(true);
 
-    // Verification de la presence des nouveaux badges Top mois / annee / equipe
+    // Verification de la rarete Mythique (strictement 3 badges)
+    const mythicIds = snap3A.badges
+      .filter((b) => b.definition.rarity === "mythic")
+      .map((b) => b.definition.id)
+      .sort();
+    expect(mythicIds).toEqual(["annual-champion", "creator", "own-creator"]);
+
+    // Verification des badges mensuels cumulatifs et suppression des anciens #2 / #4 / NOV
     const ids = new Set(snap3A.badges.map((b) => b.definition.id));
     expect(ids.has("monthly-top1")).toBe(true);
     expect(ids.has("monthly-team-top1")).toBe(true);
-    expect(ids.has("monthly-top2")).toBe(true);
     expect(ids.has("monthly-top3")).toBe(true);
+    expect(ids.has("monthly-top10")).toBe(true);
+    expect(ids.has("monthly-top2")).toBe(false);
     expect(ids.has("annual-team-top1")).toBe(true);
-    expect(ids.has("annual-top2")).toBe(true);
-    expect(ids.has("annual-top4")).toBe(true);
+    expect(ids.has("annual-top3")).toBe(true);
     expect(ids.has("annual-top5")).toBe(true);
+    expect(ids.has("annual-top2")).toBe(false);
+    expect(ids.has("annual-top4")).toBe(false);
+    expect(ids.has("top10-novembre")).toBe(false);
+
+    // Verification cumul sur 2 mois clotures (octobre & novembre 2026)
+    const multiMonthGames: CasualGameRecord[] = [
+      {
+        ...makeBarGame("oct-1", ["TestPlayer", "PartnerA"], ["Opp1", "Opp2"], 1000, 600),
+        createdAt: "2026-10-12T18:00:00.000Z",
+        completedAt: "2026-10-12T18:30:00.000Z",
+      },
+      {
+        ...makeBarGame("nov-1", ["TestPlayer", "PartnerA"], ["Opp1", "Opp2"], 1000, 550),
+        createdAt: "2026-11-18T18:00:00.000Z",
+        completedAt: "2026-11-18T18:30:00.000Z",
+      },
+    ];
+    const multiSnap = evaluatePlayerBadges({
+      account: {
+        id: "acc-multi",
+        pseudo: "TestPlayer",
+        firstName: "Test",
+        schoolYear: "2026-2027",
+      },
+      casualGames: multiMonthGames,
+      tournamentState: baseState,
+      archivedSnapshots: [],
+    });
+    const mTop1 = multiSnap.badges.find((b) => b.definition.id === "monthly-top1");
+    expect(mTop1?.unlocked).toBe(true);
+    expect(mTop1?.earnedCount).toBe(2);
+    expect(mTop1?.earnedMonths).toEqual(["Octobre 2026", "Novembre 2026"]);
   });
 });

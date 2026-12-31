@@ -291,6 +291,12 @@
   transform: scale(0.96);
 }
 
+.badge-tile[data-rarity="mythic"][data-unlocked="true"] {
+  border-color: #f5b93a;
+  background: linear-gradient(155deg, rgba(166, 70, 34, 0.22) 0%, rgba(232, 166, 40, 0.16) 100%);
+  box-shadow: 0 0 0 1px rgba(245, 185, 58, 0.45), 0 6px 18px rgba(166, 70, 34, 0.22);
+}
+
 .badge-tile[data-rarity="legendary"][data-unlocked="true"] {
   border-color: #e8a628;
   background-color: rgba(232, 166, 40, 0.08);
@@ -306,6 +312,21 @@
 
 .badge-tile[data-unlocked="false"] {
   opacity: 0.78;
+}
+
+.badge-tile-count-pill {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background-color: #161210;
+  color: #f5c351;
+  border: 1px solid #e8a628;
+  font-size: 9.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
 }
 
 .badge-tile-equipped-dot {
@@ -447,13 +468,27 @@
   letter-spacing: 0.06em;
 }
 
+.badge-rarity-pill[data-rarity="mythic"] {
+  background: linear-gradient(135deg, #2b120c 0%, #8f2d14 55%, #c77b16 100%);
+  color: #fff4c9;
+  border: 1px solid #f5b93a;
+  box-shadow: 0 2px 10px rgba(232, 166, 40, 0.3);
+}
+
 .badge-rarity-pill[data-rarity="legendary"] {
   background-color: rgba(232, 166, 40, 0.2);
   color: #b87809;
   border: 1px solid #e8a628;
 }
 
-[data-theme="dark"] .badge-rarity-pill[data-rarity="legendary"] {
+[data-theme="dark"] .badge-rarity-pill[data-rarity="mythic"] {
+  background: linear-gradient(135deg, #2b120c 0%, #8f2d14 55%, #c77b16 100%);
+  color: #fff4c9;
+  border: 1px solid #f5b93a;
+  box-shadow: 0 2px 10px rgba(232, 166, 40, 0.3);
+}
+
+.badge-rarity-pill[data-rarity="legendary"] {
   color: #e8a628;
 }
 
@@ -529,6 +564,23 @@
   -webkit-mask-image: radial-gradient(circle, #000 32%, transparent 72%);
   mask-image: radial-gradient(circle, #000 32%, transparent 72%);
   pointer-events: none;
+}
+
+.badge-holo-stage[data-rarity="mythic"] .badge-holo-rays {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(245, 185, 58, 0.42) 16deg,
+    transparent 34deg,
+    rgba(196, 54, 28, 0.34) 84deg,
+    transparent 112deg,
+    rgba(255, 224, 130, 0.38) 168deg,
+    transparent 196deg,
+    rgba(196, 54, 28, 0.32) 252deg,
+    transparent 282deg,
+    rgba(245, 185, 58, 0.38) 326deg,
+    transparent 360deg
+  );
 }
 
 .badge-holo-stage[data-rarity="rare"] .badge-holo-rays {
