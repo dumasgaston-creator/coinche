@@ -27,6 +27,7 @@ import {
 } from "@/lib/offline/offline-mode";
 
 import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
+import type { PlayerPromoLevel } from "@/lib/casual/season-persistence";
 
 export interface ArchivedTournamentItem {
   id: string;
@@ -76,6 +77,7 @@ interface SharedCasualSnapshot {
   archivedTournaments: ArchivedTournamentItem[];
   adjustments: PlayerAdjustmentItem[];
   playerAliases: Record<string, string>;
+  playerPromos: Record<string, PlayerPromoLevel>;
   playerWarnings: PlayerWarningItem[];
 }
 
@@ -93,6 +95,7 @@ const sharedState: SharedCasualSnapshot = {
   archivedTournaments: [],
   adjustments: [],
   playerAliases: {},
+  playerPromos: {},
   playerWarnings: [],
 };
 
@@ -138,6 +141,7 @@ function syncFromServerShared(force: boolean): void {
         archivedTournaments?: ArchivedTournamentItem[];
         adjustments?: PlayerAdjustmentItem[];
         playerAliases?: Record<string, string>;
+        playerPromos?: Record<string, PlayerPromoLevel>;
         playerWarnings?: PlayerWarningItem[];
         communityMemes?: CommunityMemeItem[];
         resetAt?: string;
@@ -254,6 +258,9 @@ function syncFromServerShared(force: boolean): void {
       }
       if (payload.playerAliases !== undefined && payload.playerAliases !== null) {
         sharedState.playerAliases = payload.playerAliases;
+      }
+      if (payload.playerPromos !== undefined && payload.playerPromos !== null) {
+        sharedState.playerPromos = payload.playerPromos;
       }
       if (Array.isArray(payload.playerWarnings)) {
         sharedState.playerWarnings = payload.playerWarnings;
@@ -392,6 +399,7 @@ export function useCasualGamesStore(): {
   archivedTournaments: ArchivedTournamentItem[];
   adjustments: PlayerAdjustmentItem[];
   playerAliases: Record<string, string>;
+  playerPromos: Record<string, PlayerPromoLevel>;
   playerWarnings: PlayerWarningItem[];
   hydrated: boolean;
 } {
@@ -406,6 +414,9 @@ export function useCasualGamesStore(): {
   const [playerAliases, setPlayerAliases] = useState<Record<string, string>>(
     {},
   );
+  const [playerPromos, setPlayerPromos] = useState<
+    Record<string, PlayerPromoLevel>
+  >({});
   const [playerWarnings, setPlayerWarnings] = useState<PlayerWarningItem[]>([]);
   const [hydrated, setHydrated] = useState<boolean>(false);
 
@@ -416,6 +427,7 @@ export function useCasualGamesStore(): {
       setArchivedTournaments(sharedState.archivedTournaments);
       setAdjustments(sharedState.adjustments);
       setPlayerAliases(sharedState.playerAliases);
+      setPlayerPromos(sharedState.playerPromos);
       setPlayerWarnings(sharedState.playerWarnings);
     };
 
@@ -436,6 +448,7 @@ export function useCasualGamesStore(): {
     archivedTournaments,
     adjustments,
     playerAliases,
+    playerPromos,
     playerWarnings,
     hydrated,
   };

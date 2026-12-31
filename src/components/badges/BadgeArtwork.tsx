@@ -21,6 +21,61 @@ interface CrestPalette {
 }
 
 function resolveCrestPalette(badge: BadgeDefinition): CrestPalette {
+  if (badge.id === "monthly-top1" || badge.id === "monthly-team-top1" || badge.id === "annual-team-top1" || badge.id === "annual-champion") {
+    return {
+      rimLight: "#FFF3B8",
+      rimMid: "#F2B62E",
+      rimDark: "#8F520B",
+      enamelTop: "#A63D1F",
+      enamelBot: "#4A1809",
+      gemLight: "#FFF8D1",
+      gemDark: "#D98218",
+    };
+  }
+  if (badge.id === "monthly-top2" || badge.id === "annual-top2") {
+    return {
+      rimLight: "#FFFFFF",
+      rimMid: "#C9C5BC",
+      rimDark: "#5A564E",
+      enamelTop: "#3A4048",
+      enamelBot: "#171A1F",
+      gemLight: "#F5F3EE",
+      gemDark: "#8F8A80",
+    };
+  }
+  if (badge.id === "monthly-top3" || badge.id === "annual-top3") {
+    return {
+      rimLight: "#F2BD8A",
+      rimMid: "#C97538",
+      rimDark: "#6E3512",
+      enamelTop: "#6E3820",
+      enamelBot: "#33180C",
+      gemLight: "#FFD8A8",
+      gemDark: "#A8561A",
+    };
+  }
+  if (badge.id === "annual-top4" || badge.id === "annual-top5") {
+    return {
+      rimLight: "#F6D98E",
+      rimMid: "#C9932B",
+      rimDark: "#6B4610",
+      enamelTop: "#2B6A49",
+      enamelBot: "#153624",
+      gemLight: "#FFE49E",
+      gemDark: "#A66F12",
+    };
+  }
+  if (badge.id === "seniority-2024") {
+    return {
+      rimLight: "#E8BC84",
+      rimMid: "#A36B38",
+      rimDark: "#523215",
+      enamelTop: "#4A3322",
+      enamelBot: "#21150D",
+      gemLight: "#F5CB94",
+      gemDark: "#854F1C",
+    };
+  }
   if (badge.artKind === "crown_bronze") {
     return {
       rimLight: "#F0B682",

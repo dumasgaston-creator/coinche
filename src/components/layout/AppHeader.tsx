@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ClubAccountGateCard } from "@/components/auth/ClubAccountGateCard";
+import { PromoSurveyModal } from "@/components/auth/PromoSurveyModal";
 import { InstallAppGuideCard } from "@/components/layout/InstallAppGuideModal";
 import { PlayerWarningModal } from "@/components/layout/PlayerWarningModal";
 import { ChampionsStoryPreview } from "@/components/story/ChampionsStoryPreview";
@@ -191,6 +192,7 @@ export function AppHeader() {
       </header>
 
       <PlayerWarningModal />
+      <PromoSurveyModal />
 
       {storyOpen && (
         <ChampionsStoryPreview

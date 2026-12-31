@@ -117,6 +117,29 @@ export function ArrowRightIcon(props: IconProps) {
   );
 }
 
+export function ArrowLeftIcon(props: IconProps) {
+  const { size, ...rest } = props;
+  const px = resolveSize(size);
+  return (
+    <svg width={px} height={px} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>
+      <path d="M19 12H5" />
+      <path d="m12 19-7-7 7-7" />
+    </svg>
+  );
+}
+
+export function SparklesIcon(props: IconProps) {
+  const { size, ...rest } = props;
+  const px = resolveSize(size);
+  return (
+    <svg width={px} height={px} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>
+      <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z" />
+      <path d="M5 3v4" />
+      <path d="M3 5h4" />
+    </svg>
+  );
+}
+
 export function CheckIcon(props: IconProps) {
   const { size, ...rest } = props;
   const px = resolveSize(size);

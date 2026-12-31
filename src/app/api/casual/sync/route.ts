@@ -27,6 +27,7 @@ import {
   type EnseirbPromoYear,
   type SchoolPlayerDirectoryEntry,
 } from "@/lib/casual/casual-store";
+import { resolveCanonicalPlayerName } from "@/lib/casual/player-aliases";
 
 export const dynamic = "force-dynamic";
 
@@ -129,6 +130,10 @@ const casualSyncActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("ack_warning"),
     warningId: z.string().min(2).max(120),
+  }),
+  z.object({
+    action: z.literal("set_player_promo"),
+    promoLevel: z.enum(["1A", "2A", "3A+"]),
   }),
 ]);
 
@@ -521,6 +526,73 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         playerWarnings.delete(targetWarnId);
       });
       return NextResponse.json({ ok: true }, { status: 200 });
+    }
+
+    if (parsed.data.action === "set_player_promo") {
+      if (clubSession === null) {
+        return NextResponse.json(
+          { error: "Connecte-toi pour enregistrer ta promotion." },
+          { status: 401 },
+        );
+      }
+      const promoLevel = parsed.data.promoLevel;
+      let dirPromo: EnseirbPromoYear = "2A";
+      if (promoLevel === "1A") {
+        dirPromo = "1A";
+      } else if (promoLevel === "3A+") {
+        dirPromo = "3A";
+      }
+
+      const snapshot = await savePersistedSeasonState(
+        ({ playerPromos, playerAliases, directory }) => {
+          const aliasObj: Record<string, string> = {};
+          for (const [k, v] of playerAliases.entries()) {
+            aliasObj[k] = v;
+          }
+          const canonPseudo = resolveCanonicalPlayerName(
+            clubSession.pseudo,
+            aliasObj,
+          );
+          const canonKey = normalizeComparisonKey(canonPseudo);
+          const rawKey = normalizeComparisonKey(clubSession.pseudo);
+
+          if (canonKey.length >= 2) {
+            playerPromos.set(canonKey, promoLevel);
+          }
+          if (rawKey.length >= 2 && rawKey !== canonKey) {
+            playerPromos.set(rawKey, promoLevel);
+          }
+
+          const existingDir = directory.get(canonKey);
+          if (existingDir !== undefined) {
+            directory.set(canonKey, {
+              ...existingDir,
+              promoYear: dirPromo,
+            });
+          } else {
+            directory.set(canonKey, {
+              id: `dir-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+              name: canonPseudo || clubSession.pseudo,
+              normalizedKey: canonKey,
+              department: "ENSEIRB",
+              promoYear: dirPromo,
+              playStyle: "Régulier au BAR",
+              favoriteAnnouncement: "Coinche ×2",
+              addedByPseudo: clubSession.pseudo,
+              createdAt: new Date().toISOString(),
+            });
+          }
+        },
+      );
+
+      return NextResponse.json(
+        {
+          ok: true,
+          promoLevel,
+          playerPromos: snapshot.playerPromos ?? {},
+        },
+        { status: 200 },
+      );
     }
 
     const g = parsed.data.game;

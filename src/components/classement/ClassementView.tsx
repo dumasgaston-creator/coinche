@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { prefersReducedMotion } from "@/components/live/gsap-plugins";
 import { useClubAccount } from "@/lib/auth/use-club-account";
 import { MiniBadgesRow } from "@/components/badges/MiniBadgesRow";
@@ -501,6 +502,7 @@ function buildLiveClassementDataset(
  * - Design editorial minimaliste sans bruit visuel, exports en petites icones discretes.
  */
 export function ClassementView() {
+  const router = useRouter();
   const { state, summary, hydrated } = useTournamentStore();
   const {
     games: casualGames,
@@ -617,13 +619,13 @@ export function ClassementView() {
     };
   }, []);
 
-  // Clic sur une marche du podium : ouvre la fiche + scroll doux + flash ambre
+  // Clic sur une marche du podium : ouvre le profil joueur ou le duo
   function handleSelectPodiumKey(keyId: string) {
     if (seasonTab === "individual") {
-      setExpandedPlayerKey(keyId);
-    } else {
-      setExpandedTeamKey(keyId);
+      router.push(`/joueur/${encodeURIComponent(keyId)}`);
+      return;
     }
+    setExpandedTeamKey(keyId);
     setHighlightedRowKey(keyId);
     if (highlightTimerRef.current !== null) {
       window.clearTimeout(highlightTimerRef.current);
@@ -1795,14 +1797,12 @@ export function ClassementView() {
                   >
                     <button
                       type="button"
-                      aria-expanded={isExpanded}
                       onClick={() => {
-                        if (isExpanded) {
-                          setExpandedPlayerKey(null);
-                        } else {
-                          setExpandedPlayerKey(player.playerKey);
-                        }
+                        router.push(
+                          `/joueur/${encodeURIComponent(player.playerKey)}`,
+                        );
                       }}
+                      title={`Ouvrir le profil complet de ${player.displayName}`}
                       style={{
                         width: "100%",
                         background: "transparent",
@@ -1934,7 +1934,7 @@ export function ClassementView() {
                             flexShrink: 0,
                           }}
                         >
-                          <polyline points="6 9 12 15 18 9" />
+                          <polyline points="9 6 15 12 9 18" />
                         </svg>
                       </div>
                     </button>
@@ -3049,7 +3049,7 @@ export function ClassementView() {
                               flexShrink: 0,
                             }}
                           >
-                            <polyline points="6 9 12 15 18 9" />
+                            <polyline points="9 6 15 12 9 18" />
                           </svg>
                         </div>
                       </button>

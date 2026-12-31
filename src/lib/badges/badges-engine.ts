@@ -10,12 +10,14 @@ import {
 import type { ClubAccountProfile } from "@/lib/auth/use-club-account";
 import {
   computeCombinedAnnualLeaderboard,
+  computeEnseirbTeamLeaderboard,
   type CasualGameRecord,
 } from "@/lib/casual/casual-store";
 import {
   expandPlayerIdentityKeys,
   resolveCanonicalPlayerName,
 } from "@/lib/casual/player-aliases";
+import type { PlayerPromoLevel } from "@/lib/casual/season-persistence";
 import { normalizeComparisonKey } from "@/lib/security/sanitize";
 import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
 
@@ -343,6 +345,7 @@ export function evaluatePlayerBadges(params: {
   tournamentState: UnifiedTournamentState | null;
   archivedSnapshots?: readonly UnifiedTournamentState[];
   playerAliases?: Readonly<Record<string, string>>;
+  playerPromos?: Readonly<Record<string, PlayerPromoLevel>>;
 }): PlayerBadgesSnapshot {
   const isCreator = isCreatorPseudo(params.account?.pseudo);
   const playerKeys = buildPlayerIdentityKeys(
@@ -532,8 +535,9 @@ export function evaluatePlayerBadges(params: {
     }
   }
 
-  // Classement annuel (Top 1 / Top 10)
+  // Classement annuel (Top 1..5 / Top 10 individuel + Top 1 equipe)
   let annualRank: number | null = null;
+  let annualTeamRank: number | null = null;
   if (params.tournamentState !== null && playerKeys.length > 0) {
     const standings = computeCombinedAnnualLeaderboard(
       params.casualGames,
@@ -547,7 +551,44 @@ export function evaluatePlayerBadges(params: {
         playerKeys.includes(row.playerKey) ||
         matchesAnyKey(row.displayName, playerKeys)
       ) {
-        annualRank = row.rank;
+        if (row.isPlaced && row.rank > 0) {
+          annualRank = row.rank;
+        }
+        break;
+      }
+    }
+
+    const teamStandings = computeEnseirbTeamLeaderboard(
+      params.casualGames,
+      params.tournamentState,
+      undefined,
+      params.archivedSnapshots,
+      params.playerAliases,
+    );
+    for (const tRow of teamStandings) {
+      if (!tRow.isPlaced || tRow.rank <= 0) {
+        continue;
+      }
+      const p1Key = normalizeComparisonKey(
+        resolveCanonicalPlayerName(tRow.player1Name, params.playerAliases),
+      );
+      const p2Key = normalizeComparisonKey(
+        resolveCanonicalPlayerName(tRow.player2Name, params.playerAliases),
+      );
+      if (playerKeys.includes(p1Key) || playerKeys.includes(p2Key)) {
+        annualTeamRank = tRow.rank;
+        break;
+      }
+    }
+  }
+
+  // Promo silencieuse pr l'anciennete interne
+  let resolvedPromo: PlayerPromoLevel | null = null;
+  if (params.playerPromos !== undefined) {
+    for (const pk of playerKeys) {
+      const hit = params.playerPromos[pk];
+      if (hit === "1A" || hit === "2A" || hit === "3A+") {
+        resolvedPromo = hit;
         break;
       }
     }
@@ -575,10 +616,14 @@ export function evaluatePlayerBadges(params: {
   const annualSeasonClosed =
     now.getTime() >= new Date(2027, 5, 25, 0, 0, 0).getTime();
 
+  const monthlyTop1Months = new Set<number>();
+  const monthlyTop2Months = new Set<number>();
   const monthlyTop3Months = new Set<number>();
   const monthlyTop10Months = new Set<number>();
+  const monthlyTeamTop1Months = new Set<number>();
   if (playerKeys.length > 0) {
     const monthScores = new Map<number, Map<string, number>>();
+    const monthTeamScores = new Map<number, Map<string, number>>();
     for (const game of playerGamesChrono) {
       const dt = new Date(parseTimestampMs(game.completedAt ?? game.createdAt));
       if (Number.isNaN(dt.getTime())) {
@@ -597,27 +642,64 @@ export function evaluatePlayerBadges(params: {
         board = new Map<string, number>();
         monthScores.set(mIdx, board);
       }
+      let teamBoard = monthTeamScores.get(mIdx);
+      if (teamBoard === undefined) {
+        teamBoard = new Map<string, number>();
+        monthTeamScores.set(mIdx, teamBoard);
+      }
       let winners = game.teamB;
       let losers = game.teamA;
       if (game.winnerSide === "team_a") {
         winners = game.teamA;
         losers = game.teamB;
       }
+      const winnerKeys: string[] = [];
       for (const w of winners) {
-        const k = normalizeComparisonKey(w);
+        const k = normalizeComparisonKey(
+          resolveCanonicalPlayerName(w, params.playerAliases),
+        );
         if (k.length > 0) {
           board.set(k, (board.get(k) ?? 0) + 3);
+          winnerKeys.push(k);
         }
       }
+      if (winnerKeys.length === 2) {
+        const sortedW = [...winnerKeys].sort();
+        const tKey = `${sortedW[0]}::${sortedW[1]}`;
+        teamBoard.set(tKey, (teamBoard.get(tKey) ?? 0) + 3);
+      }
+      const loserKeys: string[] = [];
       for (const l of losers) {
-        const k = normalizeComparisonKey(l);
+        const k = normalizeComparisonKey(
+          resolveCanonicalPlayerName(l, params.playerAliases),
+        );
         if (k.length > 0) {
           board.set(k, (board.get(k) ?? 0) + 1);
+          loserKeys.push(k);
         }
+      }
+      if (loserKeys.length === 2) {
+        const sortedL = [...loserKeys].sort();
+        const tKey = `${sortedL[0]}::${sortedL[1]}`;
+        teamBoard.set(tKey, (teamBoard.get(tKey) ?? 0) + 1);
       }
     }
     for (const [mIdx, board] of monthScores.entries()) {
       const sorted = Array.from(board.entries()).sort((a, b) => b[1] - a[1]);
+      const top1 = sorted.slice(0, 1);
+      for (const [k] of top1) {
+        if (playerKeys.includes(k)) {
+          monthlyTop1Months.add(mIdx);
+          break;
+        }
+      }
+      const top2 = sorted.slice(0, 2);
+      for (const [k] of top2) {
+        if (playerKeys.includes(k)) {
+          monthlyTop2Months.add(mIdx);
+          break;
+        }
+      }
       const top3 = sorted.slice(0, 3);
       for (const [k] of top3) {
         if (playerKeys.includes(k)) {
@@ -630,6 +712,21 @@ export function evaluatePlayerBadges(params: {
         if (playerKeys.includes(k)) {
           monthlyTop10Months.add(mIdx);
           break;
+        }
+      }
+    }
+    for (const [mIdx, teamBoard] of monthTeamScores.entries()) {
+      const sortedT = Array.from(teamBoard.entries()).sort(
+        (a, b) => b[1] - a[1],
+      );
+      const bestTeam = sortedT[0];
+      if (bestTeam !== undefined) {
+        const parts = bestTeam[0].split("::");
+        if (
+          (parts[0] !== undefined && playerKeys.includes(parts[0])) ||
+          (parts[1] !== undefined && playerKeys.includes(parts[1]))
+        ) {
+          monthlyTeamTop1Months.add(mIdx);
         }
       }
     }
@@ -716,6 +813,37 @@ export function evaluatePlayerBadges(params: {
           progressLabel = "Viser la 1re place";
         }
       }
+    } else if (def.id === "annual-team-top1") {
+      unlocked = annualSeasonClosed && annualTeamRank === 1;
+      if (unlocked) {
+        progressCurrent = 1;
+        progressLabel = "#1 Équipe de l'Année";
+      } else {
+        progressCurrent = 0;
+        if (!annualSeasonClosed && annualTeamRank !== null) {
+          progressLabel = `Duo actuel : #${annualTeamRank} · Fin d'année`;
+        } else if (!annualSeasonClosed) {
+          progressLabel = "Attribué en fin d'année";
+        } else {
+          progressLabel = "Viser la 1re place en duo";
+        }
+      }
+    } else if (def.id === "annual-top2") {
+      unlocked = annualSeasonClosed && annualRank !== null && annualRank <= 2;
+      if (unlocked) {
+        progressCurrent = 1;
+      } else {
+        progressCurrent = 0;
+      }
+      if (!annualSeasonClosed && annualRank !== null) {
+        progressLabel = `Actuel : #${annualRank} · Fin d'année`;
+      } else if (!annualSeasonClosed) {
+        progressLabel = "Attribué en fin d'année";
+      } else if (annualRank !== null) {
+        progressLabel = `Actuel : #${annualRank}`;
+      } else {
+        progressLabel = "Top 2 annuel (#1–#2)";
+      }
     } else if (def.id === "annual-top3") {
       unlocked = annualSeasonClosed && annualRank !== null && annualRank <= 3;
       if (unlocked) {
@@ -731,6 +859,65 @@ export function evaluatePlayerBadges(params: {
         progressLabel = `Actuel : #${annualRank}`;
       } else {
         progressLabel = "Podium annuel (#1–#3)";
+      }
+    } else if (def.id === "annual-top4") {
+      unlocked = annualSeasonClosed && annualRank !== null && annualRank <= 4;
+      if (unlocked) {
+        progressCurrent = 1;
+      } else {
+        progressCurrent = 0;
+      }
+      if (!annualSeasonClosed && annualRank !== null) {
+        progressLabel = `Actuel : #${annualRank} · Fin d'année`;
+      } else if (!annualSeasonClosed) {
+        progressLabel = "Attribué en fin d'année";
+      } else if (annualRank !== null) {
+        progressLabel = `Actuel : #${annualRank}`;
+      } else {
+        progressLabel = "Top 4 annuel (#1–#4)";
+      }
+    } else if (def.id === "annual-top5") {
+      unlocked = annualSeasonClosed && annualRank !== null && annualRank <= 5;
+      if (unlocked) {
+        progressCurrent = 1;
+      } else {
+        progressCurrent = 0;
+      }
+      if (!annualSeasonClosed && annualRank !== null) {
+        progressLabel = `Actuel : #${annualRank} · Fin d'année`;
+      } else if (!annualSeasonClosed) {
+        progressLabel = "Attribué en fin d'année";
+      } else if (annualRank !== null) {
+        progressLabel = `Actuel : #${annualRank}`;
+      } else {
+        progressLabel = "Top 5 annuel (#1–#5)";
+      }
+    } else if (def.id === "monthly-top1") {
+      unlocked = monthlyTop1Months.size > 0;
+      if (unlocked) {
+        progressCurrent = 1;
+        progressLabel = `${monthlyTop1Months.size} mois numéro 1`;
+      } else {
+        progressCurrent = 0;
+        progressLabel = "Calculé en fin de mois";
+      }
+    } else if (def.id === "monthly-team-top1") {
+      unlocked = monthlyTeamTop1Months.size > 0;
+      if (unlocked) {
+        progressCurrent = 1;
+        progressLabel = `${monthlyTeamTop1Months.size} mois #1 en duo`;
+      } else {
+        progressCurrent = 0;
+        progressLabel = "Calculé en fin de mois";
+      }
+    } else if (def.id === "monthly-top2") {
+      unlocked = monthlyTop2Months.size > 0;
+      if (unlocked) {
+        progressCurrent = 1;
+        progressLabel = `${monthlyTop2Months.size} mois dans le Top 2`;
+      } else {
+        progressCurrent = 0;
+        progressLabel = "Calculé en fin de mois";
       }
     } else if (def.id === "monthly-top3") {
       unlocked = monthlyTop3Months.size > 0;
@@ -784,14 +971,37 @@ export function evaluatePlayerBadges(params: {
       } else {
         progressLabel = `Max : ${bestWinStreak} / ${progressTarget} d'affilée`;
       }
+    } else if (def.id === "seniority-2024") {
+      if (resolvedPromo === "3A+") {
+        unlocked = true;
+      } else if (resolvedPromo === "1A" || resolvedPromo === "2A") {
+        unlocked = false;
+      } else {
+        unlocked = yearsPlayed.has(2024);
+      }
+      if (unlocked) {
+        progressCurrent = 1;
+        progressLabel = "Édition 2024";
+      } else {
+        progressCurrent = 0;
+        progressLabel = "Non débloqué";
+      }
     } else if (def.id === "seniority-2025") {
-      unlocked = isCreator || yearsPlayed.has(2025);
+      if (isCreator) {
+        unlocked = true;
+      } else if (resolvedPromo === "1A") {
+        unlocked = false;
+      } else if (resolvedPromo === "2A" || resolvedPromo === "3A+") {
+        unlocked = true;
+      } else {
+        unlocked = yearsPlayed.has(2025);
+      }
       if (unlocked) {
         progressCurrent = 1;
         progressLabel = "Édition 2025";
       } else {
         progressCurrent = 0;
-        progressLabel = "Réservé promo 2025";
+        progressLabel = "Non débloqué";
       }
     } else if (def.id === "seniority-2026") {
       unlocked = isCreator || yearsPlayed.has(2026);

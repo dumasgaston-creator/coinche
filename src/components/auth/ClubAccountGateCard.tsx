@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useClubAccount } from "@/lib/auth/use-club-account";
 import {
   authenticateWithFaceIdPasskey,
@@ -10,6 +11,7 @@ import {
 } from "@/lib/auth/webauthn-client";
 import { claimGuestProfileForConnectedAccount } from "@/lib/casual/casual-store";
 import { useCasualGamesStore } from "@/lib/casual/use-casual-store";
+import { resolveCanonicalPlayerName } from "@/lib/casual/player-aliases";
 import { normalizeComparisonKey } from "@/lib/security/sanitize";
 import {
   linkClubAccountToTeamSlotInStore,
@@ -49,6 +51,7 @@ export function ClubAccountGateCard(props: ClubAccountGateCardProps) {
     games: casualGames,
     directory: playerDirectory,
     archivedTournaments,
+    playerAliases,
   } = useCasualGamesStore();
 
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -343,10 +346,25 @@ export function ClubAccountGateCard(props: ClubAccountGateCardProps) {
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+            <Link
+              href={`/joueur/${encodeURIComponent(
+                normalizeComparisonKey(
+                  resolveCanonicalPlayerName(account.pseudo, playerAliases),
+                ),
+              )}`}
+              className="btn btn-sm btn-primary"
+              onClick={() => {
+                if (props.onSuccess !== undefined) {
+                  props.onSuccess();
+                }
+              }}
+            >
+              <span>Mon profil &amp; Récap</span>
+            </Link>
             {existingPlayerOptions.length > 0 && (
               <button
                 type="button"
-                className="btn btn-sm btn-primary"
+                className="btn btn-sm btn-secondary"
                 onClick={() => {
                   setErrorMsg(null);
                   setOkMsg(null);

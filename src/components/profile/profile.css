@@ -1,0 +1,428 @@
+/* ==========================================================================
+   Page Profil Joueur (/joueur/[slug]) — Grille Fibonacci (8 / 13 / 21 / 34 / 55)
+   Esthetique Club Editorial Hairline 1px + feedback tactile Emil Kowalski
+   ========================================================================== */
+
+.pf-shell {
+  --fib-1: 8px;
+  --fib-2: 13px;
+  --fib-3: 21px;
+  --fib-4: 34px;
+  --fib-5: 55px;
+
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--fib-3) var(--fib-2) var(--fib-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-3);
+}
+
+.pf-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fib-2);
+  flex-wrap: wrap;
+}
+
+.pf-topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fib-1);
+  flex-wrap: wrap;
+}
+
+.pf-btn-tactile {
+  transition: transform 160ms var(--ease-out), background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.pf-btn-tactile:active {
+  transform: scale(0.97);
+}
+
+/* Grilles nombre d'or 8:5 et 5:8 */
+.pf-row-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+  gap: var(--fib-3);
+  align-items: stretch;
+}
+
+.pf-row-split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  gap: var(--fib-3);
+  align-items: start;
+}
+
+.pf-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: var(--fib-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-2);
+  box-shadow: var(--ink-press-shadow-sm);
+}
+
+.pf-card-hero {
+  background: linear-gradient(
+    145deg,
+    var(--bg-card) 0%,
+    var(--bg-elevated) 100%
+  );
+  border-color: var(--border-strong);
+  padding: var(--fib-4);
+  gap: var(--fib-3);
+}
+
+.pf-hero-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(38px, 6.2vw, 55px);
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: var(--ink-primary);
+  word-break: break-word;
+}
+
+.pf-elo-big {
+  font-family: var(--font-display);
+  font-size: clamp(44px, 6.5vw, 55px);
+  font-weight: 800;
+  line-height: 0.92;
+  color: var(--accent-amber);
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-pill-row {
+  display: flex;
+  align-items: center;
+  gap: var(--fib-1);
+  flex-wrap: wrap;
+}
+
+.pf-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.pf-meta-pill-gold {
+  border-color: rgba(232, 166, 40, 0.55);
+  background-color: rgba(232, 166, 40, 0.14);
+  color: var(--ink-primary);
+}
+
+.pf-meta-pill-pass {
+  border-color: rgba(36, 111, 67, 0.4);
+  background-color: var(--status-pass-soft);
+  color: var(--status-pass);
+}
+
+/* Rangee KPI (5 tuiles Fibonacci) */
+.pf-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--fib-2);
+}
+
+.pf-kpi-tile {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: var(--fib-2) var(--fib-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pf-kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.pf-kpi-value {
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-kpi-sub {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Affinites & Rivalites */
+.pf-relation-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-1);
+}
+
+.pf-relation-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fib-1);
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  text-decoration: none;
+  color: inherit;
+  transition: transform 160ms var(--ease-out), border-color 160ms ease;
+}
+
+.pf-relation-item:active {
+  transform: scale(0.98);
+}
+
+/* Grille de badges */
+.pf-badge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: var(--fib-2);
+}
+
+.pf-badge-cell {
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-card);
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  cursor: pointer;
+  color: inherit;
+  transition: transform 160ms var(--ease-out), border-color 160ms ease;
+}
+
+.pf-badge-cell:active {
+  transform: scale(0.96);
+}
+
+.pf-badge-cell[data-unlocked="true"] {
+  border-color: rgba(232, 166, 40, 0.5);
+  background-color: var(--bg-card);
+}
+
+.pf-badge-cell[data-equipped="true"] {
+  border-color: var(--accent-amber);
+  box-shadow: 0 0 0 1px var(--accent-amber);
+}
+
+.pf-badge-cell[data-unlocked="false"] {
+  opacity: 0.56;
+}
+
+/* Sparkline Elo */
+.pf-sparkline-box {
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  padding: 8px 10px 6px;
+}
+
+/* Historique */
+.pf-match-card {
+  padding: 12px 13px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pf-player-link {
+  color: var(--ink-primary);
+  text-decoration: none;
+  font-weight: 700;
+  border-bottom: 1px dotted transparent;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+.pf-deals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+/* Hover protege pour appareils non tactiles */
+@media (hover: hover) and (pointer: fine) {
+  .pf-relation-item:hover {
+    border-color: var(--accent-amber);
+    transform: translateY(-1px);
+  }
+  .pf-badge-cell:hover {
+    border-color: var(--accent-amber);
+    transform: translateY(-2px);
+  }
+  .pf-player-link:hover {
+    color: var(--accent-amber-hover);
+    border-bottom-color: var(--accent-amber-hover);
+  }
+}
+
+/* Animations d'entree discretes */
+@media (prefers-reduced-motion: no-preference) {
+  .pf-enter {
+    opacity: 0;
+    transform: translateY(10px);
+    animation: pfFadeUp 260ms var(--ease-out) forwards;
+  }
+  .pf-delay-1 {
+    animation-delay: 40ms;
+  }
+  .pf-delay-2 {
+    animation-delay: 90ms;
+  }
+  .pf-delay-3 {
+    animation-delay: 140ms;
+  }
+  .pf-delay-4 {
+    animation-delay: 190ms;
+  }
+}
+
+@keyframes pfFadeUp {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Modale Recap Personnel 9:16 */
+.pr-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  background-color: rgba(12, 9, 7, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.pr-stage {
+  position: relative;
+  width: 100%;
+  max-width: 390px;
+  aspect-ratio: 9 / 16;
+  max-height: 92dvh;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(232, 166, 40, 0.42);
+  background: linear-gradient(165deg, #1a2d21 0%, #14100e 56%, #241914 100%);
+  color: #f7f2e8;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px 20px 22px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.pr-progress-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  z-index: 3;
+}
+
+.pr-progress-track {
+  height: 3px;
+  border-radius: 999px;
+  background-color: rgba(255, 253, 248, 0.2);
+  overflow: hidden;
+}
+
+.pr-progress-fill {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background-color: #e8a628;
+  transition: transform 240ms var(--ease-out);
+}
+
+.pr-slide-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding: 12px 0;
+  z-index: 2;
+}
+
+.pr-stat-box {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 253, 248, 0.14);
+  background-color: rgba(255, 253, 248, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pr-tap-zone-left {
+  position: absolute;
+  top: 52px;
+  bottom: 74px;
+  left: 0;
+  width: 34%;
+  background: transparent;
+  border: none;
+  z-index: 2;
+  cursor: pointer;
+}
+
+.pr-tap-zone-right {
+  position: absolute;
+  top: 52px;
+  bottom: 74px;
+  right: 0;
+  width: 66%;
+  background: transparent;
+  border: none;
+  z-index: 2;
+  cursor: pointer;
+}
+
+/* Responsive mobile */
+@media (max-width: 860px) {
+  .pf-row-hero,
+  .pf-row-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pf-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pf-card-hero {
+    padding: var(--fib-3);
+  }
+}

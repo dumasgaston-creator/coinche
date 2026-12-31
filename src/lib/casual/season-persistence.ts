@@ -71,12 +71,15 @@ export interface PlayerWarningRecord {
   createdAt: string;
 }
 
+export type PlayerPromoLevel = "1A" | "2A" | "3A+";
+
 export interface PersistedSeasonState {
   directory: SchoolPlayerDirectoryEntry[];
   games: CasualGameRecord[];
   archivedTournaments: ArchivedTournamentRecord[];
   adjustments: AdminPlayerAdjustmentRecord[];
   playerAliases?: Record<string, string>;
+  playerPromos?: Record<string, PlayerPromoLevel>;
   feedbackIdeas?: SiteFeedbackIdeaRecord[];
   communityMemes?: CommunityMemeItem[];
   playerWarnings?: PlayerWarningRecord[];
@@ -88,6 +91,7 @@ const serverCasualGamesById = new Map<string, CasualGameRecord>();
 const serverArchivedTournaments = new Map<string, ArchivedTournamentRecord>();
 const serverAdjustmentsByKey = new Map<string, AdminPlayerAdjustmentRecord>();
 const serverPlayerAliasesByKey = new Map<string, string>();
+const serverPlayerPromosByKey = new Map<string, PlayerPromoLevel>();
 const serverFeedbackIdeasById = new Map<string, SiteFeedbackIdeaRecord>();
 const serverCommunityMemesById = new Map<string, CommunityMemeItem>();
 const serverPlayerWarningsById = new Map<string, PlayerWarningRecord>();
@@ -97,6 +101,14 @@ let seasonMutationChain: Promise<unknown> = Promise.resolve();
 function buildAliasObject(): Record<string, string> {
   const obj: Record<string, string> = {};
   for (const [k, v] of serverPlayerAliasesByKey.entries()) {
+    obj[k] = v;
+  }
+  return obj;
+}
+
+function buildPromoObject(): Record<string, PlayerPromoLevel> {
+  const obj: Record<string, PlayerPromoLevel> = {};
+  for (const [k, v] of serverPlayerPromosByKey.entries()) {
     obj[k] = v;
   }
   return obj;
@@ -181,11 +193,19 @@ export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> 
         serverArchivedTournaments.clear();
         serverAdjustmentsByKey.clear();
         serverPlayerAliasesByKey.clear();
+        serverPlayerPromosByKey.clear();
 
         if (raw.playerAliases !== undefined && raw.playerAliases !== null) {
           for (const [k, v] of Object.entries(raw.playerAliases)) {
             if (typeof v === "string" && v.trim().length > 0) {
               serverPlayerAliasesByKey.set(normalizeComparisonKey(k), v.trim());
+            }
+          }
+        }
+        if (raw.playerPromos !== undefined && raw.playerPromos !== null) {
+          for (const [k, v] of Object.entries(raw.playerPromos)) {
+            if (v === "1A" || v === "2A" || v === "3A+") {
+              serverPlayerPromosByKey.set(normalizeComparisonKey(k), v);
             }
           }
         }
@@ -296,6 +316,7 @@ export async function loadPersistedSeasonState(): Promise<PersistedSeasonState> 
     ),
     adjustments: Array.from(serverAdjustmentsByKey.values()),
     playerAliases: aliasObj,
+    playerPromos: buildPromoObject(),
     feedbackIdeas: Array.from(serverFeedbackIdeasById.values()).sort((a, b) =>
       b.createdAt.localeCompare(a.createdAt),
     ),
@@ -316,6 +337,7 @@ export async function savePersistedSeasonState(
     archivedTournaments: Map<string, ArchivedTournamentRecord>;
     adjustments: Map<string, AdminPlayerAdjustmentRecord>;
     playerAliases: Map<string, string>;
+    playerPromos: Map<string, PlayerPromoLevel>;
     feedbackIdeas: Map<string, SiteFeedbackIdeaRecord>;
     communityMemes: Map<string, CommunityMemeItem>;
     playerWarnings: Map<string, PlayerWarningRecord>;
@@ -333,6 +355,7 @@ export async function savePersistedSeasonState(
       archivedTournaments: serverArchivedTournaments,
       adjustments: serverAdjustmentsByKey,
       playerAliases: serverPlayerAliasesByKey,
+      playerPromos: serverPlayerPromosByKey,
       feedbackIdeas: serverFeedbackIdeasById,
       communityMemes: serverCommunityMemesById,
       playerWarnings: serverPlayerWarningsById,
@@ -351,6 +374,7 @@ export async function savePersistedSeasonState(
       ),
       adjustments: Array.from(serverAdjustmentsByKey.values()),
       playerAliases: buildAliasObject(),
+      playerPromos: buildPromoObject(),
       feedbackIdeas: Array.from(serverFeedbackIdeasById.values()).sort((a, b) =>
         b.createdAt.localeCompare(a.createdAt),
       ),

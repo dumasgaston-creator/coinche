@@ -162,4 +162,44 @@ describe("Player aliases & fixed tournament tiers", () => {
     });
     expect(verified.length).toBe(0);
   });
+
+  it("applies silent promo seniority rules (1A none, 2A 2025, 3A+ 2024 & 2025)", () => {
+    const baseState = createCleanCheckinTournamentState();
+    const mk = (promo: "1A" | "2A" | "3A+") =>
+      evaluatePlayerBadges({
+        account: {
+          id: `acc-${promo}`,
+          pseudo: "TestPlayer",
+          firstName: "Test",
+          schoolYear: "2026-2027",
+        },
+        casualGames: [],
+        tournamentState: baseState,
+        archivedSnapshots: [],
+        playerPromos: { testplayer: promo },
+      });
+
+    const snap1A = mk("1A");
+    expect(snap1A.badges.find((b) => b.definition.id === "seniority-2024")?.unlocked).toBe(false);
+    expect(snap1A.badges.find((b) => b.definition.id === "seniority-2025")?.unlocked).toBe(false);
+
+    const snap2A = mk("2A");
+    expect(snap2A.badges.find((b) => b.definition.id === "seniority-2024")?.unlocked).toBe(false);
+    expect(snap2A.badges.find((b) => b.definition.id === "seniority-2025")?.unlocked).toBe(true);
+
+    const snap3A = mk("3A+");
+    expect(snap3A.badges.find((b) => b.definition.id === "seniority-2024")?.unlocked).toBe(true);
+    expect(snap3A.badges.find((b) => b.definition.id === "seniority-2025")?.unlocked).toBe(true);
+
+    // Verification de la presence des nouveaux badges Top mois / annee / equipe
+    const ids = new Set(snap3A.badges.map((b) => b.definition.id));
+    expect(ids.has("monthly-top1")).toBe(true);
+    expect(ids.has("monthly-team-top1")).toBe(true);
+    expect(ids.has("monthly-top2")).toBe(true);
+    expect(ids.has("monthly-top3")).toBe(true);
+    expect(ids.has("annual-team-top1")).toBe(true);
+    expect(ids.has("annual-top2")).toBe(true);
+    expect(ids.has("annual-top4")).toBe(true);
+    expect(ids.has("annual-top5")).toBe(true);
+  });
 });
