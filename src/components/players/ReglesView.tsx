@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangleIcon,
@@ -12,151 +12,151 @@ import {
   SpadeSuitIcon,
   TrophyIcon,
 } from "@/components/icons/Icons";
+import {
+  ELO_TOURNAMENT_STAGE_DELTAS,
+  ELO_TOURNAMENT_STAGE_LABELS,
+  type TournamentFinalStage,
+} from "@/lib/casual/elo-engine";
 import { ScoreSimulator } from "@/components/players/ScoreSimulator";
 
 type CardOrderTab = "tout_atout" | "sans_atout" | "classique";
 
 interface CardValueEntry {
+  order: number;
   rank: string;
   shortRank: string;
   suitSymbol: string;
-  suitColor: string;
+  isRed: boolean;
   points: number;
   highlight: boolean;
 }
 
+interface ChapterEntry {
+  id: string;
+  num: string;
+  label: string;
+}
+
+const CHAPTERS: readonly ChapterEntry[] = [
+  { id: "essentiel", num: "01", label: "Essentiel" },
+  { id: "cartes", num: "02", label: "Cartes" },
+  { id: "contrats", num: "03", label: "Contrats" },
+  { id: "parlante", num: "04", label: "Parlante" },
+  { id: "tournoi", num: "05", label: "Tournoi & Elo" },
+  { id: "simulateur", num: "06", label: "Simulateur" },
+];
+
 const TOUT_ATOUT_CARDS: readonly CardValueEntry[] = [
-  { rank: "Valet", shortRank: "V", suitSymbol: "♠", suitColor: "#181310", points: 14, highlight: true },
-  { rank: "9", shortRank: "9", suitSymbol: "♥", suitColor: "#C8342B", points: 9, highlight: true },
-  { rank: "As", shortRank: "A", suitSymbol: "♦", suitColor: "#C8342B", points: 6, highlight: false },
-  { rank: "10", shortRank: "10", suitSymbol: "♣", suitColor: "#181310", points: 5, highlight: false },
-  { rank: "Roi", shortRank: "R", suitSymbol: "♥", suitColor: "#C8342B", points: 3, highlight: false },
-  { rank: "Dame", shortRank: "D", suitSymbol: "♠", suitColor: "#181310", points: 1, highlight: false },
-  { rank: "8", shortRank: "8", suitSymbol: "♦", suitColor: "#C8342B", points: 0, highlight: false },
-  { rank: "7", shortRank: "7", suitSymbol: "♣", suitColor: "#181310", points: 0, highlight: false },
+  { order: 1, rank: "Valet", shortRank: "V", suitSymbol: "♠", isRed: false, points: 14, highlight: true },
+  { order: 2, rank: "9", shortRank: "9", suitSymbol: "♥", isRed: true, points: 9, highlight: true },
+  { order: 3, rank: "As", shortRank: "A", suitSymbol: "♦", isRed: true, points: 6, highlight: false },
+  { order: 4, rank: "10", shortRank: "10", suitSymbol: "♣", isRed: false, points: 5, highlight: false },
+  { order: 5, rank: "Roi", shortRank: "R", suitSymbol: "♥", isRed: true, points: 3, highlight: false },
+  { order: 6, rank: "Dame", shortRank: "D", suitSymbol: "♠", isRed: false, points: 1, highlight: false },
+  { order: 7, rank: "8", shortRank: "8", suitSymbol: "♦", isRed: true, points: 0, highlight: false },
+  { order: 8, rank: "7", shortRank: "7", suitSymbol: "♣", isRed: false, points: 0, highlight: false },
 ];
 
 const SANS_ATOUT_CARDS: readonly CardValueEntry[] = [
-  { rank: "As", shortRank: "A", suitSymbol: "♠", suitColor: "#181310", points: 19, highlight: true },
-  { rank: "10", shortRank: "10", suitSymbol: "♥", suitColor: "#C8342B", points: 10, highlight: true },
-  { rank: "Roi", shortRank: "R", suitSymbol: "♦", suitColor: "#C8342B", points: 4, highlight: false },
-  { rank: "Dame", shortRank: "D", suitSymbol: "♣", suitColor: "#181310", points: 3, highlight: false },
-  { rank: "Valet", shortRank: "V", suitSymbol: "♥", suitColor: "#C8342B", points: 2, highlight: false },
-  { rank: "9", shortRank: "9", suitSymbol: "♠", suitColor: "#181310", points: 0, highlight: false },
-  { rank: "8", shortRank: "8", suitSymbol: "♦", suitColor: "#C8342B", points: 0, highlight: false },
-  { rank: "7", shortRank: "7", suitSymbol: "♣", suitColor: "#181310", points: 0, highlight: false },
+  { order: 1, rank: "As", shortRank: "A", suitSymbol: "♠", isRed: false, points: 19, highlight: true },
+  { order: 2, rank: "10", shortRank: "10", suitSymbol: "♥", isRed: true, points: 10, highlight: true },
+  { order: 3, rank: "Roi", shortRank: "R", suitSymbol: "♦", isRed: true, points: 4, highlight: false },
+  { order: 4, rank: "Dame", shortRank: "D", suitSymbol: "♣", isRed: false, points: 3, highlight: false },
+  { order: 5, rank: "Valet", shortRank: "V", suitSymbol: "♥", isRed: true, points: 2, highlight: false },
+  { order: 6, rank: "9", shortRank: "9", suitSymbol: "♠", isRed: false, points: 0, highlight: false },
+  { order: 7, rank: "8", shortRank: "8", suitSymbol: "♦", isRed: true, points: 0, highlight: false },
+  { order: 8, rank: "7", shortRank: "7", suitSymbol: "♣", isRed: false, points: 0, highlight: false },
 ];
 
 const CLASSIC_TRUMP_CARDS: readonly CardValueEntry[] = [
-  { rank: "Valet", shortRank: "V", suitSymbol: "♥", suitColor: "#C8342B", points: 20, highlight: true },
-  { rank: "9", shortRank: "9", suitSymbol: "♥", suitColor: "#C8342B", points: 14, highlight: true },
-  { rank: "As", shortRank: "A", suitSymbol: "♥", suitColor: "#C8342B", points: 11, highlight: false },
-  { rank: "10", shortRank: "10", suitSymbol: "♥", suitColor: "#C8342B", points: 10, highlight: false },
-  { rank: "Roi", shortRank: "R", suitSymbol: "♥", suitColor: "#C8342B", points: 4, highlight: false },
-  { rank: "Dame", shortRank: "D", suitSymbol: "♥", suitColor: "#C8342B", points: 3, highlight: false },
-  { rank: "8", shortRank: "8", suitSymbol: "♥", suitColor: "#C8342B", points: 0, highlight: false },
-  { rank: "7", shortRank: "7", suitSymbol: "♥", suitColor: "#C8342B", points: 0, highlight: false },
+  { order: 1, rank: "Valet", shortRank: "V", suitSymbol: "♥", isRed: true, points: 20, highlight: true },
+  { order: 2, rank: "9", shortRank: "9", suitSymbol: "♥", isRed: true, points: 14, highlight: true },
+  { order: 3, rank: "As", shortRank: "A", suitSymbol: "♥", isRed: true, points: 11, highlight: false },
+  { order: 4, rank: "10", shortRank: "10", suitSymbol: "♥", isRed: true, points: 10, highlight: false },
+  { order: 5, rank: "Roi", shortRank: "R", suitSymbol: "♥", isRed: true, points: 4, highlight: false },
+  { order: 6, rank: "Dame", shortRank: "D", suitSymbol: "♥", isRed: true, points: 3, highlight: false },
+  { order: 7, rank: "8", shortRank: "8", suitSymbol: "♥", isRed: true, points: 0, highlight: false },
+  { order: 8, rank: "7", shortRank: "7", suitSymbol: "♥", isRed: true, points: 0, highlight: false },
 ];
 
 const CLASSIC_PLAIN_CARDS: readonly CardValueEntry[] = [
-  { rank: "As", shortRank: "A", suitSymbol: "♠", suitColor: "#181310", points: 11, highlight: true },
-  { rank: "10", shortRank: "10", suitSymbol: "♠", suitColor: "#181310", points: 10, highlight: true },
-  { rank: "Roi", shortRank: "R", suitSymbol: "♠", suitColor: "#181310", points: 4, highlight: false },
-  { rank: "Dame", shortRank: "D", suitSymbol: "♠", suitColor: "#181310", points: 3, highlight: false },
-  { rank: "Valet", shortRank: "V", suitSymbol: "♠", suitColor: "#181310", points: 2, highlight: false },
-  { rank: "9", shortRank: "9", suitSymbol: "♠", suitColor: "#181310", points: 0, highlight: false },
-  { rank: "8", shortRank: "8", suitSymbol: "♠", suitColor: "#181310", points: 0, highlight: false },
-  { rank: "7", shortRank: "7", suitSymbol: "♠", suitColor: "#181310", points: 0, highlight: false },
+  { order: 1, rank: "As", shortRank: "A", suitSymbol: "♠", isRed: false, points: 11, highlight: true },
+  { order: 2, rank: "10", shortRank: "10", suitSymbol: "♠", isRed: false, points: 10, highlight: true },
+  { order: 3, rank: "Roi", shortRank: "R", suitSymbol: "♠", isRed: false, points: 4, highlight: false },
+  { order: 4, rank: "Dame", shortRank: "D", suitSymbol: "♠", isRed: false, points: 3, highlight: false },
+  { order: 5, rank: "Valet", shortRank: "V", suitSymbol: "♠", isRed: false, points: 2, highlight: false },
+  { order: 6, rank: "9", shortRank: "9", suitSymbol: "♠", isRed: false, points: 0, highlight: false },
+  { order: 7, rank: "8", shortRank: "8", suitSymbol: "♠", isRed: false, points: 0, highlight: false },
+  { order: 8, rank: "7", shortRank: "7", suitSymbol: "♠", isRed: false, points: 0, highlight: false },
 ];
 
-function getTabActiveAttr(
-  activeTab: CardOrderTab,
-  target: CardOrderTab,
-): "true" | "false" {
-  if (activeTab === target) {
+const TOURNAMENT_STAGE_ORDER: readonly TournamentFinalStage[] = [
+  "winner",
+  "finalist",
+  "semifinals",
+  "quarterfinals",
+  "round_of_16",
+  "pool_eliminated",
+];
+
+function getActiveAttr(isActive: boolean): "true" | "false" {
+  if (isActive) {
     return "true";
   }
   return "false";
 }
 
+function getSuitAttr(isRed: boolean): "red" | "dark" {
+  if (isRed) {
+    return "red";
+  }
+  return "dark";
+}
+
+function getStageDeltaTone(stage: TournamentFinalStage): "loss" | "gain" | "podium" {
+  if (stage === "pool_eliminated") {
+    return "loss";
+  }
+  if (stage === "winner" || stage === "finalist") {
+    return "podium";
+  }
+  return "gain";
+}
+
+function formatEloDelta(delta: number): string {
+  if (delta > 0) {
+    return `+${String(delta)} Elo`;
+  }
+  if (delta < 0) {
+    return `−${String(Math.abs(delta))} Elo`;
+  }
+  return "0 Elo";
+}
+
 function renderCardGrid(entries: readonly CardValueEntry[]) {
   return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-        gap: "10px",
-        marginTop: "12px",
-      }}
-    >
+    <div className="rg-cards-grid">
       {entries.map((card) => {
-        let borderCol = "#D8CEBE";
-        let badgeBg = "#161210";
-        let badgeColor = "#F7F2E8";
-        if (card.highlight) {
-          borderCol = "#E8A628";
-          badgeBg = "#E8A628";
-          badgeColor = "#161210";
-        }
+        const suitAttr = getSuitAttr(card.isRed);
         return (
           <div
             key={card.rank}
-            style={{
-              backgroundColor: "#FFFDF8",
-              color: "#181310",
-              border: `2px solid ${borderCol}`,
-              borderRadius: "10px",
-              padding: "8px 6px",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "space-between",
-              minHeight: "104px",
-              boxShadow: "0 2px 6px rgba(22,18,16,0.08)",
-            }}
+            className="rg-playing-card"
+            data-highlight={getActiveAttr(card.highlight)}
           >
-            <div
-              style={{
-                width: "100%",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                fontSize: "12px",
-                fontWeight: 800,
-                color: card.suitColor,
-                lineHeight: 1,
-              }}
-            >
-              <span>{card.shortRank}</span>
-              <span>{card.suitSymbol}</span>
+            <div className="rg-card-top">
+              <span className="rg-card-order">#{card.order}</span>
+              <span className="rg-card-suit-mark" data-suit={suitAttr}>
+                <span>{card.shortRank}</span>
+                <span>{card.suitSymbol}</span>
+              </span>
             </div>
 
-            <div
-              style={{
-                fontSize: "24px",
-                lineHeight: 1,
-                color: card.suitColor,
-                fontFamily: "var(--font-display)",
-                fontWeight: 800,
-              }}
-            >
+            <div className="rg-card-rank" data-suit={suitAttr}>
               {card.rank}
             </div>
 
-            <span
-              className="tabular-nums"
-              style={{
-                backgroundColor: badgeBg,
-                color: badgeColor,
-                borderRadius: "6px",
-                padding: "2px 8px",
-                fontSize: "13px",
-                fontWeight: 800,
-                fontFamily: "var(--font-display)",
-              }}
-            >
-              {card.points} pts
-            </span>
+            <span className="rg-card-pts">{card.points} pts</span>
           </div>
         );
       })}
@@ -164,413 +164,580 @@ function renderCardGrid(entries: readonly CardValueEntry[]) {
   );
 }
 
-/**
- * Vue mobile des regles officielles Coinch'Eirb (375 px) avec acces rapide
- * aux valeurs des cartes, calculs de contrats, parlante et simulateur.
- */
+// Page regles editorialisee (grille Fibonacci + sommaire scroll-spy)
 export function ReglesView() {
   const [cardTab, setCardTab] = useState<CardOrderTab>("tout_atout");
+  const [activeChapter, setActiveChapter] = useState<string>("essentiel");
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((entry) => entry.isIntersecting);
+        if (visible.length === 0) {
+          return;
+        }
+        visible.sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        const firstVisible = visible[0];
+        if (!firstVisible) {
+          return;
+        }
+        const firstId = firstVisible.target.getAttribute("id");
+        if (firstId) {
+          setActiveChapter(firstId);
+        }
+      },
+      {
+        rootMargin: "-18% 0px -62% 0px",
+        threshold: 0.05,
+      },
+    );
+
+    for (const chapter of CHAPTERS) {
+      const el = document.getElementById(chapter.id);
+      if (el) {
+        observer.observe(el);
+      }
+    }
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
 
   return (
-    <div className="container-mobile">
-      <div className="players-stack">
-        <header className="players-header-card">
-          <span className="eyebrow">
-            <BookOpenIcon size={13} />
-            <span>Règlement officiel · Coinch&apos;Eirb</span>
-          </span>
-          <h1 className="page-title">Règles de jeu</h1>
-          <p className="players-lead">
-            Référence directe en cours de partie : valeurs des cartes, Belote à
-            partir de 100, Coinche, Capot, Parlante et format du tournoi.
-          </p>
-
-          <nav className="players-jump-strip" aria-label="Sections du règlement">
-            <a href="#cartes" className="players-jump-link">
-              Valeurs cartes
-            </a>
-            <a href="#contrats" className="players-jump-link">
-              Contrats &amp; Belote
-            </a>
-            <a href="#parlante" className="players-jump-link">
-              Parlante (160)
-            </a>
-            <a href="#tournoi" className="players-jump-link">
-              Format tournoi
-            </a>
-            <a href="#simulateur" className="players-jump-link">
-              Simulateur
-            </a>
-          </nav>
-
-          {/* Bandeau photo et planche visuelle des figures */}
-          <div
-            style={{
-              marginTop: "12px",
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))",
-              gap: "10px",
-            }}
-          >
-            <div
-              style={{
-                borderRadius: "10px",
-                overflow: "hidden",
-                border: "1px solid var(--border-subtle)",
-                height: "110px",
-                position: "relative",
-              }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/assets/media/soiree-table-cartes.jpg"
-                alt="Table de coinche au BAR de l'ENSEIRB"
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "cover",
-                }}
-              />
-            </div>
-
-            <div
-              style={{
-                borderRadius: "10px",
-                backgroundColor: "#161210",
-                color: "#F7F2E8",
-                padding: "10px 12px",
-                border: "1px solid #3A2F28",
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "center",
-                gap: "4px",
-              }}
-            >
-              <span
-                style={{
-                  fontSize: "10.5px",
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                  letterSpacing: "0.08em",
-                  color: "#E8A628",
-                }}
-              >
-                Roi + Dame d&apos;Atout
-              </span>
-              <strong
-                className="font-display"
-                style={{ fontSize: "20px", textTransform: "uppercase" }}
-              >
-                Belote · 20 pts
-              </strong>
-              <span style={{ fontSize: "11.5px", color: "#D2C5B6" }}>
-                Baisse le contrat dès 100 pts (100 → 80 à faire)
-              </span>
-            </div>
-
-            <div
-              style={{
-                borderRadius: "10px",
-                backgroundColor: "#161210",
-                color: "#F7F2E8",
-                padding: "10px 12px",
-                border: "1px solid #3A2F28",
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "center",
-                gap: "4px",
-              }}
-            >
-              <span
-                style={{
-                  fontSize: "10.5px",
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                  letterSpacing: "0.08em",
-                  color: "#E8A628",
-                }}
-              >
-                8 Plis sur 8
-              </span>
-              <strong
-                className="font-display"
-                style={{ fontSize: "20px", textTransform: "uppercase" }}
-              >
-                Capot 250 · Générale 500
-              </strong>
-              <span style={{ fontSize: "11.5px", color: "#D2C5B6" }}>
-                Coinche ×2 · Surcoinche ×4 · Chute = 160
-              </span>
-            </div>
+    <div className="rg-shell">
+      {/* Hero asymetrique 8:5 */}
+      <header className="rg-hero-grid rg-enter">
+        <div className="rg-hero-copy">
+          <div className="rg-hero-head">
+            <span className="eyebrow">
+              <BookOpenIcon size={13} />
+              <span>Règlement officiel · Coinch&apos;Eirb</span>
+            </span>
+            <h1 className="rg-title">Règles de jeu</h1>
+            <p className="rg-lead">
+              La référence rapide à poser à côté du tapis : ordre et valeurs
+              des cartes, Belote dès 100, Coinche, Parlante et nouveau barème
+              Elo tournoi.
+            </p>
           </div>
-        </header>
 
-        {/* Valeurs des cartes */}
-        <section id="cartes" className="card" aria-labelledby="cards-heading">
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "8px",
-            }}
-          >
-            <h2 id="cards-heading" className="section-title">
-              Valeurs des cartes
-            </h2>
-            <span className="suits-strip" aria-hidden="true">
-              <SpadeSuitIcon size={13} />
-              <HeartSuitIcon size={13} style={{ color: "var(--status-fail)" }} />
-              <ClubSuitIcon size={13} />
-              <DiamondSuitIcon size={13} style={{ color: "var(--status-fail)" }} />
+          <div className="rg-hero-facts" aria-label="Repères rapides">
+            <span className="rg-fact-pill">
+              <span className="rg-fact-dot" aria-hidden="true" />
+              <span>162 pts / donne</span>
+            </span>
+            <span className="rg-fact-pill">
+              <span className="rg-fact-dot" aria-hidden="true" />
+              <span>Belote dès 100</span>
+            </span>
+            <span className="rg-fact-pill">
+              <span className="rg-fact-dot" aria-hidden="true" />
+              <span>Parlante · 160 pts</span>
             </span>
           </div>
+        </div>
 
-          <div
-            className="players-tabs-3"
-            role="tablist"
-            aria-label="Mode de jeu"
-            style={{ marginTop: "10px" }}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={cardTab === "tout_atout"}
-              className="players-tab-btn"
-              data-active={getTabActiveAttr(cardTab, "tout_atout")}
-              onClick={() => setCardTab("tout_atout")}
-            >
-              Tout Atout
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={cardTab === "sans_atout"}
-              className="players-tab-btn"
-              data-active={getTabActiveAttr(cardTab, "sans_atout")}
-              onClick={() => setCardTab("sans_atout")}
-            >
-              Sans Atout
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={cardTab === "classique"}
-              className="players-tab-btn"
-              data-active={getTabActiveAttr(cardTab, "classique")}
-              onClick={() => setCardTab("classique")}
-            >
-              Couleur
-            </button>
+        <aside className="rg-hero-media">
+          <div className="rg-hero-photo-wrap">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/media/soiree-table-cartes.jpg"
+              alt="Table de coinche au bar de l'ENSEIRB"
+              className="rg-hero-photo"
+            />
           </div>
+          <div className="rg-hero-caption">
+            <span className="rg-hero-caption-kicker">Total d&apos;une donne</span>
+            <strong className="rg-hero-caption-main">
+              162 pts (152 + 10 de der)
+            </strong>
+            <span className="rg-hero-caption-sub">
+              Hors Belote (20 pts), Capot (250) et Générale (500).
+            </span>
+          </div>
+        </aside>
+      </header>
 
-          {cardTab === "tout_atout" && (
-            <div>
-              {renderCardGrid(TOUT_ATOUT_CARDS)}
-              <p className="rules-note-line">
-                Tout Atout (TA) : Valet 14, 9: 9, As: 6, 10: 5, Roi: 3, Dame: 1,
-                8/7: 0 · Total 152 pts + 10 de der = 162 pts.
-              </p>
+      {/* Barre d'ancres sticky mobile */}
+      <nav className="rg-mobile-nav" aria-label="Accès rapide aux chapitres">
+        {CHAPTERS.map((chapter) => {
+          const isCurrent = activeChapter === chapter.id;
+          return (
+            <a
+              key={chapter.id}
+              href={`#${chapter.id}`}
+              className="rg-mobile-pill"
+              data-active={getActiveAttr(isCurrent)}
+              onClick={() => setActiveChapter(chapter.id)}
+            >
+              <span className="rg-mobile-pill-num">{chapter.num}</span>
+              <span>{chapter.label}</span>
+            </a>
+          );
+        })}
+      </nav>
+
+      {/* Corps principal 5fr : 13fr */}
+      <div className="rg-layout rg-enter rg-delay-1">
+        <aside className="rg-toc-rail" aria-label="Sommaire du règlement">
+          <nav className="rg-toc-card">
+            <span className="rg-toc-label">Chapitres</span>
+            <ol className="rg-toc-list">
+              {CHAPTERS.map((chapter) => {
+                const isCurrent = activeChapter === chapter.id;
+                return (
+                  <li key={chapter.id}>
+                    <a
+                      href={`#${chapter.id}`}
+                      className="rg-toc-link"
+                      data-active={getActiveAttr(isCurrent)}
+                      onClick={() => setActiveChapter(chapter.id)}
+                    >
+                      <span className="rg-toc-num">{chapter.num}</span>
+                      <span>{chapter.label}</span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+
+          <div className="rg-ref-box">
+            <h2 className="rg-ref-title">Réflexe arbitrage</h2>
+            <p className="rg-ref-text">
+              Un doute sur une parlante ou un comptage en plein match de tournoi ?
+              Alerte l&apos;équipe d&apos;arbitrage depuis ta table.
+            </p>
+            <Link href="/ma-table" className="rg-ref-link">
+              <span>Ouvrir Ma table</span>
+              <ArrowRightIcon size={14} />
+            </Link>
+          </div>
+        </aside>
+
+        <div className="rg-content">
+          {/* 01 · Essentiel */}
+          <section id="essentiel" className="rg-section" aria-labelledby="essentiel-heading">
+            <div className="rg-section-head-stack">
+              <span className="rg-chapter-num">01 · En 10 secondes</span>
+              <h2 id="essentiel-heading" className="rg-h2">
+                L&apos;essentiel à retenir
+              </h2>
             </div>
-          )}
 
-          {cardTab === "sans_atout" && (
-            <div>
-              {renderCardGrid(SANS_ATOUT_CARDS)}
-              <p className="rules-note-line">
-                Sans Atout (SA) : As 19, 10: 10, Roi: 4, Dame: 3, Valet: 2,
-                9/8/7: 0 · Total 152 pts + 10 de der = 162 pts.
-              </p>
+            <div className="rg-quick-grid">
+              <div className="rg-quick-card">
+                <span className="rg-quick-kicker">Belote &amp; Rebelote</span>
+                <span className="rg-quick-value">20 pts</span>
+                <span className="rg-quick-sub">
+                  Roi + Dame d&apos;atout. Baisse le seuil dès 100 uniquement.
+                </span>
+              </div>
+              <div className="rg-quick-card">
+                <span className="rg-quick-kicker">Chute simple</span>
+                <span className="rg-quick-value">160 pts</span>
+                <span className="rg-quick-sub">
+                  Pour l&apos;adversaire. Le preneur marque 0 sur la donne.
+                </span>
+              </div>
+              <div className="rg-quick-card">
+                <span className="rg-quick-kicker">Multiplicateurs</span>
+                <span className="rg-quick-value">×2 / ×4</span>
+                <span className="rg-quick-sub">
+                  Coinche ×2, Surcoinche ×4 sur l&apos;annonce ou la chute.
+                </span>
+              </div>
+              <div className="rg-quick-card">
+                <span className="rg-quick-kicker">8 plis sur 8</span>
+                <span className="rg-quick-value">250 / 500</span>
+                <span className="rg-quick-sub">
+                  Capot annoncé (équipe) à 250. Générale (solo) à 500.
+                </span>
+              </div>
             </div>
-          )}
+          </section>
 
-          {cardTab === "classique" && (
-            <div>
-              <div style={{ marginTop: "10px" }}>
-                <span className="badge badge-amber">Couleur d&apos;Atout</span>
+          {/* 02 · Valeurs des cartes */}
+          <section
+            id="cartes"
+            className="rg-section rg-section-divider"
+            aria-labelledby="cards-heading"
+          >
+            <div className="rg-section-head">
+              <div className="rg-section-head-stack">
+                <span className="rg-chapter-num">02 · Hiérarchie</span>
+                <h2 id="cards-heading" className="rg-h2">
+                  Ordre &amp; valeurs des cartes
+                </h2>
+              </div>
+              <span className="rg-suits-strip" aria-hidden="true">
+                <SpadeSuitIcon size={14} />
+                <HeartSuitIcon size={14} style={{ color: "var(--status-fail)" }} />
+                <ClubSuitIcon size={14} />
+                <DiamondSuitIcon size={14} style={{ color: "var(--status-fail)" }} />
+              </span>
+            </div>
+
+            <p className="rg-prose">
+              Classées de la plus forte (<strong>#1</strong>) à la plus faible (
+              <strong>#8</strong>). Les deux cartes maîtresses de chaque mode
+              sont surlignées en ambre.
+            </p>
+
+            <div className="rg-tabs" role="tablist" aria-label="Mode de jeu">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={cardTab === "tout_atout"}
+                className="rg-tab-btn"
+                data-active={getActiveAttr(cardTab === "tout_atout")}
+                onClick={() => setCardTab("tout_atout")}
+              >
+                Tout Atout
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={cardTab === "sans_atout"}
+                className="rg-tab-btn"
+                data-active={getActiveAttr(cardTab === "sans_atout")}
+                onClick={() => setCardTab("sans_atout")}
+              >
+                Sans Atout
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={cardTab === "classique"}
+                className="rg-tab-btn"
+                data-active={getActiveAttr(cardTab === "classique")}
+                onClick={() => setCardTab("classique")}
+              >
+                Couleur
+              </button>
+            </div>
+
+            {cardTab === "tout_atout" && (
+              <div className="rg-cards-panel">
+                {renderCardGrid(TOUT_ATOUT_CARDS)}
+                <p className="rg-note-line">
+                  Tout Atout (TA) : Valet 14, 9 : 9, As 6, 10 : 5, Roi 3, Dame
+                  1, 8 et 7 : 0 · Total 152 pts + 10 de der = 162 pts.
+                </p>
+              </div>
+            )}
+
+            {cardTab === "sans_atout" && (
+              <div className="rg-cards-panel">
+                {renderCardGrid(SANS_ATOUT_CARDS)}
+                <p className="rg-note-line">
+                  Sans Atout (SA) : As 19, 10 : 10, Roi 4, Dame 3, Valet 2,
+                  9 / 8 / 7 : 0 · Total 152 pts + 10 de der = 162 pts.
+                </p>
+              </div>
+            )}
+
+            {cardTab === "classique" && (
+              <div className="rg-cards-panel">
+                <div className="rg-cards-subhead">
+                  <span className="badge badge-amber">Couleur d&apos;atout · 62 pts</span>
+                </div>
                 {renderCardGrid(CLASSIC_TRUMP_CARDS)}
-              </div>
-              <div style={{ marginTop: "12px" }}>
-                <span className="badge badge-neutral">Couleur Hors-Atout</span>
+
+                <div className="rg-cards-subhead" style={{ marginBlockStart: "8px" }}>
+                  <span className="badge badge-neutral">Hors-atout · 30 pts × 3</span>
+                </div>
                 {renderCardGrid(CLASSIC_PLAIN_CARDS)}
-              </div>
-              <p className="rules-note-line">
-                Mode classique couleur : 62 pts à l&apos;atout + 30 pts par autre
-                couleur + 10 de der = 162 pts.
-              </p>
-            </div>
-          )}
-        </section>
 
-        {/* Règles de comptage & Contrats */}
-        <section id="contrats" className="card" aria-labelledby="contracts-heading">
-          <span className="eyebrow">Comptage officiel</span>
-          <h2
-            id="contracts-heading"
-            className="section-title"
-            style={{ marginTop: "4px" }}
+                <p className="rg-note-line">
+                  Mode Couleur : 62 pts à l&apos;atout + 30 pts par autre couleur
+                  + 10 de der = 162 pts.
+                </p>
+              </div>
+            )}
+          </section>
+
+          {/* 03 · Contrats, Belote & Coinche */}
+          <section
+            id="contrats"
+            className="rg-section rg-section-divider"
+            aria-labelledby="contracts-heading"
           >
-            Contrats, Belote &amp; Coinche
-          </h2>
+            <div className="rg-section-head-stack">
+              <span className="rg-chapter-num">03 · Comptage officiel</span>
+              <h2 id="contracts-heading" className="rg-h2">
+                Contrats, Belote &amp; Coinche
+              </h2>
+            </div>
 
-          <ul className="rules-list">
-            <li className="rules-item">
-              <div className="rules-item-head">
-                <span className="rules-item-title">Sans annonces</span>
-                <span className="badge badge-neutral">Règle stricte</span>
+            <ul className="rg-rule-list">
+              <li className="rg-rule-row">
+                <div className="rg-rule-meta">
+                  <span className="rg-rule-title">Sans annonces</span>
+                  <span className="badge badge-neutral">Règle stricte</span>
+                </div>
+                <p className="rg-prose">
+                  Aucune annonce de main n&apos;est comptée (ni tierce, ni
+                  cinquante, ni cent, ni carré). Pas de règle « partenaire ».
+                </p>
+              </li>
+
+              <li className="rg-rule-row">
+                <div className="rg-rule-meta">
+                  <span className="rg-rule-title">Passé ou chuté</span>
+                  <span className="badge badge-pass">Passé = Annonce</span>
+                </div>
+                <p className="rg-prose">
+                  <strong>Contrat passé :</strong> le preneur marque uniquement
+                  la valeur exacte de son annonce (jamais les points faits en
+                  plis) et l&apos;adversaire marque 0.{" "}
+                  <strong>Contrat chuté :</strong> le preneur marque 0 et
+                  l&apos;adversaire marque 160 pts.
+                </p>
+              </li>
+
+              <li className="rg-rule-row">
+                <div className="rg-rule-meta">
+                  <span className="rg-rule-title">Belote &amp; Rebelote</span>
+                  <span className="badge badge-amber">20 pts · Seuil 100+</span>
+                </div>
+                <p className="rg-prose">
+                  Vaut 20 pts. Elle baisse le seuil de plis à réaliser{" "}
+                  <strong>à partir d&apos;un contrat de 100 uniquement</strong>{" "}
+                  (100 avec Belote = 80 pts de plis requis ; sur 80 ou 90, le
+                  seuil ne baisse pas). Elle reste hors points d&apos;annonce
+                  marqués par le preneur.
+                </p>
+              </li>
+
+              <li className="rg-rule-row">
+                <div className="rg-rule-meta">
+                  <span className="rg-rule-title">Coinche &amp; Surcoinche</span>
+                  <span className="badge badge-terracotta">×2 / ×4</span>
+                </div>
+                <p className="rg-prose">
+                  <strong>Coinche :</strong> double le contrat (ex. 130 passé =
+                  260 pts ; chuté = 320 pts pour l&apos;adversaire).{" "}
+                  <strong>Surcoinche :</strong> quadruple le contrat (ex. 130
+                  passé = 520 pts ; chuté = 640 pts).
+                </p>
+              </li>
+
+              <li className="rg-rule-row">
+                <div className="rg-rule-meta">
+                  <span className="rg-rule-title">Capot &amp; Générale</span>
+                  <span className="badge badge-amber">250 / 500 pts</span>
+                </div>
+                <p className="rg-prose">
+                  <strong>Capot annoncé et fait :</strong> 250 pts (les 8 plis
+                  remportés par le binôme preneur).{" "}
+                  <strong>Générale annoncée et faite :</strong> 500 pts (un
+                  seul joueur remporte les 8 plis).
+                </p>
+              </li>
+            </ul>
+
+            <div className="rg-matrix-card">
+              <div className="rg-matrix-head">
+                <h3 className="rg-h3">Repères rapides de score</h3>
+                <span className="badge badge-neutral">Points marqués</span>
               </div>
-              <p className="rules-item-body">
-                Aucune annonce de main n&apos;est comptée (ni tierce, ni
-                cinquante, ni cent, ni carré). Pas de règle « partenaire ».
-              </p>
-            </li>
-
-            <li className="rules-item">
-              <div className="rules-item-head">
-                <span className="rules-item-title">Contrat passé ou chuté</span>
-                <span className="badge badge-pass">Passé = Annonce</span>
+              <div className="rg-matrix-wrap">
+                <table className="rg-matrix">
+                  <thead>
+                    <tr>
+                      <th scope="col">Situation</th>
+                      <th scope="col">Normal ×1</th>
+                      <th scope="col">Coinche ×2</th>
+                      <th scope="col">Surcoinche ×4</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="rg-matrix-label">Contrat 100 passé</td>
+                      <td>100</td>
+                      <td>200</td>
+                      <td className="rg-matrix-strong">400</td>
+                    </tr>
+                    <tr>
+                      <td className="rg-matrix-label">Contrat 130 passé</td>
+                      <td>130</td>
+                      <td>260</td>
+                      <td className="rg-matrix-strong">520</td>
+                    </tr>
+                    <tr>
+                      <td className="rg-matrix-label">Capot fait</td>
+                      <td>250</td>
+                      <td>500</td>
+                      <td className="rg-matrix-strong">1000</td>
+                    </tr>
+                    <tr>
+                      <td className="rg-matrix-label">Contrat chuté (adv.)</td>
+                      <td>160</td>
+                      <td>320</td>
+                      <td className="rg-matrix-strong">640</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
-              <p className="rules-item-body">
-                <strong>Contrat passé :</strong> le preneur marque uniquement la
-                valeur de son annonce (jamais les points faits en plis) et
-                l&apos;adversaire marque 0.{" "}
-                <strong>Contrat chuté :</strong> le preneur marque 0 et
-                l&apos;adversaire marque 160 pts.
-              </p>
-            </li>
+            </div>
+          </section>
 
-            <li className="rules-item">
-              <div className="rules-item-head">
-                <span className="rules-item-title">Belote &amp; Rebelote</span>
-                <span className="badge badge-amber">20 pts · Seuil 100+</span>
+          {/* 04 · Sanction Parlante */}
+          <section
+            id="parlante"
+            className="rg-section rg-section-divider"
+            aria-labelledby="parlante-heading"
+          >
+            <div className="rg-section-head-stack">
+              <span className="rg-chapter-num">04 · Discipline à la table</span>
+            </div>
+
+            <div className="rg-parlante">
+              <div className="rg-parlante-head">
+                <AlertTriangleIcon size={20} style={{ flexShrink: 0 }} />
+                <h2 id="parlante-heading" className="rg-parlante-title">
+                  Parlante : 160 pts immédiats
+                </h2>
               </div>
-              <p className="rules-item-body">
-                Vaut 20 pts. Elle fait baisser le seuil de plis à réaliser{" "}
-                <strong>à partir d&apos;un contrat de 100 uniquement</strong>{" "}
-                (ex. contrat 100 avec Belote : 80 pts de plis requis ; sur 80 ou
-                90, le seuil ne baisse pas). La Belote est hors points
-                d&apos;annonce marqués par le preneur.
+              <p className="rg-parlante-body">
+                Toute parlante (communication non autorisée sur les cartes ou le
+                jeu du partenaire) est sanctionnée par{" "}
+                <strong>
+                  160 points attribués immédiatement à l&apos;équipe adverse
+                </strong>
+                . En cas de désaccord à la table, utilisez le bouton{" "}
+                <strong>Appeler un arbitre</strong> dans Ma table.
               </p>
-            </li>
+            </div>
+          </section>
 
-            <li className="rules-item">
-              <div className="rules-item-head">
-                <span className="rules-item-title">Coinche &amp; Surcoinche</span>
-                <span className="badge badge-terracotta">x2 / x4</span>
+          {/* 05 · Tournoi & Barème Elo */}
+          <section
+            id="tournoi"
+            className="rg-section rg-section-divider"
+            aria-labelledby="tournoi-heading"
+          >
+            <div className="rg-section-head-stack">
+              <span className="rg-chapter-num">05 · Compétition</span>
+              <h2 id="tournoi-heading" className="rg-h2">
+                Format tournoi &amp; barème Elo
+              </h2>
+            </div>
+
+            <div className="rg-split-8-5">
+              <div className="rg-panel">
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <TrophyIcon
+                    size={18}
+                    style={{ color: "var(--accent-amber)", flexShrink: 0 }}
+                  />
+                  <h3 className="rg-h3">Déroulement officiel</h3>
+                </div>
+
+                <ul className="rg-rule-list">
+                  <li className="rg-rule-row" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
+                    <div className="rg-cards-subhead">
+                      <span className="rg-rule-title">Phase de poules</span>
+                      <span className="badge badge-amber">5 donnes (+ 6e)</span>
+                    </div>
+                    <p className="rg-prose">
+                      Chaque match de poule se joue en 5 donnes. En cas
+                      d&apos;égalité parfaite après la 5e donne, une{" "}
+                      <strong>6e donne décisive</strong> départage immédiatement
+                      les deux équipes.
+                    </p>
+                  </li>
+
+                  <li className="rg-rule-row" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
+                    <div className="rg-cards-subhead">
+                      <span className="rg-rule-title">Qualification &amp; départage</span>
+                      <span className="badge badge-neutral">Goal-average</span>
+                    </div>
+                    <p className="rg-prose">
+                      Sur 20 équipes (5 poules de 4), les 3 premiers de chaque
+                      poule et le meilleur 4e se qualifient (16 équipes, pas de
+                      consolante). Le goal-average correspond au total de points
+                      marqués. En cas d&apos;égalité, l&apos;équipe issue de la{" "}
+                      <strong>poule la plus forte</strong> (total cumulé de
+                      points le plus élevé) passe devant.
+                    </p>
+                  </li>
+                </ul>
+
+                <div className="rg-targets-grid" aria-label="Scores cibles en phase finale">
+                  <div className="rg-target-tile">
+                    <span className="rg-target-stage">Huitièmes</span>
+                    <span className="rg-target-score">500 pts</span>
+                  </div>
+                  <div className="rg-target-tile">
+                    <span className="rg-target-stage">Quarts</span>
+                    <span className="rg-target-score">600 pts</span>
+                  </div>
+                  <div className="rg-target-tile">
+                    <span className="rg-target-stage">Demies</span>
+                    <span className="rg-target-score">700 pts</span>
+                  </div>
+                  <div className="rg-target-tile">
+                    <span className="rg-target-stage">Finale</span>
+                    <span className="rg-target-score">1000 pts</span>
+                  </div>
+                </div>
               </div>
-              <p className="rules-item-body">
-                <strong>Coinche :</strong> double le contrat (ex. 130 passé =
-                260 pts ; chuté = 320 pts pour l&apos;adversaire).{" "}
-                <strong>Surcoinche :</strong> quadruple le contrat (ex. 130
-                passé = 520 pts ; chuté = 640 pts).
-              </p>
-            </li>
 
-            <li className="rules-item">
-              <div className="rules-item-head">
-                <span className="rules-item-title">Capot &amp; Générale</span>
-                <span className="badge badge-amber">250 / 500 pts</span>
+              <div className="rg-panel">
+                <div className="rg-cards-subhead">
+                  <h3 className="rg-h3">Barème Elo tournoi</h3>
+                  <span className="badge badge-amber">Fixe</span>
+                </div>
+
+                <ul className="rg-elo-list" aria-label="Points Elo par stade final atteint">
+                  {TOURNAMENT_STAGE_ORDER.map((stage) => {
+                    const delta = ELO_TOURNAMENT_STAGE_DELTAS[stage];
+                    return (
+                      <li key={stage} className="rg-elo-row">
+                        <span className="rg-elo-stage">
+                          {ELO_TOURNAMENT_STAGE_LABELS[stage]}
+                        </span>
+                        <span
+                          className="rg-elo-delta"
+                          data-tone={getStageDeltaTone(stage)}
+                        >
+                          {formatEloDelta(delta)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                <p className="rg-note-line">
+                  Paliers non cumulatifs : seul le stade final atteint compte
+                  (peu importe le nombre de matchs joués). Les parties au bar
+                  restent en Elo classique (base 1000).
+                </p>
               </div>
-              <p className="rules-item-body">
-                <strong>Capot annoncé et fait :</strong> 250 pts (tous les plis
-                par l&apos;équipe preneuse).{" "}
-                <strong>Générale annoncée et faite :</strong> 500 pts (un seul
-                joueur remporte les 8 plis).
-              </p>
-            </li>
-          </ul>
-        </section>
+            </div>
+          </section>
 
-        {/* Sanction Parlante */}
-        <section
-          id="parlante"
-          className="parlante-callout"
-          aria-labelledby="parlante-heading"
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <AlertTriangleIcon
-              size={18}
-              style={{ color: "var(--accent-terracotta)", flexShrink: 0 }}
-            />
-            <h2 id="parlante-heading" className="parlante-callout-title">
-              Parlante : 160 pts immédiats
-            </h2>
+          {/* 06 · Simulateur */}
+          <ScoreSimulator />
+
+          {/* Navigation de sortie */}
+          <div className="rg-footer-actions">
+            <Link href="/ma-table" className="btn btn-primary">
+              <span>Revenir à Ma table</span>
+              <ArrowRightIcon size={18} />
+            </Link>
+            <Link href="/classement" className="btn btn-secondary">
+              <span>Voir le classement Elo</span>
+            </Link>
           </div>
-          <p className="rules-item-body">
-            Toute parlante (communication non autorisée sur les cartes ou le jeu
-            du partenaire) est punie par <strong>160 points attribués immédiatement à l&apos;équipe adverse</strong>. En cas de désaccord à la table, utilisez le bouton{" "}
-            <strong>Appeler un arbitre</strong> dans Ma table.
-          </p>
-        </section>
-
-        {/* Format du tournoi */}
-        <section id="tournoi" className="card" aria-labelledby="format-heading">
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <TrophyIcon
-              size={18}
-              style={{ color: "var(--accent-amber)", flexShrink: 0 }}
-            />
-            <h2 id="format-heading" className="section-title">
-              Format du tournoi Coinch&apos;Eirb
-            </h2>
-          </div>
-
-          <ul className="rules-list">
-            <li className="rules-item">
-              <div className="rules-item-head">
-                <span className="rules-item-title">Phase de poules</span>
-                <span className="badge badge-amber">5 donnes (+ 6e)</span>
-              </div>
-              <p className="rules-item-body">
-                Chaque match de poule se joue en 5 donnes. En cas d&apos;égalité
-                parfaite après la 5e donne, une <strong>6e donne décisive</strong>{" "}
-                départage immédiatement les deux équipes.
-              </p>
-            </li>
-
-            <li className="rules-item">
-              <div className="rules-item-head">
-                <span className="rules-item-title">Qualification &amp; Départage</span>
-                <span className="badge badge-neutral">Goal-average</span>
-              </div>
-              <p className="rules-item-body">
-                Sur 20 équipes (5 poules de 4), les 3 premiers de chaque poule
-                et le meilleur 4e se qualifient (16 équipes, pas de consolante).
-                Le goal-average correspond au total de points marqués. En cas
-                d&apos;égalité, l&apos;équipe issue de la{" "}
-                <strong>poule la plus forte</strong> (total cumulé de points le
-                plus élevé) passe devant.
-              </p>
-            </li>
-          </ul>
-
-          <div className="targets-grid" aria-label="Scores cibles en phase finale">
-            <div className="target-box">
-              <span className="target-stage">Huitièmes</span>
-              <span className="target-score">500 pts</span>
-            </div>
-            <div className="target-box">
-              <span className="target-stage">Quarts</span>
-              <span className="target-score">600 pts</span>
-            </div>
-            <div className="target-box">
-              <span className="target-stage">Demies</span>
-              <span className="target-score">700 pts</span>
-            </div>
-            <div className="target-box">
-              <span className="target-stage">Finale</span>
-              <span className="target-score">1000 pts</span>
-            </div>
-          </div>
-        </section>
-
-        {/* Simulateur interactif */}
-        <ScoreSimulator />
-
-        <Link href="/ma-table" className="btn btn-primary btn-full">
-          <span>Revenir à Ma table</span>
-          <ArrowRightIcon size={18} />
-        </Link>
+        </div>
       </div>
     </div>
   );

@@ -1,0 +1,1322 @@
+/* ==========================================================================
+   Règles officielles (/regles) — Grille Fibonacci (8 / 13 / 21 / 34 / 55)
+   Esthétique éditoriale hairline 1px + micro-interactions tactiles.
+   ========================================================================== */
+
+.rg-shell {
+  --fib-1: 8px;
+  --fib-2: 13px;
+  --fib-3: 21px;
+  --fib-4: 34px;
+  --fib-5: 55px;
+  --rg-suit-red: var(--status-fail);
+
+  width: 100%;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: var(--fib-3) var(--fib-2) var(--fib-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-4);
+}
+
+/* Ancres safe sous le header sticky */
+.rg-section {
+  scroll-margin-top: calc(var(--header-height) + var(--fib-3));
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-2);
+  min-width: 0;
+}
+
+.rg-section-divider {
+  padding-block-start: var(--fib-4);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+/* Hero asymétrique 8fr : 5fr */
+.rg-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+  gap: var(--fib-3);
+  align-items: stretch;
+}
+
+.rg-hero-copy {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-block-start: 3px solid var(--accent-amber);
+  border-radius: var(--radius-card);
+  padding: var(--fib-4);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--fib-3);
+  min-width: 0;
+}
+
+.rg-hero-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-2);
+}
+
+.rg-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(2.25rem, 5vw, 3.4rem);
+  line-height: 0.96;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--ink-primary);
+}
+
+.rg-lead {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.55;
+  max-width: 62ch;
+  text-wrap: pretty;
+  text-align: start;
+  color: var(--ink-secondary);
+}
+
+.rg-hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fib-1);
+  padding-block-start: var(--fib-2);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.rg-fact-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink-primary);
+}
+
+.rg-fact-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--accent-amber);
+  flex-shrink: 0;
+}
+
+.rg-hero-media {
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--felt-bg);
+  color: var(--felt-ink);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rg-hero-photo-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 160px;
+  overflow: hidden;
+}
+
+.rg-hero-photo {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  display: block;
+}
+
+.rg-hero-caption {
+  padding: var(--fib-2) var(--fib-3);
+  background-color: var(--felt-bg);
+  border-block-start: 1px solid var(--felt-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rg-hero-caption-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-amber);
+}
+
+.rg-hero-caption-main {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.35rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+  color: var(--felt-ink);
+}
+
+.rg-hero-caption-sub {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: #d8cebe;
+}
+
+/* Sommaire sticky mobile (masqué desktop) */
+.rg-mobile-nav {
+  display: none;
+  position: sticky;
+  top: var(--header-height);
+  z-index: 20;
+  margin-inline: calc(var(--fib-2) * -1);
+  padding: var(--fib-1) 28px var(--fib-1) var(--fib-2);
+  background-color: var(--bg-header);
+  backdrop-filter: blur(10px);
+  border-block-end: 1px solid var(--border-subtle);
+  gap: var(--fib-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.rg-mobile-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.rg-mobile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  padding-inline: 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--ink-secondary);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 150ms var(--ease-out), background-color 150ms ease,
+    border-color 150ms ease, color 150ms ease;
+}
+
+.rg-mobile-pill:active {
+  transform: scale(0.97);
+}
+
+.rg-mobile-pill[data-active="true"] {
+  background-color: var(--accent-amber-soft);
+  border-color: var(--accent-amber);
+  color: var(--ink-primary);
+}
+
+.rg-mobile-pill-num {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-terracotta);
+}
+
+/* Corps principal Fibonacci 5fr : 13fr */
+.rg-layout {
+  display: grid;
+  grid-template-columns: minmax(210px, 5fr) minmax(0, 13fr);
+  gap: var(--fib-4);
+  align-items: start;
+}
+
+/* Rail de sommaire sticky desktop */
+.rg-toc-rail {
+  position: sticky;
+  top: calc(var(--header-height) + var(--fib-3));
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-3);
+  min-width: 0;
+}
+
+.rg-toc-card {
+  border-block-start: 1px solid var(--border-subtle);
+  padding-block-start: var(--fib-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-1);
+}
+
+.rg-toc-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  padding-inline-start: var(--fib-2);
+}
+
+.rg-toc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rg-toc-link {
+  display: flex;
+  align-items: center;
+  gap: var(--fib-1);
+  padding: 9px var(--fib-2);
+  border-inline-start: 2px solid transparent;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  color: var(--ink-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  transition: transform 150ms var(--ease-out), background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+
+.rg-toc-link:active {
+  transform: scale(0.98);
+}
+
+.rg-toc-link[data-active="true"] {
+  border-inline-start-color: var(--accent-amber);
+  background-color: var(--bg-card);
+  color: var(--ink-primary);
+  font-weight: 700;
+}
+
+.rg-toc-num {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-terracotta);
+  min-width: 20px;
+}
+
+[data-theme="dark"] .rg-toc-num,
+[data-theme="dark"] .rg-mobile-pill-num {
+  color: var(--accent-amber);
+}
+
+.rg-ref-box {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: var(--fib-2) var(--fib-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-1);
+}
+
+.rg-ref-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--ink-primary);
+}
+
+.rg-ref-text {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+  text-wrap: pretty;
+}
+
+.rg-ref-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--accent-terracotta);
+  margin-block-start: 4px;
+  text-underline-offset: 3px;
+  transition: transform 150ms var(--ease-out), color 150ms ease;
+}
+
+[data-theme="dark"] .rg-ref-link {
+  color: var(--accent-amber);
+}
+
+.rg-ref-link:active {
+  transform: scale(0.97);
+}
+
+/* Colonne éditoriale droite */
+.rg-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-4);
+  min-width: 0;
+}
+
+.rg-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--fib-2);
+  flex-wrap: wrap;
+}
+
+.rg-section-head-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rg-chapter-num {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.85rem;
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-terracotta);
+}
+
+[data-theme="dark"] .rg-chapter-num {
+  color: var(--accent-amber);
+}
+
+.rg-h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.5rem, 2.8vw, 1.95rem);
+  line-height: 1.12;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--ink-primary);
+}
+
+.rg-h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.15rem;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--ink-primary);
+}
+
+.rg-prose {
+  margin: 0;
+  font-size: 0.97rem;
+  line-height: 1.58;
+  max-width: 66ch;
+  text-wrap: pretty;
+  text-align: start;
+  color: var(--ink-secondary);
+}
+
+.rg-prose strong {
+  color: var(--ink-primary);
+  font-weight: 700;
+}
+
+.rg-suits-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-secondary);
+}
+
+/* 01 · Essentiel — 4 cartes mémo */
+.rg-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--fib-2);
+}
+
+.rg-quick-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: var(--fib-2) var(--fib-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rg-quick-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.rg-quick-value {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.7rem;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+}
+
+.rg-quick-sub {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+  text-wrap: pretty;
+}
+
+/* 02 · Cartes à jouer */
+.rg-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-surface-alt);
+  border: 1px solid var(--border-subtle);
+  gap: 4px;
+}
+
+.rg-tab-btn {
+  min-height: 40px;
+  padding-inline: var(--fib-1);
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background-color: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: transform 150ms var(--ease-out), background-color 150ms var(--ease-out),
+    color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+}
+
+.rg-tab-btn:active {
+  transform: scale(0.97);
+}
+
+.rg-tab-btn[data-active="true"] {
+  background-color: var(--bg-card);
+  color: var(--ink-primary);
+  border-color: var(--border-strong);
+}
+
+.rg-cards-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-2);
+  margin-block-start: var(--fib-1);
+}
+
+.rg-cards-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fib-1);
+  flex-wrap: wrap;
+}
+
+.rg-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--fib-2);
+}
+
+.rg-playing-card {
+  background-color: var(--bg-card);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: 10px 8px;
+  min-height: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  transition: transform 160ms var(--ease-out), border-color 160ms ease;
+}
+
+.rg-playing-card[data-highlight="true"] {
+  border-color: var(--accent-amber);
+  background: linear-gradient(
+    180deg,
+    var(--bg-card) 0%,
+    var(--accent-amber-soft) 100%
+  );
+}
+
+.rg-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.rg-card-order {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+.rg-card-suit-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink-primary);
+}
+
+.rg-card-suit-mark[data-suit="red"] {
+  color: var(--rg-suit-red);
+}
+
+.rg-card-rank {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.55rem;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--ink-primary);
+}
+
+.rg-card-rank[data-suit="red"] {
+  color: var(--rg-suit-red);
+}
+
+.rg-card-pts {
+  padding: 3px 9px;
+  border-radius: var(--radius-tag);
+  background-color: var(--bg-surface-alt);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.875rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rg-playing-card[data-highlight="true"] .rg-card-pts {
+  background-color: var(--accent-amber);
+  border-color: var(--accent-amber-hover);
+  color: var(--accent-amber-ink);
+}
+
+.rg-note-line {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+  max-width: 66ch;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 03 · Liste hairline de règles + tableau comparatif */
+.rg-rule-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.rg-rule-row {
+  padding-block: var(--fib-2);
+  border-block-end: 1px solid var(--border-subtle);
+  display: grid;
+  grid-template-columns: minmax(150px, 5fr) minmax(0, 8fr);
+  gap: var(--fib-2) var(--fib-3);
+  align-items: start;
+}
+
+.rg-rule-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.rg-rule-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.15rem;
+  line-height: 1.15;
+  text-transform: uppercase;
+  color: var(--ink-primary);
+}
+
+.rg-matrix-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.rg-matrix-head {
+  padding: var(--fib-2) var(--fib-3);
+  border-block-end: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fib-1);
+  flex-wrap: wrap;
+}
+
+.rg-matrix-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.rg-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+}
+
+.rg-matrix th,
+.rg-matrix td {
+  padding: 11px var(--fib-2);
+  border-block-end: 1px solid var(--border-subtle);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.rg-matrix th:first-child,
+.rg-matrix td:first-child {
+  text-align: start;
+  padding-inline-start: var(--fib-3);
+}
+
+.rg-matrix th:last-child,
+.rg-matrix td:last-child {
+  padding-inline-end: var(--fib-3);
+}
+
+.rg-matrix thead th {
+  background-color: var(--bg-surface);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.rg-matrix tbody tr:last-child td {
+  border-block-end: none;
+}
+
+.rg-matrix-label {
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.rg-matrix-strong {
+  font-weight: 800;
+  color: var(--accent-terracotta);
+}
+
+[data-theme="dark"] .rg-matrix-strong {
+  color: var(--accent-amber);
+}
+
+/* 04 · Sanction Parlante */
+.rg-parlante {
+  background-color: var(--accent-terracotta-soft);
+  border: 1px solid var(--accent-terracotta);
+  border-inline-start: 4px solid var(--accent-terracotta);
+  border-radius: var(--radius-card);
+  padding: var(--fib-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-1);
+}
+
+.rg-parlante-head {
+  display: flex;
+  align-items: center;
+  gap: var(--fib-1);
+  color: var(--accent-terracotta);
+}
+
+[data-theme="dark"] .rg-parlante-head,
+[data-theme="dark"] .rg-parlante-title {
+  color: #f08e68;
+}
+
+.rg-parlante-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.35rem, 2.5vw, 1.65rem);
+  line-height: 1.1;
+  text-transform: uppercase;
+  color: var(--accent-terracotta);
+}
+
+.rg-parlante-body {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.56;
+  max-width: 66ch;
+  text-wrap: pretty;
+  color: var(--ink-primary);
+}
+
+/* 05 · Tournoi & Barème Elo (8fr : 5fr) */
+.rg-split-8-5 {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+  gap: var(--fib-3);
+  align-items: start;
+}
+
+.rg-panel {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: var(--fib-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-2);
+  min-width: 0;
+}
+
+.rg-targets-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--fib-1);
+}
+
+.rg-target-tile {
+  padding: 11px var(--fib-2);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rg-target-stage {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.rg-target-score {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.65rem;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+}
+
+.rg-elo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.rg-elo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fib-1);
+  padding-block: 10px;
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.rg-elo-stage {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.rg-elo-delta {
+  padding: 3px 9px;
+  border-radius: var(--radius-tag);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.95rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.rg-elo-delta[data-tone="loss"] {
+  background-color: var(--status-fail-soft);
+  border-color: var(--status-fail);
+  color: var(--status-fail);
+}
+
+.rg-elo-delta[data-tone="gain"] {
+  background-color: var(--status-pass-soft);
+  border-color: var(--status-pass);
+  color: var(--status-pass);
+}
+
+.rg-elo-delta[data-tone="podium"] {
+  background-color: var(--accent-amber-soft);
+  border-color: var(--accent-amber);
+  color: var(--ink-primary);
+}
+
+/* 06 · Simulateur Fibonacci (8fr : 5fr) */
+.rg-sim-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+  gap: var(--fib-3);
+  align-items: start;
+}
+
+.rg-sim-controls {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: var(--fib-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-2);
+  min-width: 0;
+}
+
+.rg-sim-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rg-sim-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.rg-sim-seg-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-surface-alt);
+  border: 1px solid var(--border-subtle);
+  gap: 4px;
+}
+
+.rg-sim-seg-btn {
+  min-height: 40px;
+  padding-inline: 10px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background-color: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.85rem;
+  font-weight: 700;
+  transition: transform 150ms var(--ease-out), background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.rg-sim-seg-btn:active {
+  transform: scale(0.97);
+}
+
+.rg-sim-seg-btn[data-active="true"] {
+  background-color: var(--bg-card);
+  color: var(--ink-primary);
+  border-color: var(--border-strong);
+}
+
+.rg-sim-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rg-sim-chip {
+  min-height: 38px;
+  min-width: 48px;
+  padding-inline: 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  transition: transform 150ms var(--ease-out), background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
+}
+
+.rg-sim-chip:active {
+  transform: scale(0.97);
+}
+
+.rg-sim-chip[data-active="true"] {
+  background-color: var(--accent-amber);
+  border-color: var(--accent-amber-hover);
+  color: var(--accent-amber-ink);
+}
+
+.rg-sim-toggle {
+  min-height: 46px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 0.875rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fib-1);
+  text-align: start;
+  transition: transform 150ms var(--ease-out), background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
+}
+
+.rg-sim-toggle:active {
+  transform: scale(0.98);
+}
+
+.rg-sim-toggle[data-active="true"] {
+  background-color: var(--accent-amber-soft);
+  border-color: var(--accent-amber);
+}
+
+.rg-sim-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fib-1);
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+}
+
+.rg-sim-stepper-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.rg-sim-stepper-sub {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.rg-sim-stepper-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fib-1);
+  flex-shrink: 0;
+}
+
+.rg-stepper-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-card);
+  color: var(--ink-primary);
+  font-size: 1.1rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+
+.rg-stepper-btn:active {
+  transform: scale(0.95);
+}
+
+.rg-stepper-val {
+  min-width: 22px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Panneau de résultat feutre sticky */
+.rg-sim-result {
+  position: sticky;
+  top: calc(var(--header-height) + var(--fib-3));
+  background-color: var(--felt-bg);
+  border: 1px solid var(--felt-border);
+  border-block-start: 3px solid var(--accent-amber);
+  border-radius: var(--radius-card);
+  padding: var(--fib-3);
+  color: var(--felt-ink);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-2);
+  min-width: 0;
+}
+
+.rg-sim-result-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-amber);
+}
+
+.rg-sim-scores {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--fib-1);
+}
+
+.rg-sim-team {
+  padding: var(--fib-2);
+  border-radius: var(--radius-control);
+  background-color: rgba(255, 253, 248, 0.06);
+  border: 1px solid var(--felt-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rg-sim-team[data-winner="true"] {
+  border-color: var(--accent-amber);
+  background-color: rgba(232, 166, 40, 0.16);
+}
+
+.rg-sim-team-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #cbbeb0;
+}
+
+.rg-sim-team-pts {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(2rem, 4vw, 2.5rem);
+  line-height: 0.96;
+  font-variant-numeric: tabular-nums;
+  color: #fffdf8;
+}
+
+.rg-sim-detail {
+  padding-block-start: var(--fib-2);
+  border-block-start: 1px solid var(--felt-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-1);
+}
+
+.rg-sim-meta {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: #dfd4c0;
+  text-wrap: pretty;
+  font-variant-numeric: tabular-nums;
+}
+
+.rg-sim-meta strong {
+  color: #fffdf8;
+}
+
+/* Pied de page / CTA */
+.rg-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fib-2);
+  padding-block-start: var(--fib-3);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+/* Hover strictement pour pointeurs fins */
+@media (hover: hover) and (pointer: fine) {
+  .rg-toc-link:hover {
+    background-color: var(--bg-surface);
+    color: var(--ink-primary);
+  }
+  .rg-mobile-pill:hover {
+    border-color: var(--accent-amber);
+    color: var(--ink-primary);
+  }
+  .rg-playing-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+  }
+  .rg-sim-chip:hover:not([data-active="true"]),
+  .rg-sim-toggle:hover:not([data-active="true"]),
+  .rg-stepper-btn:hover {
+    border-color: var(--accent-amber);
+  }
+  .rg-ref-link:hover {
+    text-decoration: underline;
+  }
+}
+
+/* Entrées douces respectant prefers-reduced-motion */
+@media (prefers-reduced-motion: no-preference) {
+  .rg-enter {
+    opacity: 0;
+    transform: translateY(8px);
+    animation: rgFadeUp 240ms var(--ease-out) forwards;
+  }
+  .rg-delay-1 {
+    animation-delay: 45ms;
+  }
+  .rg-delay-2 {
+    animation-delay: 95ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rg-toc-link,
+  .rg-mobile-pill,
+  .rg-tab-btn,
+  .rg-playing-card,
+  .rg-sim-seg-btn,
+  .rg-sim-chip,
+  .rg-sim-toggle,
+  .rg-stepper-btn {
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  }
+}
+
+@keyframes rgFadeUp {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Mode contraste élevé */
+[data-contrast="high"] .rg-hero-copy,
+[data-contrast="high"] .rg-panel,
+[data-contrast="high"] .rg-quick-card,
+[data-contrast="high"] .rg-playing-card,
+[data-contrast="high"] .rg-matrix-card,
+[data-contrast="high"] .rg-sim-controls,
+[data-contrast="high"] .rg-ref-box {
+  border-width: 2px;
+  border-color: var(--border-ink);
+}
+
+[data-contrast="high"] .rg-prose,
+[data-contrast="high"] .rg-lead,
+[data-contrast="high"] .rg-note-line,
+[data-contrast="high"] .rg-quick-sub {
+  color: var(--ink-primary);
+}
+
+/* Responsive tablette & mobile */
+@media (max-width: 900px) {
+  .rg-hero-grid,
+  .rg-layout,
+  .rg-split-8-5,
+  .rg-sim-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rg-hero-copy {
+    padding: var(--fib-3);
+  }
+
+  .rg-toc-rail {
+    display: none;
+  }
+
+  .rg-mobile-nav {
+    display: flex;
+  }
+
+  .rg-section {
+    scroll-margin-top: calc(var(--header-height) + 74px);
+  }
+
+  .rg-sim-result {
+    position: static;
+  }
+
+  .rg-rule-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}
+
+@media (max-width: 520px) {
+  .rg-shell {
+    gap: var(--fib-3);
+    padding-block-start: var(--fib-2);
+  }
+
+  .rg-quick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--fib-1);
+  }
+
+  .rg-cards-grid {
+    gap: var(--fib-1);
+  }
+
+  .rg-playing-card {
+    min-height: 98px;
+    padding: 8px 5px;
+  }
+
+  .rg-card-rank {
+    font-size: 1.25rem;
+  }
+
+  .rg-card-pts {
+    padding: 2px 6px;
+    font-size: 0.78rem;
+  }
+
+  .rg-footer-actions {
+    flex-direction: column;
+  }
+}

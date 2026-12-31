@@ -14,30 +14,14 @@ const CONTRACT_VALUES: readonly number[] = [
   80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180,
 ];
 
-function getContractKindActiveAttr(
-  current: ContractBidKind,
-  target: ContractBidKind,
-): "true" | "false" {
-  if (current === target) {
+function getActiveAttr(isActive: boolean): "true" | "false" {
+  if (isActive) {
     return "true";
   }
   return "false";
 }
 
-function getMultiplierActiveAttr(
-  current: BidMultiplierType,
-  target: BidMultiplierType,
-): "true" | "false" {
-  if (current === target) {
-    return "true";
-  }
-  return "false";
-}
-
-/**
- * Simulateur rapide de donne conforme au reglement officiel Coinch'Eirb.
- * Permet a une table de verifier un score en quelques secondes en plein match.
- */
+// Simulateur de score aligne sur le reglement officiel Coinch'Eirb
 export function ScoreSimulator() {
   const [takerSide, setTakerSide] = useState<"team_a" | "team_b">("team_a");
   const [contractKind, setContractKind] = useState<ContractBidKind>("points");
@@ -57,46 +41,28 @@ export function ScoreSimulator() {
     parlanteCountForTakerOpponent: parlanteAgainstTaker,
   });
 
-  let takerAIsActive = "false";
-  let takerBIsActive = "false";
-  if (takerSide === "team_a") {
-    takerAIsActive = "true";
-  } else {
-    takerBIsActive = "true";
-  }
-
-  let passedActive = "false";
-  let failedActive = "false";
-  if (passed) {
-    passedActive = "true";
-  } else {
-    failedActive = "true";
-  }
-
-  let beloteActive = "false";
   let beloteBadgeLabel = "Non";
   if (takerHasBelote) {
-    beloteActive = "true";
     beloteBadgeLabel = "Activée";
   }
 
-  let teamAWinner = "false";
-  let teamBWinner = "false";
+  let teamAWinner = false;
+  let teamBWinner = false;
   if (result.pointsTeamA > result.pointsTeamB) {
-    teamAWinner = "true";
+    teamAWinner = true;
   } else if (result.pointsTeamB > result.pointsTeamA) {
-    teamBWinner = "true";
+    teamBWinner = true;
   }
 
-  let thresholdExplanation = "Tous les 8 plis requis par l'équipe preneuse.";
+  let thresholdExplanation = "Tous les 8 plis requis par l’équipe preneuse.";
   if (contractKind === "generale") {
     thresholdExplanation =
       "Un seul joueur du binôme preneur doit remporter les 8 plis.";
   } else if (result.effectiveTrickThreshold !== null) {
     if (takerHasBelote && contractPoints >= BELOTE_MIN_CONTRACT_THRESHOLD) {
-      thresholdExplanation = `Seuil abaissé par la Belote : ${String(result.effectiveTrickThreshold)} pts de plis requis (au lieu de ${String(contractPoints)}). Belote hors score d'annonce.`;
+      thresholdExplanation = `Seuil abaissé par la Belote : ${String(result.effectiveTrickThreshold)} pts de plis requis (au lieu de ${String(contractPoints)}). Belote hors score d’annonce.`;
     } else if (takerHasBelote) {
-      thresholdExplanation = `Seuil maintenu à ${String(result.effectiveTrickThreshold)} pts : la Belote ne baisse le contrat qu'à partir de 100.`;
+      thresholdExplanation = `Seuil maintenu à ${String(result.effectiveTrickThreshold)} pts : la Belote ne baisse le contrat qu’à partir de 100.`;
     } else {
       thresholdExplanation = `${String(result.effectiveTrickThreshold)} pts de plis requis pour passer le contrat.`;
     }
@@ -104,227 +70,231 @@ export function ScoreSimulator() {
 
   let outcomeSummary = "Contrat passé : le preneur marque la valeur de son annonce.";
   if (!passed) {
-    outcomeSummary = `Contrat chuté : l'adversaire marque ${String(160 * result.appliedMultiplier)} pts (160 x ${String(result.appliedMultiplier)}).`;
+    outcomeSummary = `Contrat chuté : l’adversaire marque ${String(160 * result.appliedMultiplier)} pts (160 × ${String(result.appliedMultiplier)}).`;
   }
 
   return (
     <section
       id="simulateur"
-      className="card-ruled"
+      className="rg-section rg-section-divider"
       aria-labelledby="sim-heading"
     >
-      <span className="eyebrow">Vérification rapide</span>
-      <h2 id="sim-heading" className="section-title" style={{ marginTop: "4px" }}>
-        Simulateur de score de donne
-      </h2>
-      <p className="players-lead" style={{ marginTop: "4px" }}>
-        Testez immédiatement une annonce, une Belote, une Coinche ou une
-        sanction de parlante.
-      </p>
-
-      <div className="settings-form-stack">
-        <div>
-          <span className="field-label">Équipe preneuse</span>
-          <div className="segmented" role="group" aria-label="Équipe preneuse">
-            <button
-              type="button"
-              className="segmented-btn"
-              data-active={takerAIsActive}
-              onClick={() => setTakerSide("team_a")}
-            >
-              Équipe A (Nous)
-            </button>
-            <button
-              type="button"
-              className="segmented-btn"
-              data-active={takerBIsActive}
-              onClick={() => setTakerSide("team_b")}
-            >
-              Équipe B (Eux)
-            </button>
-          </div>
-        </div>
-
-        <div>
-          <span className="field-label">Type de contrat</span>
-          <div className="players-tabs-3" role="group" aria-label="Type de contrat">
-            <button
-              type="button"
-              className="players-tab-btn"
-              data-active={getContractKindActiveAttr(contractKind, "points")}
-              onClick={() => setContractKind("points")}
-            >
-              Points
-            </button>
-            <button
-              type="button"
-              className="players-tab-btn"
-              data-active={getContractKindActiveAttr(contractKind, "capot")}
-              onClick={() => setContractKind("capot")}
-            >
-              Capot (250)
-            </button>
-            <button
-              type="button"
-              className="players-tab-btn"
-              data-active={getContractKindActiveAttr(contractKind, "generale")}
-              onClick={() => setContractKind("generale")}
-            >
-              Générale (500)
-            </button>
-          </div>
-        </div>
-
-        {contractKind === "points" && (
-          <div>
-            <span className="field-label">Annonce choisie</span>
-            <div className="sim-chip-row">
-              {CONTRACT_VALUES.map((val) => {
-                let chipActive = "false";
-                if (contractPoints === val) {
-                  chipActive = "true";
-                }
-                return (
-                  <button
-                    key={val}
-                    type="button"
-                    className="sim-chip-btn"
-                    data-active={chipActive}
-                    onClick={() => setContractPoints(val)}
-                  >
-                    {val}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        <div>
-          <span className="field-label">Multiplicateur</span>
-          <div className="players-tabs-3" role="group" aria-label="Multiplicateur">
-            <button
-              type="button"
-              className="players-tab-btn"
-              data-active={getMultiplierActiveAttr(multiplier, "normal")}
-              onClick={() => setMultiplier("normal")}
-            >
-              Normal x1
-            </button>
-            <button
-              type="button"
-              className="players-tab-btn"
-              data-active={getMultiplierActiveAttr(multiplier, "coinche")}
-              onClick={() => setMultiplier("coinche")}
-            >
-              Coinche x2
-            </button>
-            <button
-              type="button"
-              className="players-tab-btn"
-              data-active={getMultiplierActiveAttr(multiplier, "surcoinche")}
-              onClick={() => setMultiplier("surcoinche")}
-            >
-              Surcoinche x4
-            </button>
-          </div>
-        </div>
-
-        {contractKind === "points" && (
-          <button
-            type="button"
-            className="sim-toggle-btn"
-            data-active={beloteActive}
-            aria-pressed={takerHasBelote}
-            onClick={() => setTakerHasBelote(!takerHasBelote)}
-          >
-            <span>Belote &amp; Rebelote chez le preneur (20 pts)</span>
-            <span className="badge badge-amber">{beloteBadgeLabel}</span>
-          </button>
-        )}
-
-        <div>
-          <span className="field-label">Issue de la donne</span>
-          <div className="segmented" role="group" aria-label="Issue de la donne">
-            <button
-              type="button"
-              className="segmented-btn"
-              data-active={passedActive}
-              onClick={() => setPassed(true)}
-            >
-              Contrat passé
-            </button>
-            <button
-              type="button"
-              className="segmented-btn"
-              data-active={failedActive}
-              onClick={() => setPassed(false)}
-            >
-              Contrat chuté
-            </button>
-          </div>
-        </div>
-
-        <div className="stepper-row">
-          <div>
-            <div style={{ fontSize: "13px", fontWeight: 700 }}>
-              Parlante(s) sanctionnée(s)
-            </div>
-            <div style={{ fontSize: "11.5px", color: "var(--ink-secondary)" }}>
-              +160 pts attribués à l&apos;équipe adverse par parlante
-            </div>
-          </div>
-          <div className="stepper-controls">
-            <button
-              type="button"
-              className="stepper-btn"
-              aria-label="Retirer une parlante"
-              onClick={() =>
-                setParlanteAgainstTaker(Math.max(0, parlanteAgainstTaker - 1))
-              }
-            >
-              -
-            </button>
-            <span className="stepper-val">{parlanteAgainstTaker}</span>
-            <button
-              type="button"
-              className="stepper-btn"
-              aria-label="Ajouter une parlante"
-              onClick={() =>
-                setParlanteAgainstTaker(Math.min(4, parlanteAgainstTaker + 1))
-              }
-            >
-              +
-            </button>
-          </div>
-        </div>
+      <div className="rg-section-head-stack">
+        <span className="rg-chapter-num">06 · Vérification en direct</span>
+        <h2 id="sim-heading" className="rg-h2">
+          Simulateur de score de donne
+        </h2>
+        <p className="rg-prose">
+          Teste une annonce, une Belote, une Coinche ou une sanction de
+          parlante pour vérifier le résultat instantanément.
+        </p>
       </div>
 
-      <div className="sim-result-box" aria-live="polite">
-        <div className="sim-scores-row">
-          <div className="sim-team-box" data-winner={teamAWinner}>
-            <span className="sim-team-label">Équipe A</span>
-            <span className="sim-team-points">+{result.pointsTeamA}</span>
+      <div className="rg-sim-grid">
+        <div className="rg-sim-controls">
+          <div className="rg-sim-group">
+            <span className="rg-sim-label">Équipe preneuse</span>
+            <div className="rg-sim-seg-2" role="group" aria-label="Équipe preneuse">
+              <button
+                type="button"
+                className="rg-sim-seg-btn"
+                data-active={getActiveAttr(takerSide === "team_a")}
+                onClick={() => setTakerSide("team_a")}
+              >
+                Équipe A (Nous)
+              </button>
+              <button
+                type="button"
+                className="rg-sim-seg-btn"
+                data-active={getActiveAttr(takerSide === "team_b")}
+                onClick={() => setTakerSide("team_b")}
+              >
+                Équipe B (Eux)
+              </button>
+            </div>
           </div>
-          <div className="sim-team-box" data-winner={teamBWinner}>
-            <span className="sim-team-label">Équipe B</span>
-            <span className="sim-team-points">+{result.pointsTeamB}</span>
+
+          <div className="rg-sim-group">
+            <span className="rg-sim-label">Type de contrat</span>
+            <div className="rg-tabs" role="group" aria-label="Type de contrat">
+              <button
+                type="button"
+                className="rg-tab-btn"
+                data-active={getActiveAttr(contractKind === "points")}
+                onClick={() => setContractKind("points")}
+              >
+                Points
+              </button>
+              <button
+                type="button"
+                className="rg-tab-btn"
+                data-active={getActiveAttr(contractKind === "capot")}
+                onClick={() => setContractKind("capot")}
+              >
+                Capot (250)
+              </button>
+              <button
+                type="button"
+                className="rg-tab-btn"
+                data-active={getActiveAttr(contractKind === "generale")}
+                onClick={() => setContractKind("generale")}
+              >
+                Générale (500)
+              </button>
+            </div>
+          </div>
+
+          {contractKind === "points" && (
+            <div className="rg-sim-group">
+              <span className="rg-sim-label">Annonce choisie</span>
+              <div className="rg-sim-chips">
+                {CONTRACT_VALUES.map((val) => {
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      className="rg-sim-chip"
+                      data-active={getActiveAttr(contractPoints === val)}
+                      onClick={() => setContractPoints(val)}
+                    >
+                      {val}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="rg-sim-group">
+            <span className="rg-sim-label">Multiplicateur</span>
+            <div className="rg-tabs" role="group" aria-label="Multiplicateur">
+              <button
+                type="button"
+                className="rg-tab-btn"
+                data-active={getActiveAttr(multiplier === "normal")}
+                onClick={() => setMultiplier("normal")}
+              >
+                Normal ×1
+              </button>
+              <button
+                type="button"
+                className="rg-tab-btn"
+                data-active={getActiveAttr(multiplier === "coinche")}
+                onClick={() => setMultiplier("coinche")}
+              >
+                Coinche ×2
+              </button>
+              <button
+                type="button"
+                className="rg-tab-btn"
+                data-active={getActiveAttr(multiplier === "surcoinche")}
+                onClick={() => setMultiplier("surcoinche")}
+              >
+                Surcoinche ×4
+              </button>
+            </div>
+          </div>
+
+          {contractKind === "points" && (
+            <button
+              type="button"
+              className="rg-sim-toggle"
+              data-active={getActiveAttr(takerHasBelote)}
+              aria-pressed={takerHasBelote}
+              onClick={() => setTakerHasBelote(!takerHasBelote)}
+            >
+              <span>Belote &amp; Rebelote chez le preneur (20 pts)</span>
+              <span className="badge badge-amber">{beloteBadgeLabel}</span>
+            </button>
+          )}
+
+          <div className="rg-sim-group">
+            <span className="rg-sim-label">Issue de la donne</span>
+            <div className="rg-sim-seg-2" role="group" aria-label="Issue de la donne">
+              <button
+                type="button"
+                className="rg-sim-seg-btn"
+                data-active={getActiveAttr(passed)}
+                onClick={() => setPassed(true)}
+              >
+                Contrat passé
+              </button>
+              <button
+                type="button"
+                className="rg-sim-seg-btn"
+                data-active={getActiveAttr(!passed)}
+                onClick={() => setPassed(false)}
+              >
+                Contrat chuté
+              </button>
+            </div>
+          </div>
+
+          <div className="rg-sim-stepper">
+            <div>
+              <div className="rg-sim-stepper-title">
+                Parlante(s) sanctionnée(s)
+              </div>
+              <div className="rg-sim-stepper-sub">
+                +160 pts attribués à l’adversaire par parlante
+              </div>
+            </div>
+            <div className="rg-sim-stepper-controls">
+              <button
+                type="button"
+                className="rg-stepper-btn"
+                aria-label="Retirer une parlante"
+                onClick={() =>
+                  setParlanteAgainstTaker(Math.max(0, parlanteAgainstTaker - 1))
+                }
+              >
+                −
+              </button>
+              <span className="rg-stepper-val">{parlanteAgainstTaker}</span>
+              <button
+                type="button"
+                className="rg-stepper-btn"
+                aria-label="Ajouter une parlante"
+                onClick={() =>
+                  setParlanteAgainstTaker(Math.min(4, parlanteAgainstTaker + 1))
+                }
+              >
+                +
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="sim-meta-line">
-          <strong>Seuil de plis :</strong> {thresholdExplanation}
-        </div>
-        <div className="sim-meta-line">
-          <strong>Calcul :</strong> {outcomeSummary}
-          {parlanteAgainstTaker > 0 && (
-            <span>
-              {" "}
-              (Parlante : +{String(parlanteAgainstTaker * 160)} pts ajoutés à
-              l&apos;adversaire.)
-            </span>
-          )}
-        </div>
+        <aside className="rg-sim-result" aria-live="polite">
+          <span className="rg-sim-result-kicker">Résultat de la donne</span>
+
+          <div className="rg-sim-scores">
+            <div className="rg-sim-team" data-winner={getActiveAttr(teamAWinner)}>
+              <span className="rg-sim-team-label">Équipe A</span>
+              <span className="rg-sim-team-pts">+{result.pointsTeamA}</span>
+            </div>
+            <div className="rg-sim-team" data-winner={getActiveAttr(teamBWinner)}>
+              <span className="rg-sim-team-label">Équipe B</span>
+              <span className="rg-sim-team-pts">+{result.pointsTeamB}</span>
+            </div>
+          </div>
+
+          <div className="rg-sim-detail">
+            <p className="rg-sim-meta">
+              <strong>Seuil de plis :</strong> {thresholdExplanation}
+            </p>
+            <p className="rg-sim-meta">
+              <strong>Calcul :</strong> {outcomeSummary}
+              {parlanteAgainstTaker > 0 && (
+                <span>
+                  {" "}
+                  (Parlante : +{String(parlanteAgainstTaker * 160)} pts ajoutés
+                  à l’adversaire.)
+                </span>
+              )}
+            </p>
+          </div>
+        </aside>
       </div>
     </section>
   );
