@@ -1,0 +1,475 @@
+/* ==========================================================================
+   Page Récap 2026 (/recap-2026) — Grille Fibonacci (8 / 13 / 21 / 34 / 55)
+   Esthétique éditoriale hairline 1px + micro-interactions tactiles.
+   ========================================================================== */
+
+.r26-shell {
+  --fib-1: 8px;
+  --fib-2: 13px;
+  --fib-3: 21px;
+  --fib-4: 34px;
+  --fib-5: 55px;
+
+  width: 100%;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: var(--fib-3) var(--fib-2) var(--fib-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-4);
+}
+
+.r26-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fib-2);
+  flex-wrap: wrap;
+}
+
+.r26-grid-8-5 {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+  gap: var(--fib-3);
+  align-items: stretch;
+}
+
+.r26-grid-8-5-start {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+  gap: var(--fib-3);
+  align-items: start;
+}
+
+.r26-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: var(--fib-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-2);
+  min-width: 0;
+}
+
+.r26-hero-copy {
+  background: linear-gradient(155deg, var(--bg-card) 0%, var(--bg-elevated) 100%);
+  border: 1px solid var(--border-strong);
+  border-block-start: 3px solid var(--accent-amber);
+  border-radius: var(--radius-card);
+  padding: var(--fib-4);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--fib-3);
+  min-width: 0;
+}
+
+.r26-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(2.5rem, 6vw, 3.8rem);
+  line-height: 0.94;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--ink-primary);
+}
+
+.r26-h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.45rem, 2.8vw, 1.9rem);
+  line-height: 1.12;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--ink-primary);
+}
+
+.r26-prose {
+  margin: 0;
+  font-size: 0.97rem;
+  line-height: 1.55;
+  max-width: 62ch;
+  text-wrap: pretty;
+  color: var(--ink-secondary);
+}
+
+.r26-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fib-2);
+  align-items: center;
+}
+
+.r26-hero-media {
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  border: 1px solid var(--felt-border);
+  background-color: var(--felt-bg);
+  color: var(--felt-ink);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.r26-hero-photo {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  display: block;
+}
+
+.r26-hero-caption {
+  padding: var(--fib-2) var(--fib-3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-block-start: 1px solid var(--felt-border);
+}
+
+.r26-caption-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-amber);
+}
+
+.r26-caption-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.45rem;
+  line-height: 1.05;
+  text-transform: uppercase;
+  color: #fffdf8;
+}
+
+.r26-caption-sub {
+  font-size: 0.8125rem;
+  color: #dfd4c0;
+}
+
+/* 5 KPI Club */
+.r26-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--fib-2);
+}
+
+.r26-kpi-tile {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: var(--fib-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.r26-kpi-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.r26-kpi-value {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 2rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+}
+
+.r26-kpi-sub {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+/* Bilan perso + Story card */
+.r26-select {
+  min-height: 42px;
+  padding-inline: 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 1rem;
+  font-weight: 700;
+  max-width: 100%;
+}
+
+.r26-perso-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--fib-1);
+}
+
+.r26-stat-box {
+  padding: 11px var(--fib-2);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.r26-stat-val {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.5rem;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+}
+
+.r26-story-preview {
+  background: linear-gradient(160deg, #1a2d21 0%, #14100e 58%, #2a1b14 100%);
+  border: 1px solid rgba(232, 166, 40, 0.5);
+  border-radius: var(--radius-card);
+  padding: var(--fib-3);
+  color: #f7f2e8;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--fib-2);
+  min-width: 0;
+}
+
+.r26-story-elo {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 3.1rem;
+  line-height: 0.94;
+  font-variant-numeric: tabular-nums;
+  color: #e8a628;
+}
+
+/* Liste classement hairline */
+.r26-rank-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.r26-rank-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fib-2);
+  padding-block: 10px;
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.r26-rank-left {
+  display: flex;
+  align-items: center;
+  gap: var(--fib-1);
+  min-width: 0;
+}
+
+.r26-rank-num {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.05rem;
+  min-width: 28px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-terracotta);
+}
+
+[data-theme="dark"] .r26-rank-num {
+  color: var(--accent-amber);
+}
+
+.r26-rank-link {
+  font-weight: 700;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.r26-rank-right {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.r26-rank-pts {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.25rem;
+  color: var(--ink-primary);
+}
+
+.r26-rank-sub {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+/* Barres d'activite mensuelle */
+.r26-months-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-1);
+}
+
+.r26-month-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.r26-month-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.r26-month-track {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-alt);
+  overflow: hidden;
+}
+
+.r26-month-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-amber);
+}
+
+/* Hall of Records */
+.r26-records-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--fib-2);
+}
+
+.r26-record-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: var(--fib-2) var(--fib-3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.r26-record-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.r26-record-value {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.7rem;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-terracotta);
+}
+
+[data-theme="dark"] .r26-record-value {
+  color: var(--accent-amber);
+}
+
+.r26-record-who {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.r26-record-meta {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.r26-tactile {
+  transition: transform 150ms var(--ease-out), border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.r26-tactile:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .r26-rank-link:hover {
+    text-decoration: underline;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .r26-enter {
+    opacity: 0;
+    transform: translateY(8px);
+    animation: r26FadeUp 240ms var(--ease-out) forwards;
+  }
+  .r26-delay-1 {
+    animation-delay: 45ms;
+  }
+  .r26-delay-2 {
+    animation-delay: 95ms;
+  }
+}
+
+@keyframes r26FadeUp {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[data-contrast="high"] .r26-card,
+[data-contrast="high"] .r26-kpi-tile,
+[data-contrast="high"] .r26-record-card,
+[data-contrast="high"] .r26-hero-copy {
+  border-width: 2px;
+  border-color: var(--border-ink);
+}
+
+@media (max-width: 860px) {
+  .r26-grid-8-5,
+  .r26-grid-8-5-start {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .r26-hero-copy {
+    padding: var(--fib-3);
+  }
+  .r26-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .r26-records-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .r26-shell {
+    gap: var(--fib-3);
+  }
+  .r26-records-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .r26-actions-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { prefersReducedMotion } from "@/components/live/gsap-plugins";
 import { useClubAccount } from "@/lib/auth/use-club-account";
@@ -30,6 +31,13 @@ import {
   type PlayerMatchHistoryDeal,
 } from "@/lib/casual/casual-store";
 import {
+  filterSeasonDataByPeriod,
+  formatFrenchMonthYear,
+  getPeriodLabel,
+  listAvailableMonthKeys,
+  type RankingPeriodId,
+} from "@/lib/casual/period-filter";
+import {
   findFuzzyMergeCandidates,
   type FuzzyMergeInputCandidate,
 } from "@/lib/casual/player-aliases";
@@ -48,9 +56,11 @@ import { isUploadedNonRankedExcelTournament } from "@/lib/tournament/excel-test-
 import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
 import {
   AlertTriangleIcon,
+  ArrowRightIcon,
   CheckIcon,
   ClubSuitIcon,
   SpadeSuitIcon,
+  SparklesIcon,
   TableCardsIcon,
   TrophyIcon,
   UsersIcon,
@@ -516,6 +526,9 @@ export function ClassementView() {
 
   const [mainCategory, setMainCategory] = useState<MainCategory>("season");
   const [seasonTab, setSeasonTab] = useState<SeasonSubTab>("individual");
+  const [rankingPeriod, setRankingPeriod] =
+    useState<RankingPeriodId>("all_time");
+  const [selectedMonthKey, setSelectedMonthKey] = useState<string>("");
   const [tournamentTab, setTournamentTab] = useState<TournamentSubTab>("pools");
   const [selectedTournamentId, setSelectedTournamentId] =
     useState<string>("live");
@@ -599,8 +612,21 @@ export function ClassementView() {
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get("tab");
     const subParam = params.get("sub");
+    const periodParam = params.get("period");
+    const monthParam = params.get("month");
     if (tabParam === "tournament") {
       setMainCategory("tournament");
+    }
+    if (
+      periodParam === "all_time" ||
+      periodParam === "year_2027" ||
+      periodParam === "year_2026" ||
+      periodParam === "month"
+    ) {
+      setRankingPeriod(periodParam);
+    }
+    if (monthParam !== null && /^\d{4}-\d{2}$/.test(monthParam)) {
+      setSelectedMonthKey(monthParam);
     }
     if (subParam === "bracket" || subParam === "knockout") {
       setTournamentTab("knockout");
@@ -685,15 +711,57 @@ export function ClassementView() {
     return out;
   }, [archivedTournaments]);
 
-  const liveAnnualLeaderboard = useMemo(() => {
-    const base = computeCombinedAnnualLeaderboard(
+  const availableMonthKeys = useMemo(
+    () =>
+      listAvailableMonthKeys({
+        casualGames,
+        activeTournament: state,
+        archivedSnapshots,
+      }),
+    [casualGames, state, archivedSnapshots],
+  );
+
+  const effectiveMonthKey = useMemo(() => {
+    if (
+      selectedMonthKey.length > 0 &&
+      availableMonthKeys.includes(selectedMonthKey)
+    ) {
+      return selectedMonthKey;
+    }
+    return availableMonthKeys[0] ?? "2026-12";
+  }, [selectedMonthKey, availableMonthKeys]);
+
+  const periodData = useMemo(
+    () =>
+      filterSeasonDataByPeriod({
+        casualGames,
+        activeTournament: state,
+        archivedSnapshots,
+        directory: playerDirectory,
+        adjustments,
+        period: rankingPeriod,
+        monthKey: effectiveMonthKey,
+      }),
+    [
       casualGames,
       state,
-      playerDirectory,
       archivedSnapshots,
+      playerDirectory,
+      adjustments,
+      rankingPeriod,
+      effectiveMonthKey,
+    ],
+  );
+
+  const liveAnnualLeaderboard = useMemo(() => {
+    const base = computeCombinedAnnualLeaderboard(
+      periodData.casualGames,
+      periodData.activeTournament,
+      periodData.directory,
+      periodData.archivedSnapshots,
       playerAliases,
     );
-    if (adjustments.length === 0) {
+    if (periodData.adjustments.length === 0) {
       return base;
     }
 
@@ -702,7 +770,7 @@ export function ClassementView() {
       map.set(p.playerKey, { ...p });
     }
 
-    for (const adj of adjustments) {
+    for (const adj of periodData.adjustments) {
       const existing = map.get(adj.playerKey);
       if (existing !== undefined) {
         existing.annualPoints = Math.max(
@@ -796,42 +864,35 @@ export function ClassementView() {
         rank: 0,
       };
     });
-  }, [
-    state,
-    casualGames,
-    playerDirectory,
-    adjustments,
-    archivedSnapshots,
-    playerAliases,
-  ]);
+  }, [periodData, playerAliases]);
 
   const liveTeamLeaderboard = useMemo(() => {
     return computeEnseirbTeamLeaderboard(
-      casualGames,
-      state,
-      playerDirectory,
-      archivedSnapshots,
+      periodData.casualGames,
+      periodData.activeTournament,
+      periodData.directory,
+      periodData.archivedSnapshots,
       playerAliases,
     );
-  }, [state, casualGames, playerDirectory, archivedSnapshots, playerAliases]);
+  }, [periodData, playerAliases]);
 
   const playerMatchHistoryMap = useMemo(() => {
     return computePlayerMatchHistoryMap(
-      casualGames,
-      state,
-      archivedSnapshots,
+      periodData.casualGames,
+      periodData.activeTournament,
+      periodData.archivedSnapshots,
       playerAliases,
     );
-  }, [casualGames, state, archivedSnapshots, playerAliases]);
+  }, [periodData, playerAliases]);
 
   const duoMatchHistoryMap = useMemo(() => {
     return computeDuoMatchHistoryMap(
-      casualGames,
-      state,
-      archivedSnapshots,
+      periodData.casualGames,
+      periodData.activeTournament,
+      periodData.archivedSnapshots,
       playerAliases,
     );
-  }, [casualGames, state, archivedSnapshots, playerAliases]);
+  }, [periodData, playerAliases]);
 
   const fuzzyMergeCandidates = useMemo(() => {
     if (clubAccount === null) {
@@ -1257,10 +1318,15 @@ export function ClassementView() {
               alignItems: "center",
               gap: "8px",
               flexWrap: "wrap",
-              flex: "1 1 260px",
+              flex: "1 1 280px",
               justifyContent: "flex-end",
             }}
           >
+            <Link href="/recap-2026" className="cl-recap-header-btn">
+              <SparklesIcon size={14} />
+              <span>Récap 2026</span>
+            </Link>
+
             <div className="segmented" style={{ maxWidth: "340px", flex: "1 1 220px" }}>
             <button
               type="button"
@@ -1268,7 +1334,7 @@ export function ClassementView() {
               data-active={String(mainCategory === "season")}
               onClick={() => setMainCategory("season")}
             >
-              Saison (Annuel)
+              Général
             </button>
 
             <button
@@ -1311,9 +1377,77 @@ export function ClassementView() {
          ==================================================================== */}
       {mainCategory === "season" && (
         <section
-          aria-label="Classement annuel de la saison"
+          aria-label="Classement multi-périodes"
           style={{ display: "flex", flexDirection: "column", gap: "14px" }}
         >
+          {/* SÉLECTEUR DE PÉRIODES */}
+          <div className="cl-period-bar" role="region" aria-label="Filtrer par période">
+            <div className="cl-period-pills">
+              <button
+                type="button"
+                className="cl-period-pill"
+                data-active={String(rankingPeriod === "all_time")}
+                onClick={() => setRankingPeriod("all_time")}
+              >
+                Général (Tout cumulé)
+              </button>
+              <button
+                type="button"
+                className="cl-period-pill"
+                data-active={String(rankingPeriod === "year_2027")}
+                onClick={() => setRankingPeriod("year_2027")}
+              >
+                Année 2027
+              </button>
+              <button
+                type="button"
+                className="cl-period-pill"
+                data-active={String(rankingPeriod === "year_2026")}
+                onClick={() => setRankingPeriod("year_2026")}
+              >
+                Année 2026
+              </button>
+              <button
+                type="button"
+                className="cl-period-pill"
+                data-active={String(rankingPeriod === "month")}
+                onClick={() => setRankingPeriod("month")}
+              >
+                Mensuel
+              </button>
+              {rankingPeriod === "month" && (
+                <select
+                  aria-label="Choisir le mois"
+                  className="cl-month-select"
+                  value={effectiveMonthKey}
+                  onChange={(e) => setSelectedMonthKey(e.target.value)}
+                >
+                  {availableMonthKeys.map((ym) => (
+                    <option key={ym} value={ym}>
+                      {formatFrenchMonthYear(ym)}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <span className="cl-period-summary">
+              {getPeriodLabel(rankingPeriod, effectiveMonthKey)}
+            </span>
+          </div>
+
+          {rankingPeriod === "year_2026" && (
+            <Link href="/recap-2026" className="cl-recap-banner">
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                <SparklesIcon size={15} />
+                <span>
+                  L&apos;année 2026 est bouclée — ouvre le Récap 2026 complet et
+                  télécharge ta Story 9:16
+                </span>
+              </span>
+              <ArrowRightIcon size={16} />
+            </Link>
+          )}
+
           {/* BARRE DE SOUS-ONGLETS + RECHERCHE */}
           <div
             style={{
@@ -1352,7 +1486,7 @@ export function ClassementView() {
                 onClick={() => setSeasonTab("games")}
               >
                 <TableCardsIcon size={14} />
-                <span>Parties ({casualGames.length})</span>
+                <span>Parties ({periodData.casualGames.length})</span>
               </button>
             </div>
 
@@ -1731,7 +1865,7 @@ export function ClassementView() {
               )}
 
               {filteredIndividuals.length === 0 && (
-                <div style={{ padding: "28px 20px", textAlign: "center" }}>
+                <div style={{ padding: "28px 20px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" }}>
                   <p
                     style={{
                       margin: 0,
@@ -1739,10 +1873,29 @@ export function ClassementView() {
                       color: "var(--ink-secondary)",
                     }}
                   >
-                    Aucun joueur inscrit pour le moment. Connecte-toi en haut à
-                    droite ou lance une partie au BAR pour inaugurer le
-                    classement !
+                    {rankingPeriod === "all_time" &&
+                      "Aucun joueur inscrit pour le moment. Connecte-toi en haut à droite ou lance une partie au BAR pour inaugurer le classement !"}
+                    {rankingPeriod !== "all_time" &&
+                      `Aucun match enregistré sur « ${getPeriodLabel(rankingPeriod, effectiveMonthKey)} » pour le moment.`}
                   </p>
+                  {rankingPeriod !== "all_time" && (
+                    <div style={{ display: "inline-flex", gap: "8px", flexWrap: "wrap", justifyContent: "center" }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={() => setRankingPeriod("all_time")}
+                      >
+                        Voir Tout cumulé
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-secondary"
+                        onClick={() => setRankingPeriod("year_2026")}
+                      >
+                        Voir Année 2026
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1768,8 +1921,9 @@ export function ClassementView() {
 
                 const isExpanded = expandedPlayerKey === player.playerKey;
                 const playerAdj =
-                  adjustments.find((a) => a.playerKey === player.playerKey) ??
-                  null;
+                  periodData.adjustments.find(
+                    (a) => a.playerKey === player.playerKey,
+                  ) ?? null;
                 const adminBonusPts = playerAdj?.bonusPoints ?? 0;
 
                 let gaColor = "var(--ink-muted)";
@@ -2544,7 +2698,7 @@ export function ClassementView() {
           {/* SOUS-VUE 1C : VUE D'ENSEMBLE DES PRECEDENTES PARTIES JOUEES AU BAR */}
           {seasonTab === "games" && (() => {
             const q = searchQuery.trim().toLowerCase();
-            const matchingGames = casualGames.filter((g) => {
+            const matchingGames = periodData.casualGames.filter((g) => {
               if (q.length === 0) {
                 return true;
               }
@@ -2562,7 +2716,7 @@ export function ClassementView() {
             let highestScore = 0;
             let specialAnns = 0;
 
-            for (const g of casualGames) {
+            for (const g of periodData.casualGames) {
               if (g.status === "completed") {
                 completedCount += 1;
               }

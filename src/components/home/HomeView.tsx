@@ -23,6 +23,7 @@ import {
   HeartSuitIcon,
   ShieldBadgeIcon,
   SpadeSuitIcon,
+  SparklesIcon,
   TableCardsIcon,
   TrophyIcon,
 } from "@/components/icons/Icons";
@@ -553,6 +554,54 @@ export function HomeView(props: HomeViewProps) {
           </figure>
         </div>
       </section>
+
+      {/* RÉCAP 2026 — ACCÈS ÉDITORIAL */}
+      <Link
+        href="/recap-2026"
+        className="card"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "13px",
+          padding: "14px 16px",
+          borderColor: "var(--accent-amber)",
+          background:
+            "linear-gradient(135deg, var(--bg-card) 0%, var(--accent-amber-soft) 100%)",
+          textDecoration: "none",
+          color: "var(--ink-primary)",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
+          <span
+            style={{
+              width: "36px",
+              height: "36px",
+              borderRadius: "999px",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: "var(--accent-amber)",
+              color: "var(--accent-amber-ink)",
+              flexShrink: 0,
+            }}
+          >
+            <SparklesIcon size={17} />
+          </span>
+          <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
+            <strong
+              className="font-display"
+              style={{ fontSize: "19px", lineHeight: 1.05, textTransform: "uppercase" }}
+            >
+              Récap 2026 disponible
+            </strong>
+            <span style={{ fontSize: "12.5px", color: "var(--ink-secondary)" }}>
+              Podiums, records de l&apos;année et ta Story 9:16 personnalisée
+            </span>
+          </div>
+        </div>
+        <ArrowRightIcon size={18} style={{ flexShrink: 0 }} />
+      </Link>
 
       {/* DERNIÈRES ACTUALITÉS & TOURNOI EN DIRECT */}
       {tournamentNewsData !== null && (
