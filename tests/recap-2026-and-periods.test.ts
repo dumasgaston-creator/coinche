@@ -167,6 +167,18 @@ describe("Filtrage multi-periodes (Tout cumule / 2027 / 2026 / Mensuel)", () => 
     assert.equal(onlyDec26.casualGames[0]?.id, "g-dec-26");
     assert.equal(onlyDec26.archivedSnapshots.length, 1);
 
+    const only2027Reset = filterSeasonDataByPeriod({
+      casualGames: games,
+      activeTournament: emptyActive,
+      archivedSnapshots: [t2026],
+      directory: [],
+      adjustments: [],
+      period: "year_2027",
+      resetDirectoryForCurrentYear: true,
+    });
+    assert.equal(only2027Reset.casualGames.length, 1);
+    assert.equal(only2027Reset.directory.length, 4);
+
     const months = listAvailableMonthKeys({
       casualGames: games,
       activeTournament: emptyActive,
@@ -175,6 +187,8 @@ describe("Filtrage multi-periodes (Tout cumule / 2027 / 2026 / Mensuel)", () => 
     });
     assert.deepEqual(months, ["2027-01", "2026-12", "2026-11"]);
     assert.equal(formatFrenchMonthYear("2026-12"), "Décembre 2026");
-    assert.equal(getPeriodLabel("all_time"), "Général · Tout cumulé");
+    assert.equal(getPeriodLabel("all_time"), "Toute la vie · Tout cumulé");
+    assert.equal(getPeriodLabel("year_2027"), "Année 2027 (remise à 1000)");
+    assert.equal(getPeriodLabel("year_2026"), "Archive 2026 (clôturée)");
   });
 });

@@ -182,6 +182,107 @@ export function listAvailableMonthKeys(params: {
   return Array.from(set).sort((a, b) => b.localeCompare(a));
 }
 
+function normalizeSimpleKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+export function buildKnownPlayersResetDirectory(params: {
+  casualGames: readonly CasualGameRecord[];
+  activeTournament: UnifiedTournamentState;
+  archivedSnapshots: readonly UnifiedTournamentState[];
+  directory: readonly SchoolPlayerDirectoryEntry[];
+  resolveName?: (raw: string) => string;
+}): SchoolPlayerDirectoryEntry[] {
+  const byKey = new Map<string, SchoolPlayerDirectoryEntry>();
+  const resolveFn = params.resolveName;
+
+  const pushName = (rawName: string) => {
+    let clean = rawName.trim();
+    if (resolveFn !== undefined) {
+      clean = resolveFn(rawName).trim();
+    }
+    if (clean.length === 0) {
+      return;
+    }
+    const key = normalizeSimpleKey(clean);
+    if (key.length === 0 || byKey.has(key)) {
+      return;
+    }
+    byKey.set(key, {
+      id: `reset-dir-${key.replace(/\s+/g, "-")}`,
+      name: clean,
+      normalizedKey: key,
+      department: "ENSEIRB",
+      promoYear: "2A",
+      playStyle: "Joueur du BAR",
+      favoriteAnnouncement: "100",
+      addedByPseudo: null,
+      createdAt: "2027-01-01T00:00:00.000Z",
+    });
+  };
+
+  for (const entry of params.directory) {
+    let clean = entry.name.trim();
+    if (resolveFn !== undefined) {
+      clean = resolveFn(entry.name).trim();
+    }
+    const key = normalizeSimpleKey(clean);
+    if (key.length > 0 && !byKey.has(key)) {
+      byKey.set(key, {
+        ...entry,
+        name: clean,
+        normalizedKey: key,
+      });
+    }
+  }
+
+  for (const game of params.casualGames) {
+    if (game.localOnly === true) {
+      continue;
+    }
+    pushName(game.teamA[0]);
+    pushName(game.teamA[1]);
+    pushName(game.teamB[0]);
+    pushName(game.teamB[1]);
+  }
+
+  for (const snap of params.archivedSnapshots) {
+    for (const team of snap.teams) {
+      if (team.player1Name.trim().length > 0) {
+        let p1 = team.player1Name;
+        if (team.player1LinkedAccount !== null && team.player1LinkedAccount.trim().length > 0) {
+          p1 = team.player1LinkedAccount;
+        }
+        pushName(p1);
+      }
+      if (team.player2Name.trim().length > 0) {
+        let p2 = team.player2Name;
+        if (team.player2LinkedAccount !== null && team.player2LinkedAccount.trim().length > 0) {
+          p2 = team.player2LinkedAccount;
+        }
+        pushName(p2);
+      }
+    }
+  }
+
+  for (const team of params.activeTournament.teams) {
+    if (team.player1Name.trim().length > 0) {
+      pushName(team.player1Name);
+    }
+    if (team.player2Name.trim().length > 0) {
+      pushName(team.player2Name);
+    }
+  }
+
+  return Array.from(byKey.values());
+}
+
 export function filterSeasonDataByPeriod(params: {
   casualGames: readonly CasualGameRecord[];
   activeTournament: UnifiedTournamentState;
@@ -190,6 +291,8 @@ export function filterSeasonDataByPeriod(params: {
   adjustments: readonly AdminPlayerAdjustmentRecord[];
   period: RankingPeriodId;
   monthKey?: string;
+  resetDirectoryForCurrentYear?: boolean;
+  resolveName?: (raw: string) => string;
 }): FilteredSeasonData {
   if (params.period === "all_time") {
     return {
@@ -232,11 +335,22 @@ export function filterSeasonDataByPeriod(params: {
     return matchesRankingPeriod(dt, params.period, params.monthKey);
   });
 
+  let nextDirectory: SchoolPlayerDirectoryEntry[] = [];
+  if (params.period === "year_2027" && params.resetDirectoryForCurrentYear === true) {
+    nextDirectory = buildKnownPlayersResetDirectory({
+      casualGames: params.casualGames,
+      activeTournament: params.activeTournament,
+      archivedSnapshots: params.archivedSnapshots,
+      directory: params.directory,
+      resolveName: params.resolveName,
+    });
+  }
+
   return {
     casualGames: filteredGames,
     activeTournament: filteredActiveTournament,
     archivedSnapshots: filteredArchives,
-    directory: [],
+    directory: nextDirectory,
     adjustments: filteredAdjustments,
   };
 }
@@ -246,16 +360,16 @@ export function getPeriodLabel(
   monthKey?: string,
 ): string {
   if (period === "all_time") {
-    return "Général · Tout cumulé";
+    return "Toute la vie · Tout cumulé";
   }
   if (period === "year_2027") {
-    return "Année 2027";
+    return "Année 2027 (remise à 1000)";
   }
   if (period === "year_2026") {
-    return "Année 2026";
+    return "Archive 2026 (clôturée)";
   }
   if (monthKey !== undefined && monthKey.length > 0) {
     return formatFrenchMonthYear(monthKey);
   }
-  return "Mensuel";
+  return "Au mois";
 }

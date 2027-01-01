@@ -39,6 +39,7 @@ import {
 } from "@/lib/casual/period-filter";
 import {
   findFuzzyMergeCandidates,
+  resolveCanonicalPlayerName,
   type FuzzyMergeInputCandidate,
 } from "@/lib/casual/player-aliases";
 import {
@@ -527,7 +528,7 @@ export function ClassementView() {
   const [mainCategory, setMainCategory] = useState<MainCategory>("season");
   const [seasonTab, setSeasonTab] = useState<SeasonSubTab>("individual");
   const [rankingPeriod, setRankingPeriod] =
-    useState<RankingPeriodId>("all_time");
+    useState<RankingPeriodId>("year_2027");
   const [selectedMonthKey, setSelectedMonthKey] = useState<string>("");
   const [tournamentTab, setTournamentTab] = useState<TournamentSubTab>("pools");
   const [selectedTournamentId, setSelectedTournamentId] =
@@ -741,6 +742,8 @@ export function ClassementView() {
         adjustments,
         period: rankingPeriod,
         monthKey: effectiveMonthKey,
+        resetDirectoryForCurrentYear: true,
+        resolveName: (raw) => resolveCanonicalPlayerName(raw, playerAliases),
       }),
     [
       casualGames,
@@ -750,6 +753,7 @@ export function ClassementView() {
       adjustments,
       rankingPeriod,
       effectiveMonthKey,
+      playerAliases,
     ],
   );
 
@@ -1324,7 +1328,7 @@ export function ClassementView() {
           >
             <Link href="/recap-2026" className="cl-recap-header-btn">
               <SparklesIcon size={14} />
-              <span>Récap 2026</span>
+              <span>Stories 2026</span>
             </Link>
 
             <div className="segmented" style={{ maxWidth: "340px", flex: "1 1 220px" }}>
@@ -1386,14 +1390,6 @@ export function ClassementView() {
               <button
                 type="button"
                 className="cl-period-pill"
-                data-active={String(rankingPeriod === "all_time")}
-                onClick={() => setRankingPeriod("all_time")}
-              >
-                Général (Tout cumulé)
-              </button>
-              <button
-                type="button"
-                className="cl-period-pill"
                 data-active={String(rankingPeriod === "year_2027")}
                 onClick={() => setRankingPeriod("year_2027")}
               >
@@ -1402,18 +1398,26 @@ export function ClassementView() {
               <button
                 type="button"
                 className="cl-period-pill"
-                data-active={String(rankingPeriod === "year_2026")}
-                onClick={() => setRankingPeriod("year_2026")}
+                data-active={String(rankingPeriod === "month")}
+                onClick={() => setRankingPeriod("month")}
               >
-                Année 2026
+                Au mois
               </button>
               <button
                 type="button"
                 className="cl-period-pill"
-                data-active={String(rankingPeriod === "month")}
-                onClick={() => setRankingPeriod("month")}
+                data-active={String(rankingPeriod === "all_time")}
+                onClick={() => setRankingPeriod("all_time")}
               >
-                Mensuel
+                Toute la vie
+              </button>
+              <button
+                type="button"
+                className="cl-period-pill"
+                data-active={String(rankingPeriod === "year_2026")}
+                onClick={() => setRankingPeriod("year_2026")}
+              >
+                Archive 2026
               </button>
               {rankingPeriod === "month" && (
                 <select
@@ -1435,13 +1439,26 @@ export function ClassementView() {
             </span>
           </div>
 
+          {rankingPeriod === "year_2027" && periodData.casualGames.length === 0 && (
+            <Link href="/recap-2026" className="cl-recap-banner">
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                <SparklesIcon size={15} />
+                <span>
+                  Bonne année 2027 : tous les joueurs repartent à 1000 Elo !
+                  Découvre les Stories et le Récap 2026
+                </span>
+              </span>
+              <ArrowRightIcon size={16} />
+            </Link>
+          )}
+
           {rankingPeriod === "year_2026" && (
             <Link href="/recap-2026" className="cl-recap-banner">
               <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
                 <SparklesIcon size={15} />
                 <span>
-                  L&apos;année 2026 est bouclée — ouvre le Récap 2026 complet et
-                  télécharge ta Story 9:16
+                  Archive 2026 clôturée — ouvre le Récap &amp; les Stories 2026
+                  de tous les joueurs
                 </span>
               </span>
               <ArrowRightIcon size={16} />
@@ -1885,14 +1902,14 @@ export function ClassementView() {
                         className="btn btn-sm btn-primary"
                         onClick={() => setRankingPeriod("all_time")}
                       >
-                        Voir Tout cumulé
+                        Voir Toute la vie
                       </button>
                       <button
                         type="button"
                         className="btn btn-sm btn-secondary"
                         onClick={() => setRankingPeriod("year_2026")}
                       >
-                        Voir Année 2026
+                        Voir Archive 2026
                       </button>
                     </div>
                   )}

@@ -473,3 +473,334 @@
     align-items: stretch;
   }
 }
+
+/* Rangée de bulles Stories 2026 façon Instagram */
+.r26-stories-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fib-1);
+}
+
+.r26-stories-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fib-2);
+  overflow-x: auto;
+  padding: 6px 4px 10px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.r26-stories-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.r26-story-bubble {
+  flex: 0 0 auto;
+  width: 78px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--ink-primary);
+  text-align: center;
+  cursor: pointer;
+  transition: transform 150ms var(--ease-out);
+}
+
+.r26-story-bubble:active {
+  transform: scale(0.95);
+}
+
+.r26-story-ring {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  padding: 3px;
+  background: linear-gradient(135deg, #f6cf59 0%, #e8a628 52%, #a64622 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.r26-story-ring[data-me="true"] {
+  background: linear-gradient(135deg, #7ee2a8 0%, #246f43 50%, #e8a628 100%);
+}
+
+.r26-story-avatar {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background-color: var(--felt-bg);
+  border: 2px solid var(--bg-page);
+  color: #f7f2e8;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.35rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.r26-story-rank-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  min-width: 22px;
+  height: 20px;
+  padding-inline: 5px;
+  border-radius: 999px;
+  background-color: #161210;
+  border: 1.5px solid #e8a628;
+  color: #f6cf59;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.r26-story-bubble-name {
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.15;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-primary);
+}
+
+/* Lecteur Story 9:16 plein écran */
+.r26-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1350;
+  background-color: rgba(12, 9, 7, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+
+.r26-modal-stage {
+  position: relative;
+  width: 100%;
+  max-width: 396px;
+  aspect-ratio: 9 / 16;
+  max-height: 92dvh;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(232, 166, 40, 0.45);
+  background: linear-gradient(165deg, #1a2d21 0%, #14100e 55%, #2a1b14 100%);
+  color: #f7f2e8;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px 20px 20px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.r26-modal-progress {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+  z-index: 3;
+}
+
+.r26-modal-track {
+  height: 3px;
+  border-radius: 999px;
+  background-color: rgba(255, 253, 248, 0.22);
+  overflow: hidden;
+}
+
+.r26-modal-fill {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background-color: #e8a628;
+  transition: transform 220ms var(--ease-out);
+}
+
+.r26-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-start: 10px;
+  z-index: 3;
+}
+
+.r26-modal-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 253, 248, 0.24);
+  background-color: rgba(255, 253, 248, 0.1);
+  color: #f7f2e8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.r26-tap-left {
+  position: absolute;
+  top: 56px;
+  bottom: 72px;
+  left: 0;
+  width: 34%;
+  background: transparent;
+  border: none;
+  z-index: 2;
+  cursor: pointer;
+}
+
+.r26-tap-right {
+  position: absolute;
+  top: 56px;
+  bottom: 72px;
+  right: 0;
+  width: 66%;
+  background: transparent;
+  border: none;
+  z-index: 2;
+  cursor: pointer;
+}
+
+.r26-modal-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 13px;
+  padding-block: 10px;
+  z-index: 2;
+  animation: r26FadeUp 220ms var(--ease-out) both;
+}
+
+.r26-story-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.r26-rank-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 166, 40, 0.6);
+  background-color: rgba(232, 166, 40, 0.16);
+  color: #f7f2e8;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.r26-modal-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.4rem, 10vw, 3.2rem);
+  line-height: 0.94;
+  text-transform: uppercase;
+  color: #fffdf8;
+}
+
+.r26-modal-h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 8vw, 2.5rem);
+  line-height: 0.96;
+  text-transform: uppercase;
+  color: #fffdf8;
+}
+
+.r26-modal-elo {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(4.2rem, 16vw, 5.2rem);
+  line-height: 0.88;
+  font-variant-numeric: tabular-nums;
+  color: #e8a628;
+}
+
+.r26-modal-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 253, 248, 0.14);
+  background-color: rgba(255, 253, 248, 0.06);
+  font-size: 0.84rem;
+  color: #d8cebe;
+}
+
+.r26-modal-stat strong {
+  color: #fffdf8;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.r26-modal-badges {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-block: 8px;
+}
+
+.r26-modal-badge-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #e8dfd2;
+}
+
+.r26-modal-share-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 3;
+}
+
+.r26-modal-feedback {
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #e8a628;
+}
+
+.r26-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  z-index: 3;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .r26-story-bubble:hover {
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .r26-modal-body {
+    animation: none;
+  }
+}

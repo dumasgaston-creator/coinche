@@ -368,6 +368,7 @@ export function PlayerProfileView(props: { rawSlug: string }) {
       casualGames,
       tournamentState,
       archivedSnapshots,
+      adjustments,
       playerAliases,
       playerPromos,
     });
@@ -378,6 +379,7 @@ export function PlayerProfileView(props: { rawSlug: string }) {
     casualGames,
     tournamentState,
     archivedSnapshots,
+    adjustments,
     playerAliases,
     playerPromos,
   ]);

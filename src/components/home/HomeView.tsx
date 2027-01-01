@@ -593,10 +593,10 @@ export function HomeView(props: HomeViewProps) {
               className="font-display"
               style={{ fontSize: "19px", lineHeight: 1.05, textTransform: "uppercase" }}
             >
-              Récap 2026 disponible
+              Récap &amp; Stories 2026 disponibles
             </strong>
             <span style={{ fontSize: "12.5px", color: "var(--ink-secondary)" }}>
-              Podiums, records de l&apos;année et ta Story 9:16 personnalisée
+              Regarde ta Story 9:16 personnalisée, celle des autres joueurs et les records 2026
             </span>
           </div>
         </div>

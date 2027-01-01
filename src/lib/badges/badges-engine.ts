@@ -11,15 +11,25 @@ import type { ClubAccountProfile } from "@/lib/auth/use-club-account";
 import {
   computeCombinedAnnualLeaderboard,
   computeEnseirbTeamLeaderboard,
+  PLACEMENT_MIN_GAMES,
   type CasualGameRecord,
+  type PlayerAnnualStandingLive,
 } from "@/lib/casual/casual-store";
+import {
+  extractCasualGameDate,
+  extractTournamentDate,
+} from "@/lib/casual/period-filter";
 import {
   expandPlayerIdentityKeys,
   resolveCanonicalPlayerName,
 } from "@/lib/casual/player-aliases";
-import type { PlayerPromoLevel } from "@/lib/casual/season-persistence";
+import type {
+  AdminPlayerAdjustmentRecord,
+  PlayerPromoLevel,
+} from "@/lib/casual/season-persistence";
 import { normalizeComparisonKey } from "@/lib/security/sanitize";
 import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
+import { SANTA_COINCHE_ARCHIVED_TOURNAMENT } from "@/lib/tournament/santa-coinche-archive";
 
 export interface CreatorChallengeSummary {
   isCreator: boolean;
@@ -242,7 +252,14 @@ export function evaluateCreatorChallenge(params: {
   archivedSnapshots?: readonly UnifiedTournamentState[];
   playerAliases?: Readonly<Record<string, string>>;
 }): CreatorChallengeSummary {
-  const isCreator = isCreatorPseudo(params.account?.pseudo);
+  const preKeys = buildPlayerIdentityKeys(
+    params.account,
+    params.playerKeys,
+    params.playerAliases,
+  );
+  const isCreator =
+    isCreatorPseudo(params.account?.pseudo) ||
+    preKeys.includes(CREATOR_PSEUDO_KEY);
   if (isCreator) {
     return {
       isCreator: true,
@@ -255,11 +272,7 @@ export function evaluateCreatorChallenge(params: {
     };
   }
 
-  const playerKeys = buildPlayerIdentityKeys(
-    params.account,
-    params.playerKeys,
-    params.playerAliases,
-  );
+  const playerKeys = preKeys;
   if (playerKeys.length === 0) {
     return {
       isCreator: false,
@@ -412,15 +425,19 @@ export function evaluatePlayerBadges(params: {
   casualGames: readonly CasualGameRecord[];
   tournamentState: UnifiedTournamentState | null;
   archivedSnapshots?: readonly UnifiedTournamentState[];
+  adjustments?: readonly AdminPlayerAdjustmentRecord[];
   playerAliases?: Readonly<Record<string, string>>;
   playerPromos?: Readonly<Record<string, PlayerPromoLevel>>;
+  now?: Date;
 }): PlayerBadgesSnapshot {
-  const isCreator = isCreatorPseudo(params.account?.pseudo);
   const playerKeys = buildPlayerIdentityKeys(
     params.account,
     params.playerKeys,
     params.playerAliases,
   );
+  const isCreator =
+    isCreatorPseudo(params.account?.pseudo) ||
+    playerKeys.includes(CREATOR_PSEUDO_KEY);
   const creatorChallenge = evaluateCreatorChallenge(params);
 
   // Collecte des stats reelles sur les parties terminees
@@ -879,12 +896,209 @@ export function evaluatePlayerBadges(params: {
     }
   }
 
-  // Classement mensuel simplifie (Top 3 & Top 10 sur les mois déjà clôturés)
-  const now = new Date();
+  // Classement mensuel simplifie + annees civiles cloturees (ex. 2026 en 2027)
+  const now = params.now ?? new Date();
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth() + 1;
-  const annualSeasonClosed =
-    now.getTime() >= new Date(2027, 5, 25, 0, 0, 0).getTime();
+
+  const annualChampionYears: string[] = [];
+  const annualTeamTop1Years: string[] = [];
+  const annualTop3Years: string[] = [];
+  const annualTop5Years: string[] = [];
+  const annualTop10Years: string[] = [];
+
+  if (playerKeys.length > 0 && params.tournamentState !== null) {
+    const closedYearSet = new Set<number>();
+    for (const game of playerGamesChrono) {
+      const dt = extractCasualGameDate(game);
+      if (dt !== null && dt.getFullYear() < currentYear) {
+        closedYearSet.add(dt.getFullYear());
+      }
+    }
+    for (const snap of allTourneySnaps) {
+      const dt = extractTournamentDate(snap);
+      if (dt !== null && dt.getFullYear() < currentYear) {
+        closedYearSet.add(dt.getFullYear());
+      }
+    }
+    if (
+      currentYear > 2026 &&
+      SANTA_COINCHE_ARCHIVED_TOURNAMENT.snapshotState !== undefined
+    ) {
+      closedYearSet.add(2026);
+    }
+
+    const sortedClosedYears = Array.from(closedYearSet).sort((a, b) => a - b);
+    for (const closedYear of sortedClosedYears) {
+      const yearGames = params.casualGames.filter((g) => {
+        const dt = extractCasualGameDate(g);
+        return dt !== null && dt.getFullYear() === closedYear;
+      });
+      const yearTourneys: UnifiedTournamentState[] = [];
+      const seenY = new Set<string>();
+      const pushY = (snap: UnifiedTournamentState | null | undefined) => {
+        if (snap === null || snap === undefined || snap.matches.length === 0) {
+          return;
+        }
+        const dt = extractTournamentDate(snap);
+        if (dt === null || dt.getFullYear() !== closedYear) {
+          return;
+        }
+        const key = `${snap.tournament.title}::${snap.tournament.eventDate}::${snap.matches.length}`;
+        if (seenY.has(key)) {
+          return;
+        }
+        seenY.add(key);
+        yearTourneys.push(snap);
+      };
+      for (const snap of allTourneySnaps) {
+        pushY(snap);
+      }
+      if (closedYear === 2026) {
+        pushY(SANTA_COINCHE_ARCHIVED_TOURNAMENT.snapshotState);
+      }
+      if (yearGames.length === 0 && yearTourneys.length === 0) {
+        continue;
+      }
+
+      const emptyTourney: UnifiedTournamentState = {
+        ...params.tournamentState,
+        teams: [],
+        pools: [],
+        matches: [],
+      };
+      let yearStandings = computeCombinedAnnualLeaderboard(
+        yearGames,
+        emptyTourney,
+        [],
+        yearTourneys,
+        params.playerAliases,
+      );
+
+      // Applique les ajustements admin dates de cette annee cloturee
+      const yearAdjs = (params.adjustments ?? []).filter((adj) => {
+        const ms = Date.parse(adj.updatedAt);
+        if (Number.isNaN(ms)) {
+          return false;
+        }
+        return new Date(ms).getFullYear() === closedYear;
+      });
+      if (yearAdjs.length > 0) {
+        const byKey = new Map<string, PlayerAnnualStandingLive>();
+        for (const row of yearStandings) {
+          byKey.set(row.playerKey, { ...row });
+        }
+        for (const adj of yearAdjs) {
+          const hit = byKey.get(adj.playerKey);
+          if (hit !== undefined) {
+            hit.annualPoints = Math.max(100, hit.annualPoints + adj.bonusPoints);
+            hit.gamesWon = Math.max(0, hit.gamesWon + adj.bonusWins);
+            hit.gamesLost = Math.max(0, hit.gamesLost + adj.bonusLosses);
+            hit.gamesPlayed = hit.gamesWon + hit.gamesLost;
+            hit.casualGames = Math.max(
+              0,
+              hit.casualGames + adj.bonusWins + adj.bonusLosses,
+            );
+            hit.isPlaced = hit.casualGames >= PLACEMENT_MIN_GAMES;
+            if (hit.gamesPlayed > 0) {
+              hit.winRatePercent = Math.round(
+                (hit.gamesWon * 100) / hit.gamesPlayed,
+              );
+            }
+          }
+        }
+        const resorted = Array.from(byKey.values()).sort((a, b) => {
+          if (a.isPlaced !== b.isPlaced) {
+            if (a.isPlaced) {
+              return -1;
+            }
+            return 1;
+          }
+          if (!a.isPlaced && b.casualGames !== a.casualGames) {
+            return b.casualGames - a.casualGames;
+          }
+          if (b.annualPoints !== a.annualPoints) {
+            return b.annualPoints - a.annualPoints;
+          }
+          if (b.gamesWon !== a.gamesWon) {
+            return b.gamesWon - a.gamesWon;
+          }
+          return b.netBalance - a.netBalance;
+        });
+        let rIdx = 0;
+        yearStandings = resorted.map((item) => {
+          if (item.isPlaced) {
+            rIdx += 1;
+            return { ...item, rank: rIdx };
+          }
+          return { ...item, rank: 0 };
+        });
+      }
+
+      const placedInYear = yearStandings.filter((r) => r.isPlaced && r.rank > 0);
+      let effectiveRankForYear: number | null = null;
+      if (placedInYear.length > 0) {
+        for (const r of placedInYear) {
+          if (
+            playerKeys.includes(r.playerKey) ||
+            matchesAnyKey(r.displayName, playerKeys)
+          ) {
+            effectiveRankForYear = r.rank;
+            break;
+          }
+        }
+      } else {
+        const activeInYear = yearStandings.filter((r) => r.gamesPlayed > 0);
+        for (let i = 0; i < activeInYear.length; i += 1) {
+          const r = activeInYear[i];
+          if (
+            r !== undefined &&
+            (playerKeys.includes(r.playerKey) ||
+              matchesAnyKey(r.displayName, playerKeys))
+          ) {
+            effectiveRankForYear = i + 1;
+            break;
+          }
+        }
+      }
+
+      if (effectiveRankForYear !== null) {
+        const yLabel = String(closedYear);
+        if (effectiveRankForYear === 1) {
+          annualChampionYears.push(yLabel);
+        }
+        if (effectiveRankForYear <= 3) {
+          annualTop3Years.push(yLabel);
+        }
+        if (effectiveRankForYear <= 5) {
+          annualTop5Years.push(yLabel);
+        }
+        if (effectiveRankForYear <= 10) {
+          annualTop10Years.push(yLabel);
+        }
+      }
+
+      const yearTeamStandings = computeEnseirbTeamLeaderboard(
+        yearGames,
+        emptyTourney,
+        [],
+        yearTourneys,
+        params.playerAliases,
+      );
+      const topTeam = yearTeamStandings.find((t) => t.isPlaced && t.rank === 1);
+      if (topTeam !== undefined) {
+        const p1k = normalizeComparisonKey(
+          resolveCanonicalPlayerName(topTeam.player1Name, params.playerAliases),
+        );
+        const p2k = normalizeComparisonKey(
+          resolveCanonicalPlayerName(topTeam.player2Name, params.playerAliases),
+        );
+        if (playerKeys.includes(p1k) || playerKeys.includes(p2k)) {
+          annualTeamTop1Years.push(String(closedYear));
+        }
+      }
+    }
+  }
 
   const monthlyTop1Months: string[] = [];
   const monthlyTop3Months: string[] = [];
@@ -1074,64 +1288,58 @@ export function evaluatePlayerBadges(params: {
         progressLabel = "0 / 1 demi-finale";
       }
     } else if (def.id === "annual-champion") {
-      unlocked = annualSeasonClosed && annualRank === 1;
-      if (unlocked) {
-        progressCurrent = 1;
-        progressLabel = "#1 Annuel";
+      earnedCount = annualChampionYears.length;
+      earnedMonths = annualChampionYears;
+      unlocked = earnedCount > 0;
+      progressCurrent = earnedCount;
+      if (earnedCount === 1) {
+        progressLabel = `1× · ${earnedMonths[0]}`;
+      } else if (earnedCount > 1) {
+        progressLabel = `${earnedCount}× · ${earnedMonths.join(", ")}`;
+      } else if (annualRank !== null) {
+        progressLabel = `Actuel : #${annualRank} · Fin d'année`;
       } else {
-        progressCurrent = 0;
-        if (!annualSeasonClosed && annualRank !== null) {
-          progressLabel = `Actuel : #${annualRank} · Attribué en fin d'année`;
-        } else if (!annualSeasonClosed) {
-          progressLabel = "Attribué en fin d'année";
-        } else {
-          progressLabel = "Viser la 1re place";
-        }
+        progressLabel = "Attribué en fin d'année";
       }
     } else if (def.id === "annual-team-top1") {
-      unlocked = annualSeasonClosed && annualTeamRank === 1;
-      if (unlocked) {
-        progressCurrent = 1;
-        progressLabel = "#1 Équipe de l'Année";
+      earnedCount = annualTeamTop1Years.length;
+      earnedMonths = annualTeamTop1Years;
+      unlocked = earnedCount > 0;
+      progressCurrent = earnedCount;
+      if (earnedCount === 1) {
+        progressLabel = `1× · ${earnedMonths[0]}`;
+      } else if (earnedCount > 1) {
+        progressLabel = `${earnedCount}× · ${earnedMonths.join(", ")}`;
+      } else if (annualTeamRank !== null) {
+        progressLabel = `Duo actuel : #${annualTeamRank} · Fin d'année`;
       } else {
-        progressCurrent = 0;
-        if (!annualSeasonClosed && annualTeamRank !== null) {
-          progressLabel = `Duo actuel : #${annualTeamRank} · Fin d'année`;
-        } else if (!annualSeasonClosed) {
-          progressLabel = "Attribué en fin d'année";
-        } else {
-          progressLabel = "Viser la 1re place en duo";
-        }
+        progressLabel = "Attribué en fin d'année";
       }
     } else if (def.id === "annual-top3") {
-      unlocked = annualSeasonClosed && annualRank !== null && annualRank <= 3;
-      if (unlocked) {
-        progressCurrent = 1;
-      } else {
-        progressCurrent = 0;
-      }
-      if (!annualSeasonClosed && annualRank !== null) {
-        progressLabel = `Actuel : #${annualRank} · Fin d'année`;
-      } else if (!annualSeasonClosed) {
-        progressLabel = "Attribué en fin d'année";
+      earnedCount = annualTop3Years.length;
+      earnedMonths = annualTop3Years;
+      unlocked = earnedCount > 0;
+      progressCurrent = earnedCount;
+      if (earnedCount === 1) {
+        progressLabel = `1× · ${earnedMonths[0]}`;
+      } else if (earnedCount > 1) {
+        progressLabel = `${earnedCount}× · ${earnedMonths.join(", ")}`;
       } else if (annualRank !== null) {
-        progressLabel = `Actuel : #${annualRank}`;
+        progressLabel = `Actuel : #${annualRank} · Fin d'année`;
       } else {
         progressLabel = "Podium annuel (#1–#3)";
       }
     } else if (def.id === "annual-top5") {
-      unlocked = annualSeasonClosed && annualRank !== null && annualRank <= 5;
-      if (unlocked) {
-        progressCurrent = 1;
-      } else {
-        progressCurrent = 0;
-      }
-      if (!annualSeasonClosed && annualRank !== null) {
-        progressLabel = `Actuel : #${annualRank} · Fin d'année`;
-      } else if (!annualSeasonClosed) {
-        progressLabel = "Attribué en fin d'année";
+      earnedCount = annualTop5Years.length;
+      earnedMonths = annualTop5Years;
+      unlocked = earnedCount > 0;
+      progressCurrent = earnedCount;
+      if (earnedCount === 1) {
+        progressLabel = `1× · ${earnedMonths[0]}`;
+      } else if (earnedCount > 1) {
+        progressLabel = `${earnedCount}× · ${earnedMonths.join(", ")}`;
       } else if (annualRank !== null) {
-        progressLabel = `Actuel : #${annualRank}`;
+        progressLabel = `Actuel : #${annualRank} · Fin d'année`;
       } else {
         progressLabel = "Top 5 annuel (#1–#5)";
       }
@@ -1184,20 +1392,18 @@ export function evaluatePlayerBadges(params: {
         progressLabel = "Calculé en fin de mois";
       }
     } else if (def.id === "annual-top10") {
-      unlocked = annualSeasonClosed && annualRank !== null && annualRank <= 10;
-      if (unlocked) {
-        progressCurrent = 1;
-      } else {
-        progressCurrent = 0;
-      }
-      if (!annualSeasonClosed && annualRank !== null) {
-        progressLabel = `Actuel : #${annualRank} · Fin d'année`;
-      } else if (!annualSeasonClosed) {
-        progressLabel = "Attribué en fin d'année";
+      earnedCount = annualTop10Years.length;
+      earnedMonths = annualTop10Years;
+      unlocked = earnedCount > 0;
+      progressCurrent = earnedCount;
+      if (earnedCount === 1) {
+        progressLabel = `1× · ${earnedMonths[0]}`;
+      } else if (earnedCount > 1) {
+        progressLabel = `${earnedCount}× · ${earnedMonths.join(", ")}`;
       } else if (annualRank !== null) {
-        progressLabel = `Actuel : #${annualRank}`;
+        progressLabel = `Actuel : #${annualRank} · Fin d'année`;
       } else {
-        progressLabel = "Non classé";
+        progressLabel = "Attribué en fin d'année";
       }
     } else if (
       def.id === "mastery-winstreak" ||

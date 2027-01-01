@@ -314,4 +314,36 @@ describe("Player aliases & fixed tournament tiers", () => {
       snap.badges.filter((b) => b.definition.secret !== true).length,
     );
   });
+
+  it("awards 2026 annual-champion, creator and seniority-2026 to gastongast in 2027 even without account", () => {
+    const games2026: CasualGameRecord[] = [
+      makeBarGame("g-26-1", ["Gastongast", "Partner1"], ["O1", "O2"], 1000, 600),
+      makeBarGame("g-26-2", ["Gastongast", "Partner2"], ["O3", "O4"], 1000, 650),
+      makeBarGame("g-26-3", ["Gastongast", "Partner3"], ["O5", "O6"], 1000, 500),
+    ];
+
+    const snap = evaluatePlayerBadges({
+      account: null,
+      playerKeys: ["gastongast"],
+      casualGames: games2026,
+      tournamentState: createCleanCheckinTournamentState(),
+      archivedSnapshots: [],
+      now: new Date(2027, 0, 1, 12, 0, 0),
+    });
+
+    const creator = snap.badges.find((b) => b.definition.id === "creator");
+    const sen2026 = snap.badges.find((b) => b.definition.id === "seniority-2026");
+    const annualTop1 = snap.badges.find((b) => b.definition.id === "annual-champion");
+    const annualTop3 = snap.badges.find((b) => b.definition.id === "annual-top3");
+    const annualTop5 = snap.badges.find((b) => b.definition.id === "annual-top5");
+    const annualTop10 = snap.badges.find((b) => b.definition.id === "annual-top10");
+
+    expect(creator?.unlocked).toBe(true);
+    expect(sen2026?.unlocked).toBe(true);
+    expect(annualTop1?.unlocked).toBe(true);
+    expect(annualTop1?.earnedMonths).toEqual(["2026"]);
+    expect(annualTop3?.unlocked).toBe(true);
+    expect(annualTop5?.unlocked).toBe(true);
+    expect(annualTop10?.unlocked).toBe(true);
+  });
 });

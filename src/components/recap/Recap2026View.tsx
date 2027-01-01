@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeftIcon,
@@ -8,7 +8,9 @@ import {
   SparklesIcon,
   TrophyIcon,
 } from "@/components/icons/Icons";
+import { Recap2026StoryModal } from "@/components/recap/Recap2026StoryModal";
 import { useClubAccount } from "@/lib/auth/use-club-account";
+import { evaluatePlayerBadges } from "@/lib/badges/badges-engine";
 import { resolveCanonicalPlayerName } from "@/lib/casual/player-aliases";
 import { useCasualGamesStore } from "@/lib/casual/use-casual-store";
 import {
@@ -18,7 +20,19 @@ import {
   type Recap2026Dataset,
 } from "@/lib/recap/recap-2026-engine";
 import { normalizeComparisonKey } from "@/lib/security/sanitize";
+import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
 import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
+
+function buildInitials(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter((p) => p.length > 0);
+  if (parts.length >= 2) {
+    return `${parts[0]?.[0] ?? ""}${parts[1]?.[0] ?? ""}`.toUpperCase();
+  }
+  return name.trim().slice(0, 2).toUpperCase();
+}
 
 function formatSigned(val: number): string {
   if (val > 0) {
@@ -234,13 +248,25 @@ export function Recap2026View() {
     archivedTournaments,
     adjustments,
     playerAliases,
+    playerPromos,
     hydrated,
   } = useCasualGamesStore();
   const { state: tournamentState } = useTournamentStore();
   const { account: clubAccount } = useClubAccount();
 
   const [manualPlayerKey, setManualPlayerKey] = useState<string>("");
+  const [storyOpen, setStoryOpen] = useState<boolean>(false);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
+
+  const archivedSnapshots = useMemo(() => {
+    const out: UnifiedTournamentState[] = [];
+    for (const arch of archivedTournaments) {
+      if (arch.snapshotState !== undefined && arch.snapshotState !== null) {
+        out.push(arch.snapshotState);
+      }
+    }
+    return out;
+  }, [archivedTournaments]);
 
   const dataset = useMemo(
     () =>
@@ -253,6 +279,27 @@ export function Recap2026View() {
       }),
     [casualGames, tournamentState, archivedTournaments, adjustments, playerAliases],
   );
+
+  // Deep-link ?player=<slug>&story=1 pr partager la Story d'un joueur
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const pRaw = params.get("player");
+    const wantStory = params.get("story") === "1";
+    if (pRaw !== null && pRaw.trim().length > 0) {
+      const normalized = normalizeComparisonKey(
+        resolveCanonicalPlayerName(pRaw, playerAliases),
+      );
+      if (normalized.length > 0) {
+        setManualPlayerKey(normalized);
+        if (wantStory) {
+          setStoryOpen(true);
+        }
+      }
+    }
+  }, [playerAliases]);
 
   const connectedKey = useMemo(() => {
     if (clubAccount === null) {
@@ -289,6 +336,50 @@ export function Recap2026View() {
     }
     return buildPersonalRecap2026(dataset, effectivePlayerKey);
   }, [dataset, effectivePlayerKey]);
+
+  const personalUnlockedBadges = useMemo(() => {
+    if (personalRecap === null) {
+      return [];
+    }
+    const snap = evaluatePlayerBadges({
+      account: null,
+      playerKeys: [personalRecap.player.playerKey, personalRecap.player.displayName],
+      casualGames,
+      tournamentState,
+      archivedSnapshots,
+      adjustments,
+      playerAliases,
+      playerPromos,
+    });
+    return snap.badges.filter((b) => b.unlocked);
+  }, [
+    personalRecap,
+    casualGames,
+    tournamentState,
+    archivedSnapshots,
+    adjustments,
+    playerAliases,
+    playerPromos,
+  ]);
+
+  // Liste des bulles Stories (le joueur connecte passe en premier)
+  const storyBubblePlayers = useMemo(() => {
+    const base = [...dataset.standings2026];
+    if (connectedKey === null) {
+      return base;
+    }
+    const meIdx = base.findIndex((p) => p.playerKey === connectedKey);
+    if (meIdx <= 0) {
+      return base;
+    }
+    const me = base[meIdx];
+    if (me === undefined) {
+      return base;
+    }
+    base.splice(meIdx, 1);
+    base.unshift(me);
+    return base;
+  }, [dataset.standings2026, connectedKey]);
 
   let maxMonthMatches = 1;
   for (const m of dataset.monthlyActivity) {
@@ -364,17 +455,25 @@ export function Recap2026View() {
             <button
               type="button"
               className="btn btn-primary r26-tactile"
-              onClick={handleExportClub}
+              disabled={personalRecap === null}
+              onClick={() => setStoryOpen(true)}
             >
               <SparklesIcon size={15} />
-              <span>Exporter Story Club 9:16</span>
+              <span>Lancer ma Story 2026</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary r26-tactile"
+              onClick={handleExportClub}
+            >
+              <span>Export Club PNG</span>
             </button>
             <Link
               href="/classement?period=year_2026"
               className="btn btn-secondary r26-tactile"
             >
               <TrophyIcon size={15} />
-              <span>Classement 2026 complet</span>
+              <span>Archive 2026</span>
             </Link>
           </div>
           {exportMsg !== null && (
@@ -398,6 +497,51 @@ export function Recap2026View() {
           </div>
         </aside>
       </header>
+
+      {/* BULLES STORIES 2026 (facon Instagram Stories) */}
+      {storyBubblePlayers.length > 0 && (
+        <section className="r26-stories-section r26-enter r26-delay-1" aria-label="Stories 2026 des joueurs">
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+            <h2 className="r26-h2">Stories 2026</h2>
+            <span className="r26-kpi-sub">Touche un joueur pour ouvrir sa Story 9:16</span>
+          </div>
+          <div className="r26-stories-strip">
+            {storyBubblePlayers.map((p) => {
+              const isMe = connectedKey !== null && p.playerKey === connectedKey;
+              let badgeLabel = "";
+              if (p.isPlaced && p.rank > 0) {
+                badgeLabel = `#${p.rank}`;
+              }
+              let bubbleName = p.displayName;
+              if (isMe) {
+                bubbleName = "Ma Story";
+              }
+              return (
+                <button
+                  key={p.playerKey}
+                  type="button"
+                  className="r26-story-bubble"
+                  onClick={() => {
+                    setManualPlayerKey(p.playerKey);
+                    setExportMsg(null);
+                    setStoryOpen(true);
+                  }}
+                >
+                  <span className="r26-story-ring" data-me={String(isMe)}>
+                    <span className="r26-story-avatar">
+                      {buildInitials(p.displayName)}
+                    </span>
+                    {badgeLabel.length > 0 && (
+                      <span className="r26-story-rank-badge">{badgeLabel}</span>
+                    )}
+                  </span>
+                  <span className="r26-story-bubble-name">{bubbleName}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* 5 KPI CLUB 2026 */}
       <section className="r26-kpi-grid r26-enter r26-delay-1" aria-label="Chiffres clés 2026">
@@ -542,14 +686,26 @@ export function Recap2026View() {
             </div>
           </div>
 
-          <button
-            type="button"
-            className="btn btn-primary r26-tactile"
-            disabled={personalRecap === null}
-            onClick={handleExportPersonal}
-          >
-            <span>Télécharger ma Story PNG</span>
-          </button>
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            <button
+              type="button"
+              className="btn btn-primary r26-tactile"
+              disabled={personalRecap === null}
+              onClick={() => setStoryOpen(true)}
+            >
+              <SparklesIcon size={15} />
+              <span>Lancer la Story 9:16</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary r26-tactile"
+              disabled={personalRecap === null}
+              style={{ color: "#f7f2e8", borderColor: "rgba(255,253,248,0.28)" }}
+              onClick={handleExportPersonal}
+            >
+              <span>Télécharger en PNG</span>
+            </button>
+          </div>
         </aside>
       </section>
 
@@ -739,8 +895,8 @@ export function Recap2026View() {
           </p>
         </div>
         <div className="r26-actions-row">
-          <Link href="/classement" className="btn btn-primary r26-tactile">
-            <span>Général (Tout cumulé)</span>
+          <Link href="/classement?period=all_time" className="btn btn-primary r26-tactile">
+            <span>Toute la vie</span>
             <ArrowRightIcon size={16} />
           </Link>
           <Link href="/classement?period=year_2027" className="btn btn-secondary r26-tactile">
@@ -748,6 +904,16 @@ export function Recap2026View() {
           </Link>
         </div>
       </section>
+
+      {storyOpen && personalRecap !== null && (
+        <Recap2026StoryModal
+          personalRecap={personalRecap}
+          unlockedBadges={personalUnlockedBadges}
+          onClose={() => setStoryOpen(false)}
+          onExportPng={handleExportPersonal}
+          exportMsg={exportMsg}
+        />
+      )}
     </div>
   );
 }

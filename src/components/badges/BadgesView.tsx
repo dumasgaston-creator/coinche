@@ -49,7 +49,7 @@ const SHOWCASE_BADGE_IDS: readonly string[] = [
 // Sous-espace Badges Coinch'Eirb (style vitrine profil Clash Royale)
 export function BadgesView() {
   const { account } = useClubAccount();
-  const { games, archivedTournaments, playerAliases, playerPromos } =
+  const { games, archivedTournaments, adjustments, playerAliases, playerPromos } =
     useCasualGamesStore();
   const { state: tournamentState } = useTournamentStore();
 
@@ -77,10 +77,11 @@ export function BadgesView() {
         casualGames: games,
         tournamentState,
         archivedSnapshots,
+        adjustments,
         playerAliases,
         playerPromos,
       }),
-    [account, games, tournamentState, archivedSnapshots, playerAliases, playerPromos],
+    [account, games, tournamentState, archivedSnapshots, adjustments, playerAliases, playerPromos],
   );
 
   const unlockedIds = useMemo(() => {
