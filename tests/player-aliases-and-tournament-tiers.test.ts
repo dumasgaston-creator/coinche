@@ -191,12 +191,22 @@ describe("Player aliases & fixed tournament tiers", () => {
     expect(snap3A.badges.find((b) => b.definition.id === "seniority-2024")?.unlocked).toBe(true);
     expect(snap3A.badges.find((b) => b.definition.id === "seniority-2025")?.unlocked).toBe(true);
 
-    // Verification de la rarete Mythique (strictement 3 badges)
-    const mythicIds = snap3A.badges
-      .filter((b) => b.definition.rarity === "mythic")
+    // Verification de la rarete Legendaire (strictement 3 badges)
+    const legendaryIds = snap3A.badges
+      .filter((b) => b.definition.rarity === "legendary")
       .map((b) => b.definition.id)
       .sort();
-    expect(mythicIds).toEqual(["annual-champion", "creator", "own-creator"]);
+    expect(legendaryIds).toEqual(["annual-champion", "creator", "own-creator"]);
+
+    // Les badges secrets ne sont jamais comptes dans totalCount
+    const publicCount = snap3A.badges.filter((b) => b.definition.secret !== true).length;
+    expect(snap3A.totalCount).toBe(publicCount);
+    expect(snap3A.secretUnlockedCount).toBe(0);
+    expect(
+      snap3A.badges
+        .filter((b) => b.definition.secret === true)
+        .every((b) => b.unlocked === false),
+    ).toBe(true);
 
     // Verification des badges mensuels cumulatifs et suppression des anciens #2 / #4 / NOV
     const ids = new Set(snap3A.badges.map((b) => b.definition.id));
@@ -240,5 +250,68 @@ describe("Player aliases & fixed tournament tiers", () => {
     expect(mTop1?.unlocked).toBe(true);
     expect(mTop1?.earnedCount).toBe(2);
     expect(mTop1?.earnedMonths).toEqual(["Octobre 2026", "Novembre 2026"]);
+  });
+
+  it("unlocks secret badges without leaking them in totalCount", () => {
+    const baseState = createCleanCheckinTournamentState();
+    const secretGames: CasualGameRecord[] = [
+      {
+        ...makeBarGame("sec-fanny", ["Hero", "P1"], ["O1", "O2"], 1000, 0),
+        createdAt: "2026-12-05T10:00:00.000Z",
+        completedAt: "2026-12-05T10:20:00.000Z",
+      },
+      {
+        ...makeBarGame("sec-close", ["Hero", "P2"], ["O1", "O2"], 1010, 1000),
+        createdAt: "2026-12-05T11:00:00.000Z",
+        completedAt: "2026-12-05T11:20:00.000Z",
+      },
+      {
+        ...makeBarGame("sec-over", ["Hero", "P3"], ["O1", "O2"], 1350, 400),
+        createdAt: "2026-12-05T12:00:00.000Z",
+        completedAt: "2026-12-05T12:20:00.000Z",
+      },
+      {
+        ...makeBarGame("sec-rem", ["Hero", "P4"], ["O1", "O2"], 1020, 900),
+        createdAt: "2026-12-05T13:00:00.000Z",
+        completedAt: "2026-12-05T13:20:00.000Z",
+        deals: [
+          { id: "d1", dealNumber: 1, pointsTeamA: 0, pointsTeamB: 420, specialTag: null },
+          { id: "d2", dealNumber: 2, pointsTeamA: 320, pointsTeamB: 0, specialTag: "surcoinche" },
+          { id: "d3", dealNumber: 3, pointsTeamA: 700, pointsTeamB: 480, specialTag: null },
+        ],
+      },
+      {
+        ...makeBarGame("sec-5", ["Hero", "P5"], ["O1", "O2"], 1000, 700),
+        createdAt: "2026-12-05T14:00:00.000Z",
+        completedAt: "2026-12-05T14:20:00.000Z",
+      },
+    ];
+
+    const snap = evaluatePlayerBadges({
+      account: {
+        id: "acc-hero",
+        pseudo: "Hero",
+        firstName: "Hero",
+        schoolYear: "2026-2027",
+      },
+      casualGames: secretGames,
+      tournamentState: baseState,
+      archivedSnapshots: [],
+    });
+
+    const isUnlocked = (id: string) =>
+      snap.badges.find((b) => b.definition.id === id)?.unlocked === true;
+
+    expect(isUnlocked("secret-fanny")).toBe(true);
+    expect(isUnlocked("secret-photo-finish")).toBe(true);
+    expect(isUnlocked("secret-overkill")).toBe(true);
+    expect(isUnlocked("secret-remontada")).toBe(true);
+    expect(isUnlocked("secret-surcoinche")).toBe(true);
+    expect(isUnlocked("secret-marathon")).toBe(true);
+    expect(isUnlocked("secret-cameleon")).toBe(false);
+    expect(snap.secretUnlockedCount).toBe(6);
+    expect(snap.totalCount).toBe(
+      snap.badges.filter((b) => b.definition.secret !== true).length,
+    );
   });
 });

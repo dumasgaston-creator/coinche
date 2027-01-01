@@ -6,7 +6,7 @@ import gsap from "gsap";
 import { BadgeArtwork } from "@/components/badges/BadgeArtwork";
 import { ArrowRightIcon, CrownIcon, TrophyIcon } from "@/components/icons/Icons";
 import { prefersReducedMotion } from "@/components/live/gsap-plugins";
-import { BADGES_CATALOG, findBadgeById, type BadgeDefinition } from "@/lib/badges/badges-catalog";
+import { PUBLIC_BADGES_COUNT, findBadgeById, type BadgeDefinition } from "@/lib/badges/badges-catalog";
 import { computeCombinedAnnualLeaderboard } from "@/lib/casual/casual-store";
 import { useCasualGamesStore } from "@/lib/casual/use-casual-store";
 import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
@@ -369,7 +369,7 @@ export function WrappedBadgesSlide(props: WrappedSlideCommonProps) {
       <div className="ws-header-block ws-anim-in" style={{ animationDelay: "40ms" }}>
         <span className="ws-eyebrow">
           <CrownIcon size={12} />
-          <span>Nouveauté Arène · {BADGES_CATALOG.length} Trophées</span>
+          <span>Nouveauté Arène · {PUBLIC_BADGES_COUNT} Trophées</span>
         </span>
         <h2 className="ws-title">
           Badges Clash Royale

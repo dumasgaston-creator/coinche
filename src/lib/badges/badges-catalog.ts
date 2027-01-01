@@ -1,13 +1,14 @@
 // Catalogue officiel des badges Coinch'Eirb (inspiration Clash Royale)
 
-export type BadgeRarity = "mythic" | "legendary" | "epic" | "rare" | "common";
+export type BadgeRarity = "legendary" | "epic" | "rare" | "common";
 
 export type BadgeCategory =
   | "creator"
   | "crowns"
   | "monthly"
   | "seniority"
-  | "mastery";
+  | "mastery"
+  | "secret";
 
 export type BadgeArtKind =
   | "image"
@@ -33,6 +34,8 @@ export interface BadgeDefinition {
   targetValue: number;
   // Badge cumulable (ex. plusieurs mois gagnes)
   cumulative?: boolean;
+  // Badge secret invisible tant qu'il n'est pas debloque
+  secret?: boolean;
   seasonYear?: number;
 }
 
@@ -49,7 +52,6 @@ export const WINSTREAK_LEGENDARY_TARGET = 20;
 export const MAX_EQUIPPED_BADGES = 3;
 
 export const BADGE_RARITY_LABELS: Record<BadgeRarity, string> = {
-  mythic: "Mythique",
   legendary: "Légendaire",
   epic: "Épique",
   rare: "Rare",
@@ -69,13 +71,13 @@ export const BADGE_CATEGORY_TABS: readonly {
 ];
 
 export const BADGES_CATALOG: readonly BadgeDefinition[] = [
-  // 1. Createur & Own Creator (MYTHIQUE uniquement avec #1 Annuel)
+  // 1. Createur & Own Creator (LEGENDAIRE uniquement avec #1 Annuel)
   {
     id: "creator",
     name: "Creator",
     shortLabel: "Creator",
     category: "creator",
-    rarity: "mythic",
+    rarity: "legendary",
     description:
       "Blason royal unique du fondateur de Coinch'Eirb. Exclusivement détenu par @gastongast.",
     unlockHint: "Exclusif au compte fondateur @gastongast.",
@@ -89,7 +91,7 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     name: "Own Creator",
     shortLabel: "Own Creator",
     category: "creator",
-    rarity: "mythic",
+    rarity: "legendary",
     description:
       "Tu as détrôné le fondateur 3 matchs de suite ! La pioche remplace le blason vide de Creator sur ton profil.",
     unlockHint:
@@ -141,13 +143,13 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     targetValue: 1,
   },
 
-  // 3. Annee (#1 Mythique, #1 Duo, Top 3, Top 5, Top 10)
+  // 3. Annee (#1 Legendaire, #1 Duo, Top 3, Top 5, Top 10)
   {
     id: "annual-champion",
     name: "Top 1 de l'Année",
     shortLabel: "#1 Annuel",
     category: "monthly",
-    rarity: "mythic",
+    rarity: "legendary",
     description: "Numéro 1 absolu du classement général annuel Coinch'Eirb sur toute la saison.",
     unlockHint: "Occuper la 1re place du classement général annuel.",
     imageUrl: "/assets/badges/annual-champion.webp",
@@ -160,7 +162,7 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     name: "Top 1 Équipe de l'Année",
     shortLabel: "#1 Duo An",
     category: "monthly",
-    rarity: "legendary",
+    rarity: "epic",
     description: "Duo numéro 1 du classement par équipe Coinch'Eirb sur toute la saison.",
     unlockHint: "Occuper la 1re place du classement par équipe annuel.",
     imageUrl: "/assets/badges/annual-team-top1.webp",
@@ -214,7 +216,7 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     name: "Top 1 du Mois",
     shortLabel: "#1 Mois",
     category: "monthly",
-    rarity: "legendary",
+    rarity: "epic",
     description: "Numéro 1 mensuel parmi tous les joueurs actifs du BAR. Se cumule à chaque mois gagné.",
     unlockHint: "Finir 1er du classement sur un mois scolaire.",
     imageUrl: "/assets/badges/monthly-top1.webp",
@@ -228,7 +230,7 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     name: "Top 1 Équipe du Mois",
     shortLabel: "#1 Duo Mois",
     category: "monthly",
-    rarity: "legendary",
+    rarity: "epic",
     description: "Meilleur duo du mois au BAR. Se cumule à chaque mois remporté.",
     unlockHint: "Former l'équipe numéro 1 sur un mois scolaire.",
     imageUrl: "/assets/badges/monthly-team-top1.webp",
@@ -368,8 +370,8 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     name: "Winstreak ×20",
     shortLabel: "20×W",
     category: "mastery",
-    rarity: "legendary",
-    description: "Série mythique de 20 victoires consécutives toutes tables confondues.",
+    rarity: "epic",
+    description: "Série impressionnante de 20 victoires consécutives toutes tables confondues.",
     unlockHint: "Enchaîner 20 victoires d'affilée en matchs officiels ou au BAR.",
     imageUrl: "/assets/badges/winstreak-20.webp",
     artKind: "image",
@@ -381,7 +383,7 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     name: "Winstreak ×30",
     shortLabel: "30×W",
     category: "mastery",
-    rarity: "legendary",
+    rarity: "epic",
     description: "Série exceptionnelle de 30 victoires d'affilée : intouchable à la coinche.",
     unlockHint: "Enchaîner 30 victoires d'affilée en matchs officiels ou au BAR.",
     imageUrl: "/assets/badges/winstreak-30.webp",
@@ -407,7 +409,7 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     name: "Roi de la Générale",
     shortLabel: "Générale",
     category: "mastery",
-    rarity: "legendary",
+    rarity: "epic",
     description: "L'exploit ultime à la coinche : une Générale passée (500 pts).",
     unlockHint: "Réussir une Générale enregistrée en match.",
     imageUrl: "/assets/badges/mastery-generale.webp",
@@ -467,7 +469,125 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     emblemTag: "0P",
     targetValue: 10,
   },
+
+  // 7. Secrets (invisibles tant qu'ils ne sont pas debloques)
+  {
+    id: "secret-fanny",
+    name: "La Fanny",
+    shortLabel: "Fanny",
+    category: "secret",
+    rarity: "epic",
+    secret: true,
+    description: "Victoire parfaite en laissant l'équipe adverse à 0 point.",
+    unlockHint: "Badge secret débloqué en match.",
+    imageUrl: null,
+    artKind: "mastery_crest",
+    emblemTag: "0",
+    targetValue: 1,
+  },
+  {
+    id: "secret-remontada",
+    name: "Remontada",
+    shortLabel: "Remontada",
+    category: "secret",
+    rarity: "epic",
+    secret: true,
+    description: "Renversement mémorable après avoir accusé au moins 400 points de retard.",
+    unlockHint: "Badge secret débloqué en match.",
+    imageUrl: null,
+    artKind: "mastery_crest",
+    emblemTag: "REV",
+    targetValue: 1,
+  },
+  {
+    id: "secret-surcoinche",
+    name: "Tout-en-Un ×4",
+    shortLabel: "Surcoinche",
+    category: "secret",
+    rarity: "epic",
+    secret: true,
+    description: "Une donne surcoinchée remportée avec 320 points ou plus dans la poche.",
+    unlockHint: "Badge secret débloqué en match.",
+    imageUrl: null,
+    artKind: "mastery_crest",
+    emblemTag: "×4",
+    targetValue: 1,
+  },
+  {
+    id: "secret-giant-slayer",
+    name: "Chasseur de Géant",
+    shortLabel: "Régicide",
+    category: "secret",
+    rarity: "epic",
+    secret: true,
+    description: "Avoir fait tomber le numéro 1 actuel du classement annuel en confrontation directe.",
+    unlockHint: "Badge secret débloqué en match.",
+    imageUrl: null,
+    artKind: "mastery_crest",
+    emblemTag: "KO",
+    targetValue: 1,
+  },
+  {
+    id: "secret-photo-finish",
+    name: "Sur le Fil",
+    shortLabel: "Sur le Fil",
+    category: "secret",
+    rarity: "rare",
+    secret: true,
+    description: "Une victoire arrachée au buzzer avec 20 points d'écart ou moins.",
+    unlockHint: "Badge secret débloqué en match.",
+    imageUrl: null,
+    artKind: "mastery_crest",
+    emblemTag: "≤20",
+    targetValue: 1,
+  },
+  {
+    id: "secret-marathon",
+    name: "Marathonien du BAR",
+    shortLabel: "Marathon",
+    category: "secret",
+    rarity: "rare",
+    secret: true,
+    description: "5 matchs enregistrés ou plus disputés au cours d'une seule journée.",
+    unlockHint: "Badge secret débloqué en match.",
+    imageUrl: null,
+    artKind: "mastery_crest",
+    emblemTag: "5/J",
+    targetValue: 5,
+  },
+  {
+    id: "secret-cameleon",
+    name: "Caméléon",
+    shortLabel: "Caméléon",
+    category: "secret",
+    rarity: "rare",
+    secret: true,
+    description: "Au moins une victoire décrochée avec 6 partenaires différents.",
+    unlockHint: "Badge secret débloqué en match.",
+    imageUrl: null,
+    artKind: "mastery_crest",
+    emblemTag: "6×",
+    targetValue: 6,
+  },
+  {
+    id: "secret-overkill",
+    name: "Score Fleuve",
+    shortLabel: "1300+",
+    category: "secret",
+    rarity: "rare",
+    secret: true,
+    description: "Une partie remportée avec un score d'équipe d'au moins 1300 points.",
+    unlockHint: "Badge secret débloqué en match.",
+    imageUrl: null,
+    artKind: "mastery_crest",
+    emblemTag: "1300",
+    targetValue: 1,
+  },
 ];
+
+export const PUBLIC_BADGES_COUNT = BADGES_CATALOG.filter(
+  (b) => b.secret !== true,
+).length;
 
 export function findBadgeById(badgeId: string): BadgeDefinition | null {
   for (const badge of BADGES_CATALOG) {

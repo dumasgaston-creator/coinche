@@ -109,8 +109,18 @@ function resolveCrestPalette(badge: BadgeDefinition): CrestPalette {
       gemDark: "#C47912",
     };
   }
+  if (badge.secret === true) {
+    return {
+      rimLight: "#FFF0B3",
+      rimMid: "#E8A628",
+      rimDark: "#8F520B",
+      enamelTop: "#3A245C",
+      enamelBot: "#160D29",
+      gemLight: "#F7D9FF",
+      gemDark: "#9E56D6",
+    };
+  }
   if (
-    badge.rarity === "mythic" ||
     badge.rarity === "legendary" ||
     badge.id === "annual-champion"
   ) {
@@ -229,7 +239,6 @@ export function BadgeArtwork(props: BadgeArtworkProps) {
   }
 
   const showWings =
-    props.badge.rarity === "mythic" ||
     props.badge.rarity === "legendary" ||
     props.badge.id === "annual-top10" ||
     props.badge.id === "mastery-winstreak-20" ||
@@ -391,9 +400,93 @@ export function BadgeArtwork(props: BadgeArtworkProps) {
         </g>
       )}
 
+      {/* Emblemes vectoriels propres pour les badges secrets (zero texte) */}
+      {props.badge.id === "secret-fanny" && (
+        <g stroke="#161210" strokeWidth="2.6" strokeLinejoin="round">
+          <ellipse cx="60" cy="65" rx="16" ry="20" fill={`url(#${uid}-gem)`} />
+          <ellipse cx="60" cy="65" rx="7.5" ry="11.5" fill={pal.enamelBot} strokeWidth="2" />
+          <circle cx="60" cy="40" r="3" fill={pal.rimLight} strokeWidth="1.6" />
+        </g>
+      )}
+
+      {props.badge.id === "secret-remontada" && (
+        <g stroke="#161210" strokeWidth="2.4" strokeLinejoin="round">
+          <path
+            d="M39 76 L50 82 L66 56 L73 61 L78 44 L61 48 L67 52 L50 72 L42 67 Z"
+            fill={`url(#${uid}-rim)`}
+          />
+          <polygon points="78,44 82,53 73,52" fill={`url(#${uid}-gem)`} strokeWidth="1.8" />
+        </g>
+      )}
+
+      {props.badge.id === "secret-surcoinche" && (
+        <g stroke="#161210" strokeWidth="2.4" strokeLinejoin="round">
+          <path
+            d="M64 41 L45 68 H59 L54 88 L76 59 H62 Z"
+            fill={`url(#${uid}-rim)`}
+          />
+          <circle cx="46" cy="49" r="3.2" fill={`url(#${uid}-gem)`} strokeWidth="1.6" />
+          <circle cx="76" cy="79" r="3.2" fill={`url(#${uid}-gem)`} strokeWidth="1.6" />
+        </g>
+      )}
+
+      {props.badge.id === "secret-giant-slayer" && (
+        <g stroke="#161210" strokeWidth="2.4" strokeLinejoin="round">
+          <path d="M40 77 L78 44" stroke={`url(#${uid}-rim)`} strokeWidth="5.5" strokeLinecap="round" />
+          <path d="M42 74 L51 82" stroke="#161210" strokeWidth="4.2" strokeLinecap="round" />
+          <path
+            d="M41 53 L46 43 L54 50 L60 40 L66 50 L74 43 L79 53"
+            fill="none"
+            stroke={`url(#${uid}-gem)`}
+            strokeWidth="3.6"
+            strokeLinecap="round"
+          />
+        </g>
+      )}
+
+      {props.badge.id === "secret-photo-finish" && (
+        <g stroke="#161210" strokeWidth="2.4" strokeLinejoin="round">
+          <circle cx="60" cy="67" r="18" fill={`url(#${uid}-rim)`} />
+          <circle cx="60" cy="67" r="12.5" fill={pal.enamelBot} strokeWidth="2" />
+          <rect x="55" y="42" width="10" height="5" rx="2" fill={`url(#${uid}-rim)`} />
+          <path d="M60 67 V58 M60 67 L67 71" stroke={`url(#${uid}-gem)`} strokeWidth="3.2" strokeLinecap="round" />
+        </g>
+      )}
+
+      {props.badge.id === "secret-marathon" && (
+        <g stroke="#161210" strokeWidth="2.4" strokeLinejoin="round">
+          <path
+            d="M45 45 H75 L64 65 L75 85 H45 L56 65 Z"
+            fill={`url(#${uid}-rim)`}
+          />
+          <path d="M51 51 H69 L60 62 Z" fill={`url(#${uid}-gem)`} strokeWidth="1.6" />
+          <path d="M52 81 H68 L60 72 Z" fill={`url(#${uid}-gem)`} strokeWidth="1.6" />
+        </g>
+      )}
+
+      {props.badge.id === "secret-cameleon" && (
+        <g stroke="#161210" strokeWidth="2.2" strokeLinejoin="round">
+          <polygon points="60,42 78,53 78,75 60,86 42,75 42,53" fill={`url(#${uid}-rim)`} />
+          <polygon points="60,48 73,56 60,64 47,56" fill={`url(#${uid}-gem)`} strokeWidth="1.6" />
+          <polygon points="47,56 60,64 60,79 47,71" fill="#6B3FA0" strokeWidth="1.6" />
+          <polygon points="73,56 73,71 60,79 60,64" fill="#D99422" strokeWidth="1.6" />
+        </g>
+      )}
+
+      {props.badge.id === "secret-overkill" && (
+        <g stroke="#161210" strokeWidth="2.4" strokeLinejoin="round">
+          <path
+            d="M60 40 L65 55 L81 55 L68 65 L73 81 L60 71 L47 81 L52 65 L39 55 L55 55 Z"
+            fill={`url(#${uid}-rim)`}
+          />
+          <circle cx="60" cy="61" r="6" fill={`url(#${uid}-gem)`} strokeWidth="1.8" />
+        </g>
+      )}
+
       {props.badge.id !== "mastery-winstreak" &&
         props.badge.id !== "mastery-night-owl" &&
-        props.badge.id !== "mastery-clean" && (
+        props.badge.id !== "mastery-clean" &&
+        props.badge.secret !== true && (
           <>
             <text
               x="60"

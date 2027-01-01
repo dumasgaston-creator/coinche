@@ -34,7 +34,7 @@ import { useCasualGamesStore } from "@/lib/casual/use-casual-store";
 import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
 import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
 
-// Ordre de defilement du Coffre Mythique & Legendaire
+// Ordre de defilement du Coffre Legendaire & Epique
 const SHOWCASE_BADGE_IDS: readonly string[] = [
   "creator",
   "own-creator",
@@ -98,10 +98,14 @@ export function BadgesView() {
     unlockedIds,
   );
 
-  // Dans la grille, Own Creator remplace le slot vide de Creator des qu'il est debloque
+  // Dans la grille, les secrets non debloques restent 100% invisibles
+  // et Own Creator remplace le slot vide de Creator des qu'il est debloque
   const collectionGridItems = useMemo(() => {
     const items: EvaluatedBadge[] = [];
     for (const item of snapshot.badges) {
+      if (item.definition.secret === true && !item.unlocked) {
+        continue;
+      }
       if (item.definition.id === "creator") {
         if (!snapshot.isCreator && snapshot.creatorChallenge.unlockedOwnCreator) {
           continue;
@@ -119,6 +123,14 @@ export function BadgesView() {
     }
     return items;
   }, [snapshot, activeTab]);
+
+  // Onglet Secrets affiche uniquement si au moins un secret est debloque
+  const visibleCategoryTabs = useMemo(() => {
+    if (snapshot.secretUnlockedCount > 0) {
+      return [...BADGE_CATEGORY_TABS, { id: "secret" as const, label: "Secrets" }];
+    }
+    return BADGE_CATEGORY_TABS;
+  }, [snapshot.secretUnlockedCount]);
 
   // Recupere les 2 items Creator & Own Creator pr la vitrine duel
   const creatorItem = useMemo(() => {
@@ -216,6 +228,13 @@ export function BadgesView() {
     selectedIsEquipped = equippedIds.includes(selectedBadge.definition.id);
   }
 
+  let secretCounterLabel: string | null = null;
+  if (snapshot.secretUnlockedCount === 1) {
+    secretCounterLabel = "+1 secret";
+  } else if (snapshot.secretUnlockedCount > 1) {
+    secretCounterLabel = `+${snapshot.secretUnlockedCount} secrets`;
+  }
+
   let duelHeadline = "Défi secret : détrôner @gastongast";
   if (snapshot.isCreator) {
     duelHeadline = "Ton blason unique + le défi lancé aux challengers";
@@ -239,9 +258,12 @@ export function BadgesView() {
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "8px" }}>
               <div className="badges-hero-counter">
                 <strong>
-                  {snapshot.unlockedCount} / {snapshot.totalCount}
+                  {snapshot.publicUnlockedCount} / {snapshot.totalCount}
                 </strong>
                 <span>Débloqués</span>
+                {secretCounterLabel !== null && (
+                  <span className="badges-hero-secret-sub">{secretCounterLabel}</span>
+                )}
               </div>
               <button
                 type="button"
@@ -312,8 +334,8 @@ export function BadgesView() {
             <h2 id="creator-duel-title" className="creator-duel-title">
               Badge Créateur &amp; Pioche Own Creator
             </h2>
-            <span className="badge-rarity-pill" data-rarity="mythic">
-              Mythique
+            <span className="badge-rarity-pill" data-rarity="legendary">
+              Légendaire
             </span>
           </div>
 
@@ -389,7 +411,7 @@ export function BadgesView() {
 
         {/* 3. FILTRES PAR CATEGORIE */}
         <div className="badges-tabs-row" role="tablist" aria-label="Catégories de badges">
-          {BADGE_CATEGORY_TABS.map((tab) => {
+          {visibleCategoryTabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <button
@@ -427,10 +449,14 @@ export function BadgesView() {
                 type="button"
                 className="badge-tile"
                 data-rarity={item.definition.rarity}
+                data-secret={String(item.definition.secret === true)}
                 data-unlocked={String(item.unlocked)}
                 style={{ animationDelay: `${delayMs}ms` }}
                 onClick={() => openBadgeDetail(item, null)}
               >
+                {item.definition.secret === true && (
+                  <span className="badge-secret-pill">Secret</span>
+                )}
                 {(item.earnedCount ?? 0) > 1 && (
                   <span className="badge-tile-count-pill">
                     ×{item.earnedCount}
@@ -461,7 +487,7 @@ export function BadgesView() {
             textAlign: "center",
           }}
         >
-          {snapshot.totalCount} blasons 3D sculptés style Arène · Rare, Épique, Légendaire et Mythique. Touche un badge pour l&apos;inspecter en 3D.
+          {snapshot.totalCount} blasons 3D sculptés style Arène · Commun, Rare, Épique et Légendaire. Touche un badge pour l&apos;inspecter en 3D.
         </p>
       </div>
 
@@ -488,12 +514,17 @@ export function BadgesView() {
                 justifyContent: "space-between",
               }}
             >
-              <span
-                className="badge-rarity-pill"
-                data-rarity={selectedBadge.definition.rarity}
-              >
-                {BADGE_RARITY_LABELS[selectedBadge.definition.rarity]}
-              </span>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                <span
+                  className="badge-rarity-pill"
+                  data-rarity={selectedBadge.definition.rarity}
+                >
+                  {BADGE_RARITY_LABELS[selectedBadge.definition.rarity]}
+                </span>
+                {selectedBadge.definition.secret === true && (
+                  <span className="badge-secret-pill-inline">Secret</span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={closeModal}

@@ -452,11 +452,22 @@ export function PlayerProfileView(props: { rawSlug: string }) {
     adjustments.find((a) => a.playerKey === player.playerKey) ?? null;
   const adminBonus = playerAdj?.bonusPoints ?? 0;
 
-  let displayedBadges = badgeSnapshot.badges;
+  // Secrets non debloques masques sur le profil pour zero spoiler
+  const visibleBadges = badgeSnapshot.badges.filter(
+    (b) => !(b.definition.secret === true && !b.unlocked),
+  );
+  let displayedBadges = visibleBadges;
   if (badgeFilter === "unlocked") {
-    displayedBadges = badgeSnapshot.badges.filter((b) => b.unlocked);
+    displayedBadges = visibleBadges.filter((b) => b.unlocked);
   }
   const unlockedBadgesOnly = badgeSnapshot.badges.filter((b) => b.unlocked);
+
+  let secretSummaryText: string | null = null;
+  if (badgeSnapshot.secretUnlockedCount === 1) {
+    secretSummaryText = "+1 secret";
+  } else if (badgeSnapshot.secretUnlockedCount > 1) {
+    secretSummaryText = `+${badgeSnapshot.secretUnlockedCount} secrets`;
+  }
 
   const handleCopyLink = () => {
     if (typeof window === "undefined") {
@@ -540,7 +551,8 @@ export function PlayerProfileView(props: { rawSlug: string }) {
               <span className="pf-meta-pill">{promoLabel}</span>
             )}
             <span className="pf-meta-pill">
-              {badgeSnapshot.unlockedCount} / {badgeSnapshot.totalCount} badges
+              {badgeSnapshot.publicUnlockedCount} / {badgeSnapshot.totalCount} badges
+              {secretSummaryText !== null && ` · ${secretSummaryText}`}
             </span>
           </div>
 
@@ -827,7 +839,8 @@ export function PlayerProfileView(props: { rawSlug: string }) {
                 className="font-display"
                 style={{ margin: 0, fontSize: "24px", textTransform: "uppercase" }}
               >
-                Badges ({badgeSnapshot.unlockedCount}/{badgeSnapshot.totalCount})
+                Badges ({badgeSnapshot.publicUnlockedCount}/{badgeSnapshot.totalCount}
+                {secretSummaryText !== null && ` · ${secretSummaryText}`})
               </h2>
             </div>
             <div className="segmented" style={{ maxWidth: "210px" }}>
@@ -860,10 +873,14 @@ export function PlayerProfileView(props: { rawSlug: string }) {
                   type="button"
                   className="pf-badge-cell"
                   data-rarity={item.definition.rarity}
+                  data-secret={String(item.definition.secret === true)}
                   data-unlocked={String(item.unlocked)}
                   data-equipped={String(isEquipped)}
                   onClick={() => setSelectedBadge(item)}
                 >
+                  {item.definition.secret === true && (
+                    <span className="pf-badge-secret-tag">Secret</span>
+                  )}
                   {(item.earnedCount ?? 0) > 1 && (
                     <span className="pf-badge-count">×{item.earnedCount}</span>
                   )}
@@ -1127,7 +1144,10 @@ export function PlayerProfileView(props: { rawSlug: string }) {
                 {selectedBadge.definition.name}
               </strong>
               <span style={{ fontSize: "12px", color: "var(--accent-amber-hover)", fontWeight: 700 }}>
-                {BADGE_RARITY_LABELS[selectedBadge.definition.rarity]} · {selectedBadge.progressLabel}
+                {BADGE_RARITY_LABELS[selectedBadge.definition.rarity]}
+                {selectedBadge.definition.secret === true && " · Secret"}
+                {" · "}
+                {selectedBadge.progressLabel}
               </span>
               <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--ink-secondary)" }}>
                 {selectedBadge.definition.description}

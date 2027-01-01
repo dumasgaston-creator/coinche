@@ -66,10 +66,18 @@
 }
 
 .badges-hero-counter span {
+  display: block;
   font-size: 10.5px;
   color: rgba(255, 253, 248, 0.72);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+.badges-hero-counter .badges-hero-secret-sub {
+  margin-top: 2px;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #d9a4ff;
 }
 
 /* 3 slots de profil Clash Royale */
@@ -291,15 +299,44 @@
   transform: scale(0.96);
 }
 
-.badge-tile[data-rarity="mythic"][data-unlocked="true"] {
+.badge-tile[data-rarity="legendary"][data-unlocked="true"] {
   border-color: #f5b93a;
   background: linear-gradient(155deg, rgba(166, 70, 34, 0.22) 0%, rgba(232, 166, 40, 0.16) 100%);
   box-shadow: 0 0 0 1px rgba(245, 185, 58, 0.45), 0 6px 18px rgba(166, 70, 34, 0.22);
 }
 
-.badge-tile[data-rarity="legendary"][data-unlocked="true"] {
-  border-color: #e8a628;
-  background-color: rgba(232, 166, 40, 0.08);
+.badge-tile[data-secret="true"][data-unlocked="true"] {
+  border-color: #9e56d6;
+  background: linear-gradient(155deg, rgba(58, 36, 92, 0.22) 0%, rgba(232, 166, 40, 0.1) 100%);
+  box-shadow: 0 0 0 1px rgba(158, 86, 214, 0.35);
+}
+
+.badge-secret-pill {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background-color: #241338;
+  color: #f0c9ff;
+  border: 1px solid #9e56d6;
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+}
+
+.badge-secret-pill-inline {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background-color: #241338;
+  color: #f0c9ff;
+  border: 1px solid #9e56d6;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .badge-tile[data-rarity="epic"][data-unlocked="true"] {
@@ -468,28 +505,18 @@
   letter-spacing: 0.06em;
 }
 
-.badge-rarity-pill[data-rarity="mythic"] {
+.badge-rarity-pill[data-rarity="legendary"] {
   background: linear-gradient(135deg, #2b120c 0%, #8f2d14 55%, #c77b16 100%);
   color: #fff4c9;
   border: 1px solid #f5b93a;
   box-shadow: 0 2px 10px rgba(232, 166, 40, 0.3);
 }
 
-.badge-rarity-pill[data-rarity="legendary"] {
-  background-color: rgba(232, 166, 40, 0.2);
-  color: #b87809;
-  border: 1px solid #e8a628;
-}
-
-[data-theme="dark"] .badge-rarity-pill[data-rarity="mythic"] {
+[data-theme="dark"] .badge-rarity-pill[data-rarity="legendary"] {
   background: linear-gradient(135deg, #2b120c 0%, #8f2d14 55%, #c77b16 100%);
   color: #fff4c9;
   border: 1px solid #f5b93a;
   box-shadow: 0 2px 10px rgba(232, 166, 40, 0.3);
-}
-
-.badge-rarity-pill[data-rarity="legendary"] {
-  color: #e8a628;
 }
 
 .badge-rarity-pill[data-rarity="epic"] {
@@ -566,7 +593,7 @@
   pointer-events: none;
 }
 
-.badge-holo-stage[data-rarity="mythic"] .badge-holo-rays {
+.badge-holo-stage[data-rarity="legendary"] .badge-holo-rays {
   background: conic-gradient(
     from 0deg,
     transparent 0deg,
