@@ -497,11 +497,11 @@
 
 .r26-story-bubble {
   flex: 0 0 auto;
-  width: 78px;
+  width: 92px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   background: transparent;
   border: none;
   padding: 0;
@@ -517,8 +517,8 @@
 
 .r26-story-ring {
   position: relative;
-  width: 66px;
-  height: 66px;
+  width: 78px;
+  height: 78px;
   border-radius: 50%;
   padding: 3px;
   background: linear-gradient(135deg, #f6cf59 0%, #e8a628 52%, #a64622 100%);
@@ -540,7 +540,7 @@
   color: #f7f2e8;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 1.35rem;
+  font-size: 1.55rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -550,15 +550,15 @@
   position: absolute;
   bottom: -2px;
   right: -2px;
-  min-width: 22px;
-  height: 20px;
-  padding-inline: 5px;
+  min-width: 24px;
+  height: 22px;
+  padding-inline: 6px;
   border-radius: 999px;
   background-color: #161210;
   border: 1.5px solid #e8a628;
   color: #f6cf59;
   font-family: var(--font-display);
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
@@ -567,44 +567,111 @@
 }
 
 .r26-story-bubble-name {
-  font-size: 0.76rem;
+  font-size: 0.82rem;
   font-weight: 700;
   line-height: 1.15;
-  max-width: 78px;
+  max-width: 92px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ink-primary);
 }
 
-/* Lecteur Story 9:16 plein écran */
+/* Lecteur Story plein écran agrandi */
 .r26-modal-backdrop {
   position: fixed;
   inset: 0;
   z-index: 1350;
-  background-color: rgba(12, 9, 7, 0.92);
+  background-color: rgba(12, 9, 7, 0.94);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px;
+  padding: 16px;
 }
 
 .r26-modal-stage {
   position: relative;
   width: 100%;
-  max-width: 396px;
-  aspect-ratio: 9 / 16;
-  max-height: 92dvh;
-  border-radius: 16px;
+  max-width: 470px;
+  height: min(94dvh, 840px);
+  border-radius: 20px;
   overflow: hidden;
-  border: 1px solid rgba(232, 166, 40, 0.45);
-  background: linear-gradient(165deg, #1a2d21 0%, #14100e 55%, #2a1b14 100%);
+  border: 1px solid rgba(232, 166, 40, 0.5);
+  background: linear-gradient(165deg, #1a2d21 0%, #14100e 54%, #2a1b14 100%);
   color: #f7f2e8;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 16px 20px 20px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  padding: 20px 24px 24px;
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.6);
+}
+
+.r26-modal-watermark {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.055;
+  font-family: Georgia, serif;
+  color: #f6cf59;
+  user-select: none;
+}
+
+.r26-wm-spade {
+  position: absolute;
+  top: 12%;
+  right: 8%;
+  font-size: 6.5rem;
+  transform: rotate(14deg);
+}
+
+.r26-wm-heart {
+  position: absolute;
+  bottom: 18%;
+  left: -2%;
+  font-size: 7.5rem;
+  transform: rotate(-16deg);
+}
+
+.r26-wm-diamond {
+  position: absolute;
+  top: 46%;
+  right: -3%;
+  font-size: 5.5rem;
+  transform: rotate(22deg);
+}
+
+.r26-wm-club {
+  position: absolute;
+  bottom: 6%;
+  right: 16%;
+  font-size: 4.5rem;
+  transform: rotate(-10deg);
+}
+
+.r26-modal-sound-btn {
+  min-height: 32px;
+  padding-inline: 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 166, 40, 0.6);
+  background-color: rgba(232, 166, 40, 0.16);
+  color: #f6cf59;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 150ms var(--ease-out), background-color 150ms ease;
+}
+
+.r26-modal-sound-btn[data-muted="true"] {
+  border-color: rgba(255, 253, 248, 0.25);
+  background-color: rgba(255, 253, 248, 0.08);
+  color: #cbbeb0;
+}
+
+.r26-modal-sound-btn:active {
+  transform: scale(0.95);
 }
 
 .r26-modal-progress {
@@ -708,7 +775,7 @@
 .r26-modal-name {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(2.4rem, 10vw, 3.2rem);
+  font-size: clamp(2.8rem, 11vw, 3.8rem);
   line-height: 0.94;
   text-transform: uppercase;
   color: #fffdf8;
@@ -717,7 +784,7 @@
 .r26-modal-h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(2rem, 8vw, 2.5rem);
+  font-size: clamp(2.2rem, 8.5vw, 2.9rem);
   line-height: 0.96;
   text-transform: uppercase;
   color: #fffdf8;
@@ -726,7 +793,7 @@
 .r26-modal-elo {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: clamp(4.2rem, 16vw, 5.2rem);
+  font-size: clamp(4.8rem, 18vw, 6.2rem);
   line-height: 0.88;
   font-variant-numeric: tabular-nums;
   color: #e8a628;
@@ -736,20 +803,35 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 11px 13px;
+  gap: 12px;
+  padding: 13px 15px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 253, 248, 0.14);
-  background-color: rgba(255, 253, 248, 0.06);
-  font-size: 0.84rem;
+  border: 1px solid rgba(255, 253, 248, 0.16);
+  background-color: rgba(255, 253, 248, 0.07);
+  font-size: 0.92rem;
   color: #d8cebe;
 }
 
 .r26-modal-stat strong {
   color: #fffdf8;
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   font-variant-numeric: tabular-nums;
   text-align: end;
+}
+
+@media (max-width: 560px) {
+  .r26-modal-backdrop {
+    padding: 0;
+  }
+  .r26-modal-stage {
+    max-width: none;
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: none;
+    padding: max(18px, env(safe-area-inset-top)) 22px max(22px, env(safe-area-inset-bottom));
+  }
 }
 
 .r26-modal-badges {

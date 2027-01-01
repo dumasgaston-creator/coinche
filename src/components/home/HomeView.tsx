@@ -19,6 +19,7 @@ import { useTournamentStore } from "@/lib/tournament/use-tournament-store";
 import {
   ArrowRightIcon,
   ClubSuitIcon,
+  CrownIcon,
   DiamondSuitIcon,
   HeartSuitIcon,
   ShieldBadgeIcon,
@@ -27,6 +28,17 @@ import {
   TableCardsIcon,
   TrophyIcon,
 } from "@/components/icons/Icons";
+import { useClubAccount } from "@/lib/auth/use-club-account";
+import { computeCombinedAnnualLeaderboard } from "@/lib/casual/casual-store";
+import { filterSeasonDataByPeriod } from "@/lib/casual/period-filter";
+import { resolveCanonicalPlayerName } from "@/lib/casual/player-aliases";
+import { useCasualGamesStore } from "@/lib/casual/use-casual-store";
+import {
+  buildPersonalRecap2026,
+  buildRecap2026Dataset,
+} from "@/lib/recap/recap-2026-engine";
+import { normalizeComparisonKey } from "@/lib/security/sanitize";
+import type { UnifiedTournamentState } from "@/lib/tournament/live-store-types";
 import { ShareWebsiteBanner } from "@/components/layout/ShareWebsiteBanner";
 import {
   dispatchOpenChampionsStory,
@@ -68,6 +80,14 @@ function formatQuickPhaseLabel(match: UnifiedMatchRecord): string {
 export function HomeView(props: HomeViewProps) {
   const router = useRouter();
   const { state, hydrated } = useTournamentStore();
+  const {
+    games: casualGames,
+    directory: playerDirectory,
+    archivedTournaments,
+    adjustments,
+    playerAliases,
+  } = useCasualGamesStore();
+  const { account: clubAccount } = useClubAccount();
   const [firstNameQuery, setFirstNameQuery] = useState("");
   const [savedTeamId, setSavedTeamId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -210,6 +230,95 @@ export function HomeView(props: HomeViewProps) {
     }
     return state.tournament.title;
   }, [hydrated, props.tournamentTitle, state.tournament.title]);
+
+  // Donnees du grand bandeau Recap 2026 + Course 2027 + Leader Toute la vie
+  const spotlightData = useMemo(() => {
+    const archivedSnapshots: UnifiedTournamentState[] = [];
+    for (const arch of archivedTournaments) {
+      if (arch.snapshotState !== undefined && arch.snapshotState !== null) {
+        archivedSnapshots.push(arch.snapshotState);
+      }
+    }
+
+    const recap2026 = buildRecap2026Dataset({
+      casualGames,
+      activeTournament: state,
+      archivedTournaments,
+      adjustments,
+      playerAliases,
+    });
+
+    let myKey: string | null = null;
+    if (clubAccount !== null) {
+      myKey = normalizeComparisonKey(
+        resolveCanonicalPlayerName(clubAccount.pseudo, playerAliases),
+      );
+    }
+
+    let featured2026Key = "";
+    let isOwn2026 = false;
+    if (
+      myKey !== null &&
+      recap2026.standings2026.some((p) => p.playerKey === myKey)
+    ) {
+      featured2026Key = myKey;
+      isOwn2026 = true;
+    } else if (recap2026.standings2026[0] !== undefined) {
+      featured2026Key = recap2026.standings2026[0].playerKey;
+    }
+
+    let featured2026 = null;
+    if (featured2026Key.length > 0) {
+      featured2026 = buildPersonalRecap2026(recap2026, featured2026Key);
+    }
+
+    // Course 2027
+    const data2027 = filterSeasonDataByPeriod({
+      casualGames,
+      activeTournament: state,
+      archivedSnapshots,
+      directory: playerDirectory,
+      adjustments,
+      period: "year_2027",
+    });
+    const board2027 = computeCombinedAnnualLeaderboard(
+      data2027.casualGames,
+      data2027.activeTournament,
+      [],
+      data2027.archivedSnapshots,
+      playerAliases,
+    ).filter((p) => p.gamesPlayed > 0);
+    const top2027 = board2027.slice(0, 3);
+
+    // Leader Toute la vie
+    const boardAllTime = computeCombinedAnnualLeaderboard(
+      casualGames,
+      state,
+      playerDirectory,
+      archivedSnapshots,
+      playerAliases,
+    );
+    let leaderAllTime = boardAllTime.find((p) => p.isPlaced && p.rank === 1) ?? null;
+    if (leaderAllTime === null && boardAllTime[0] !== undefined && boardAllTime[0].gamesPlayed > 0) {
+      leaderAllTime = boardAllTime[0];
+    }
+
+    return {
+      recap2026,
+      featured2026,
+      isOwn2026,
+      top2027,
+      leaderAllTime,
+    };
+  }, [
+    casualGames,
+    state,
+    archivedTournaments,
+    adjustments,
+    playerAliases,
+    playerDirectory,
+    clubAccount,
+  ]);
 
   const tournamentNewsData = useMemo(() => {
     if (!hydrated || state.teams.length === 0) {
@@ -555,53 +664,133 @@ export function HomeView(props: HomeViewProps) {
         </div>
       </section>
 
-      {/* RÉCAP 2026 — ACCÈS ÉDITORIAL */}
-      <Link
-        href="/recap-2026"
-        className="card"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "13px",
-          padding: "14px 16px",
-          borderColor: "var(--accent-amber)",
-          background:
-            "linear-gradient(135deg, var(--bg-card) 0%, var(--accent-amber-soft) 100%)",
-          textDecoration: "none",
-          color: "var(--ink-primary)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
-          <span
-            style={{
-              width: "36px",
-              height: "36px",
-              borderRadius: "999px",
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: "var(--accent-amber)",
-              color: "var(--accent-amber-ink)",
-              flexShrink: 0,
-            }}
-          >
-            <SparklesIcon size={17} />
-          </span>
-          <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
-            <strong
-              className="font-display"
-              style={{ fontSize: "19px", lineHeight: 1.05, textTransform: "uppercase" }}
-            >
-              Récap &amp; Stories 2026 disponibles
-            </strong>
-            <span style={{ fontSize: "12.5px", color: "var(--ink-secondary)" }}>
-              Regarde ta Story 9:16 personnalisée, celle des autres joueurs et les records 2026
+      {/* GRAND BANDEAU RÉCAP 2026 & COURSE 2027 */}
+      <section className="home-spotlight-card" aria-label="Récap 2026 et Course 2027">
+        <div className="home-spotlight-left">
+          <div className="home-spotlight-kicker-row">
+            <span className="eyebrow">
+              <SparklesIcon size={13} />
+              <span>Bilan 2026 · Stories</span>
             </span>
           </div>
+
+          <h2 className="home-spotlight-title">
+            {spotlightData.isOwn2026 && "Ton Récap 2026"}
+            {!spotlightData.isOwn2026 && "Récap 2026 & Stories"}
+          </h2>
+
+          {spotlightData.featured2026 !== null && (
+            <div className="home-spotlight-highlight">
+              <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
+                <span className="home-spotlight-label">
+                  {spotlightData.isOwn2026 && `${spotlightData.featured2026.rankDisplay} · ${spotlightData.featured2026.archetypeTitle}`}
+                  {!spotlightData.isOwn2026 && "#1 de 2026"}
+                </span>
+                <strong className="home-spotlight-player">
+                  {spotlightData.featured2026.player.displayName}
+                </strong>
+                <span className="home-spotlight-meta">
+                  {spotlightData.featured2026.player.gamesWon}V –{" "}
+                  {spotlightData.featured2026.player.gamesLost}D ·{" "}
+                  {spotlightData.recap2026.clubStats.totalMatches} matchs joués au club
+                </span>
+              </div>
+              <div className="home-spotlight-elo tabular-nums">
+                {spotlightData.featured2026.player.annualPoints}
+                <span>Elo</span>
+              </div>
+            </div>
+          )}
+
+          <div className="home-spotlight-actions">
+            {spotlightData.featured2026 !== null && (
+              <Link
+                href={`/recap-2026?player=${encodeURIComponent(spotlightData.featured2026.player.playerKey)}&story=1`}
+                className="btn btn-primary"
+              >
+                <SparklesIcon size={15} />
+                <span>
+                  {spotlightData.isOwn2026 && "Lancer ma Story"}
+                  {!spotlightData.isOwn2026 && "Voir les Stories 2026"}
+                </span>
+              </Link>
+            )}
+            <Link href="/recap-2026" className="btn btn-secondary">
+              <span>Records &amp; podiums 2026</span>
+              <ArrowRightIcon size={15} />
+            </Link>
+          </div>
         </div>
-        <ArrowRightIcon size={18} style={{ flexShrink: 0 }} />
-      </Link>
+
+        <div className="home-spotlight-right">
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+              <span className="home-spotlight-felt-kicker">
+                <CrownIcon size={13} />
+                <span>Course 2027</span>
+              </span>
+              <span className="home-spotlight-felt-chip">Base 1000</span>
+            </div>
+
+            {spotlightData.top2027.length > 0 && spotlightData.top2027[0] !== undefined && (
+              <>
+                <div className="home-spotlight-leader27">
+                  <span className="home-spotlight-felt-sub">Premier de 2027</span>
+                  <div className="home-spotlight-leader27-row">
+                    <strong>{spotlightData.top2027[0].displayName}</strong>
+                    <span className="tabular-nums">
+                      {spotlightData.top2027[0].annualPoints} Elo
+                    </span>
+                  </div>
+                  <span className="home-spotlight-felt-sub tabular-nums">
+                    {spotlightData.top2027[0].gamesWon}V – {spotlightData.top2027[0].gamesLost}D
+                  </span>
+                </div>
+
+                {spotlightData.top2027.length > 1 && (
+                  <div className="home-spotlight-mini-list">
+                    {spotlightData.top2027.slice(1).map((p, idx) => (
+                      <div key={p.playerKey} className="home-spotlight-mini-row">
+                        <span>
+                          #{idx + 2} {p.displayName}
+                        </span>
+                        <span className="tabular-nums">{p.annualPoints}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+
+            {spotlightData.top2027.length === 0 && (
+              <div className="home-spotlight-leader27">
+                <span className="home-spotlight-felt-sub">Premier de 2027</span>
+                <strong style={{ fontSize: "1.35rem", lineHeight: 1.05, textTransform: "uppercase" }} className="font-display">
+                  Place à prendre
+                </strong>
+                <span className="home-spotlight-felt-sub">
+                  Tous les joueurs repartent à 1000 Elo cette année.
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="home-spotlight-felt-foot">
+            {spotlightData.leaderAllTime !== null && (
+              <div className="home-spotlight-mini-row">
+                <span style={{ color: "#cbbeb0" }}>Toute la vie · #1</span>
+                <strong className="tabular-nums" style={{ color: "#f6cf59" }}>
+                  {spotlightData.leaderAllTime.displayName} ({spotlightData.leaderAllTime.annualPoints})
+                </strong>
+              </div>
+            )}
+            <Link href="/classement" className="home-spotlight-felt-link">
+              <span>Voir le classement 2027</span>
+              <ArrowRightIcon size={14} />
+            </Link>
+          </div>
+        </div>
+      </section>
 
       {/* DERNIÈRES ACTUALITÉS & TOURNOI EN DIRECT */}
       {tournamentNewsData !== null && (

@@ -401,7 +401,7 @@ export function Recap2026View() {
   const handleExportClub = () => {
     const ok = exportClubRecap2026Png(dataset);
     if (ok) {
-      setExportMsg("Story Club 2026 téléchargée (PNG 1080×1920).");
+      setExportMsg("Image Club 2026 enregistrée.");
     } else {
       setExportMsg("Export impossible sur ce navigateur.");
     }
@@ -441,13 +441,11 @@ export function Recap2026View() {
           <div style={{ display: "flex", flexDirection: "column", gap: "13px" }}>
             <span className="eyebrow">
               <SparklesIcon size={13} />
-              <span>Rétrospective officielle · Coinch&apos;Eirb</span>
+              <span>Coinch&apos;Eirb · Saison 2026</span>
             </span>
             <h1 className="r26-title">Récap 2026</h1>
             <p className="r26-prose">
-              Tout ce qui s&apos;est joué autour du tapis en 2026 : parties au BAR,
-              tournois officiels, records et ton bilan personnel prêt à partager
-              en Story 9:16.
+              Parties au BAR, tournois, records et le bilan de chaque joueur.
             </p>
           </div>
 
@@ -503,7 +501,7 @@ export function Recap2026View() {
         <section className="r26-stories-section r26-enter r26-delay-1" aria-label="Stories 2026 des joueurs">
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
             <h2 className="r26-h2">Stories 2026</h2>
-            <span className="r26-kpi-sub">Touche un joueur pour ouvrir sa Story 9:16</span>
+            <span className="r26-kpi-sub">Touche un joueur pour lancer sa Story</span>
           </div>
           <div className="r26-stories-strip">
             {storyBubblePlayers.map((p) => {
@@ -668,12 +666,12 @@ export function Recap2026View() {
 
         <aside className="r26-story-preview">
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            <span className="r26-caption-kicker">Aperçu Story 9:16</span>
+            <span className="r26-caption-kicker">Story 2026</span>
             <strong className="r26-caption-title">
               {personalRecap?.player.displayName ?? "Coinch'Eirb"}
             </strong>
             <span className="r26-caption-sub">
-              {personalRecap?.archetypeTitle ?? "Rétrospective 2026"}
+              {personalRecap?.archetypeTitle ?? "Saison 2026"}
             </span>
           </div>
 
@@ -694,7 +692,7 @@ export function Recap2026View() {
               onClick={() => setStoryOpen(true)}
             >
               <SparklesIcon size={15} />
-              <span>Lancer la Story 9:16</span>
+              <span>Lancer la Story</span>
             </button>
             <button
               type="button"
@@ -703,7 +701,7 @@ export function Recap2026View() {
               style={{ color: "#f7f2e8", borderColor: "rgba(255,253,248,0.28)" }}
               onClick={handleExportPersonal}
             >
-              <span>Télécharger en PNG</span>
+              <span>Enregistrer l&apos;image</span>
             </button>
           </div>
         </aside>

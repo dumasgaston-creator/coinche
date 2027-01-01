@@ -162,7 +162,7 @@ export const BADGES_CATALOG: readonly BadgeDefinition[] = [
     name: "Top 1 Équipe de l'Année",
     shortLabel: "#1 Duo An",
     category: "monthly",
-    rarity: "epic",
+    rarity: "legendary",
     description: "Duo numéro 1 du classement par équipe Coinch'Eirb sur toute la saison.",
     unlockHint: "Occuper la 1re place du classement par équipe annuel.",
     imageUrl: "/assets/badges/annual-team-top1.webp",

@@ -9,8 +9,13 @@ import {
   TrophyIcon,
   XIcon,
 } from "@/components/icons/Icons";
+import { readSoundEnabledPreference } from "@/components/live/sound-engine";
 import type { EvaluatedBadge } from "@/lib/badges/badges-engine";
 import type { PersonalRecap2026 } from "@/lib/recap/recap-2026-engine";
+import {
+  createStoryMusicController,
+  type StoryMusicController,
+} from "@/lib/recap/story-music";
 
 export interface Recap2026StoryModalProps {
   personalRecap: PersonalRecap2026;
@@ -29,7 +34,7 @@ function formatSigned(val: number): string {
   return String(val);
 }
 
-// Story 2026 interactive plein ecran 9:16 (tap, swipe, clavier, export PNG & lien partageable)
+// Story 2026 interactive plein ecran (musique groove, tap, swipe, clavier & export)
 export function Recap2026StoryModal(props: Recap2026StoryModalProps) {
   const { personalRecap, unlockedBadges, onClose, onExportPng, exportMsg } =
     props;
@@ -38,7 +43,37 @@ export function Recap2026StoryModal(props: Recap2026StoryModalProps) {
   const [slideIndex, setSlideIndex] = useState<number>(0);
   const [animatedElo, setAnimatedElo] = useState<number>(player.annualPoints);
   const [shareMsg, setShareMsg] = useState<string | null>(null);
+  const [musicMuted, setMusicMuted] = useState<boolean>(false);
   const touchStartXRef = useRef<number | null>(null);
+  const musicRef = useRef<StoryMusicController | null>(null);
+  const prevSlideRef = useRef<number>(0);
+
+  // Musique de fond lounge 112 BPM pendant toute la Story
+  useEffect(() => {
+    const startMuted = !readSoundEnabledPreference();
+    setMusicMuted(startMuted);
+    const controller = createStoryMusicController(startMuted);
+    musicRef.current = controller;
+    controller.start();
+    return () => {
+      controller.stop();
+      musicRef.current = null;
+    };
+  }, []);
+
+  // Petit carillon discret quand on change de slide
+  useEffect(() => {
+    if (prevSlideRef.current !== slideIndex) {
+      prevSlideRef.current = slideIndex;
+      musicRef.current?.playSlideChime();
+    }
+  }, [slideIndex]);
+
+  const handleToggleMusic = () => {
+    const nextMuted = !musicMuted;
+    setMusicMuted(nextMuted);
+    musicRef.current?.setMuted(nextMuted);
+  };
 
   // Count-up Elo sur la slide 1 (respecte prefers-reduced-motion)
   useEffect(() => {
@@ -181,19 +216,39 @@ export function Recap2026StoryModal(props: Recap2026StoryModalProps) {
           })}
         </div>
 
+        {/* Filigrane subtil d'enseignes */}
+        <div className="r26-modal-watermark" aria-hidden="true">
+          <span className="r26-wm-spade">♠</span>
+          <span className="r26-wm-heart">♥</span>
+          <span className="r26-wm-diamond">♦</span>
+          <span className="r26-wm-club">♣</span>
+        </div>
+
         {/* En-tete Story */}
         <div className="r26-modal-header">
           <span className="r26-caption-kicker">
             Récap 2026 · {player.displayName}
           </span>
-          <button
-            type="button"
-            className="r26-modal-close"
-            aria-label="Fermer la Story"
-            onClick={onClose}
-          >
-            <XIcon size={15} />
-          </button>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+            <button
+              type="button"
+              className="r26-modal-sound-btn"
+              data-muted={String(musicMuted)}
+              aria-label="Activer ou couper la musique"
+              onClick={handleToggleMusic}
+            >
+              {!musicMuted && "Son ON"}
+              {musicMuted && "Muet"}
+            </button>
+            <button
+              type="button"
+              className="r26-modal-close"
+              aria-label="Fermer la Story"
+              onClick={onClose}
+            >
+              <XIcon size={15} />
+            </button>
+          </div>
         </div>
 
         {/* Zones de tap gauche / droite */}
@@ -221,7 +276,7 @@ export function Recap2026StoryModal(props: Recap2026StoryModalProps) {
                   <span>{personalRecap.rankDisplay}</span>
                 </span>
                 <h2 className="r26-modal-name">{player.displayName}</h2>
-                <span className="r26-caption-sub">Coinch&apos;Eirb · Rétrospective 2026</span>
+                <span className="r26-caption-sub">Coinch&apos;Eirb · Saison 2026</span>
               </div>
 
               <div>
@@ -383,7 +438,7 @@ export function Recap2026StoryModal(props: Recap2026StoryModalProps) {
                   onClick={onExportPng}
                 >
                   <SparklesIcon size={15} />
-                  <span>Télécharger la Story PNG 9:16</span>
+                  <span>Télécharger l&apos;image</span>
                 </button>
                 <button
                   type="button"
@@ -395,7 +450,7 @@ export function Recap2026StoryModal(props: Recap2026StoryModalProps) {
                   }}
                   onClick={handleCopyShareLink}
                 >
-                  <span>{shareMsg ?? "Copier le lien de cette Story"}</span>
+                  <span>{shareMsg ?? "Partager le lien"}</span>
                 </button>
                 {exportMsg !== null && (
                   <span className="r26-modal-feedback" role="status">

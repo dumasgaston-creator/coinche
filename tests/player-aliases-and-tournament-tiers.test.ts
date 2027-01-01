@@ -191,12 +191,17 @@ describe("Player aliases & fixed tournament tiers", () => {
     expect(snap3A.badges.find((b) => b.definition.id === "seniority-2024")?.unlocked).toBe(true);
     expect(snap3A.badges.find((b) => b.definition.id === "seniority-2025")?.unlocked).toBe(true);
 
-    // Verification de la rarete Legendaire (strictement 3 badges)
+    // Verification de la rarete Legendaire (strictement 4 badges)
     const legendaryIds = snap3A.badges
       .filter((b) => b.definition.rarity === "legendary")
       .map((b) => b.definition.id)
       .sort();
-    expect(legendaryIds).toEqual(["annual-champion", "creator", "own-creator"]);
+    expect(legendaryIds).toEqual([
+      "annual-champion",
+      "annual-team-top1",
+      "creator",
+      "own-creator",
+    ]);
 
     // Les badges secrets ne sont jamais comptes dans totalCount
     const publicCount = snap3A.badges.filter((b) => b.definition.secret !== true).length;

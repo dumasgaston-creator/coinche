@@ -705,7 +705,7 @@ export function EveningRecapStories(props: EveningRecapStoriesProps) {
             <>
               <h2 className="m6-story-title">Partager la soirée</h2>
               <p className="m6-story-sub">
-                Télécharge une carte verticale PNG (1080×1920) prête pour
+                Enregistre l&apos;image prête à partager sur
                 Instagram ou WhatsApp.
               </p>
 
